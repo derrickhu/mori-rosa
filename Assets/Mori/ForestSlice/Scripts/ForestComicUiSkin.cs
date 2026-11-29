@@ -575,6 +575,7 @@ namespace Mori.ForestSlice
                 case SurvRes.SeedHerb: key = "ico_seed_herb"; break;
                 case SurvRes.SeedGolden: key = "ico_seed_golden"; break;
                 case SurvRes.Compost: key = "ico_compost"; break;
+                case SurvRes.MutantChip: key = "ico_mutant_chip"; break;
             }
             Sprite art = GetArt(key, null);
             if (art != null) return art;

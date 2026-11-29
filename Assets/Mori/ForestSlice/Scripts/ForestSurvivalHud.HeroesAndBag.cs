@@ -51,6 +51,8 @@ namespace Mori.ForestSlice
                     return GetEconArt("ico_choice_crate", ForestComicUiSkin.ResIcon(SurvRes.Plank));
                 case SurvRes.SpeedHourglass:
                     return GetEconArt("ico_speed_hourglass", ForestComicUiSkin.GetUiArt("ww_xp_star"));
+                case SurvRes.MutantChip:
+                    return GetEconArt("ico_mutant_chip", ForestComicUiSkin.ResIcon(SurvRes.Parts));
                 default:
                     return ForestComicUiSkin.ResIcon(r);
             }
@@ -64,6 +66,7 @@ namespace Mori.ForestSlice
                 case SurvRes.ShardUnivLeg:
                     return 4; // 橙
                 case SurvRes.ShardUnivEpic:
+                case SurvRes.MutantChip:
                     return 3; // 紫
                 case SurvRes.HeroExp:
                 case SurvRes.SkillBook:
@@ -1374,12 +1377,13 @@ namespace Mori.ForestSlice
                 _wwHdSkillUpgradeDots[m] = skDot.gameObject;
             }
 
-            // 委任专长简明联动条（保留点击跳转委任，无描边 InkMuted）
+            // 委任专长 + 战车副驾三大阵营双线联动条（点击切换查看副驾席 / 委任）
             Image specStrip = MakeImg("CampSpecMiniStrip", page, ForestComicUiSkin.WwSubPanel, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -316f), new Vector2(620f, 68f), true);
-            specStrip.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenHeroModal(0));
-            _wwHdCampSpecBriefTxt = MakeCleanDarkText("SpecBriefTxt", specStrip.transform, "", 16, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, -8f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -314f), new Vector2(620f, 74f), true);
+            specStrip.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenWarGarageModal(2));
+            _wwHdCampSpecBriefTxt = MakeCleanDarkText("SpecBriefTxt", specStrip.transform, "", 14, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-20f, -6f));
+            _wwHdCampSpecBriefTxt.lineSpacing = 1.18f;
             _wwHdCampSpecBriefTxt.supportRichText = true;
 
             // 底部主升级按钮（唯一消耗 ico_hero_exp 英雄经验，或未解锁时合成招募）
@@ -3090,9 +3094,12 @@ namespace Mori.ForestSlice
 
             DelegationPostKind? assignedPost = _sim.GetHeroAssignedPost(h.id);
             string delNote = assignedPost.HasValue
-                ? $"已驻守【{GetDepartmentDisplayTitle(assignedPost.Value)}】"
-                : $"擅长【{GetDepartmentDisplayTitle(h.prefPost1)}】{FormatHeroSinglePostContribution(h, h.prefPost1)}（点击派驻）";
-            _wwHdCampSpecBriefTxt.text = $"点击上方圆章查看/升级技能  ·  <color=#6B5CE7>{delNote}</color>";
+                ? $"营地已驻守【{GetDepartmentDisplayTitle(assignedPost.Value)}】"
+                : $"营地擅长【{GetDepartmentDisplayTitle(h.prefPost1)}】{FormatHeroSinglePostContribution(h, h.prefPost1)}";
+            string coNote = ForestSurvivalSim.GetHeroCoDriverBriefLine(h);
+            bool isCurCo = _sim.CoDriverHeroId == h.id && h.unlocked;
+            string coTag = isCurCo ? $"<color=#1E824C>★当前随车 · {coNote}</color>" : $"<color=#2B579A>{coNote} [点此派任]</color>";
+            _wwHdCampSpecBriefTxt.text = $"<color=#6B5CE7>{delNote}</color>\n{coTag}";
 
             if (!h.unlocked)
             {

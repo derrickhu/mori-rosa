@@ -63,6 +63,7 @@ namespace Mori.ForestSlice
         ShardUnivLeg = 39,   // 传说万能碎片（1:1补齐传说英雄碎片）
         ChoiceResBox = 40,   // 原料自选补给箱（任选原木/废铁/净水/粗麻布/山草药）
         SpeedHourglass = 41, // 工坊加速沙漏（缩短作坊/建造/农牧倒计时5分钟）
+        MutantChip = 42,     // 战术芯片/突变晶核（进城搜刮高危据点与尸王产出，用于主角车长天赋树与高阶战车武器升阶！）
     }
 
     public enum HeroFaction
@@ -621,13 +622,19 @@ namespace Mori.ForestSlice
 
     public sealed class CitySiteDef
     {
+        public int zoneIndex;
         public string id;
         public string name;
         public string spriteKey;
         public string dangerTag;
         public string lootSummary;
+        public string envFeatureDesc;
+        public string bossName;
         public int rationCost;
         public int requireShelterLv;
+        public int recTruckPower;
+        public int reqRamLv;
+        public int reqHazardResistPct;
         public SurvRes mainRes;
         public int mainMin, mainMax;
         public SurvRes subRes;
@@ -636,6 +643,7 @@ namespace Mori.ForestSlice
         public int bonusChancePct;
         public int bonusCount;
         public int blueprintDrop;
+        public int chipDrop;
     }
 
     /// <summary>
@@ -645,7 +653,7 @@ namespace Mori.ForestSlice
     /// 3. 五大特色生产作坊：【锯木木艺坊】、【废铁锻造坊】、【裁缝防具坊（服装护甲）】、【野味炊事房】、【山林草药坊】
     /// 4. 四维居民生计订单（餐饮/穿戴/伤病/安居）+【短波电台·山口行商驿站】产出铜币、星级经验与工程手稿！
     /// </summary>
-    public sealed class ForestSurvivalSim
+    public sealed partial class ForestSurvivalSim
     {
         public const int ChopRationCost = 1;
         public const int ChopWoodGain = 8;
@@ -816,7 +824,7 @@ namespace Mori.ForestSlice
                    r == SurvRes.Compost ||
                    r == SurvRes.HeroExp || r == SurvRes.RecruitTicket || r == SurvRes.SkillBook ||
                    r == SurvRes.ShardUnivEpic || r == SurvRes.ShardUnivLeg ||
-                   r == SurvRes.ChoiceResBox || r == SurvRes.SpeedHourglass;
+                   r == SurvRes.ChoiceResBox || r == SurvRes.SpeedHourglass || r == SurvRes.MutantChip;
         }
 
         public static bool IsWarehouseCapped(SurvRes r)
@@ -1039,9 +1047,9 @@ namespace Mori.ForestSlice
             get
             {
                 int trLv = GetNodeLevel("relic_truck", 1);
-                int baseC = trLv >= 2 ? 145 : 95;
+                int baseC = trLv >= 2 ? 135 : 95;
                 int bonus = Mathf.RoundToInt(GetPostScoreSum(DelegationPostKind.TruckArmor) * 1.1f);
-                return baseC + bonus;
+                return baseC + bonus + GetWarTruckBonusCargo();
             }
         }
 
@@ -1050,16 +1058,9 @@ namespace Mori.ForestSlice
             get
             {
                 int trLv = GetNodeLevel("relic_truck", 1);
-                int baseHp = trLv >= 2 ? 420 : 260;
-                int squadBonus = 0;
-                EnsureCombatSquad();
-                for (int i = 0; i < CombatSquadIds.Count; i++)
-                {
-                    HeroSpec h = FindHero(CombatSquadIds[i]);
-                    if (h != null) squadBonus += Mathf.RoundToInt(h.MaxHp * 0.35f);
-                }
+                int baseHp = trLv >= 2 ? 420 : 280;
                 int postBonus = Mathf.RoundToInt(GetPostScoreSum(DelegationPostKind.TruckArmor) * 4.5f);
-                return baseHp + squadBonus + postBonus;
+                return baseHp + postBonus + GetWarTruckBonusHp();
             }
         }
 
@@ -1108,6 +1109,7 @@ namespace Mori.ForestSlice
             _revealedRes.Add(SurvRes.SkillBook);
             _revealedRes.Add(SurvRes.ChoiceResBox);
             _revealedRes.Add(SurvRes.SpeedHourglass);
+            _revealedRes.Add(SurvRes.MutantChip);
 
             foreach (TacticalBadgeId b in Enum.GetValues(typeof(TacticalBadgeId)))
             {
@@ -1126,6 +1128,7 @@ namespace Mori.ForestSlice
             KitchenRecipes = BuildKitchenRecipes();
             HerbHutRecipes = BuildHerbHutRecipes();
             InitHeroes();
+            InitWarTruckAndLeader();
             InitDelegationPosts();
             AutoAssignHeroes();
             EnsureCombatSquad();
@@ -1301,6 +1304,7 @@ namespace Mori.ForestSlice
                 case SurvRes.ShardUnivLeg: return "传说万能碎片";
                 case SurvRes.ChoiceResBox: return "原料自选箱";
                 case SurvRes.SpeedHourglass: return "工坊加速沙漏";
+                case SurvRes.MutantChip: return "战术芯片";
                 default: return r.ToString();
             }
         }
@@ -1351,6 +1355,7 @@ namespace Mori.ForestSlice
                 case SurvRes.ShardUnivLeg: return "ico_shard_univ_leg";
                 case SurvRes.ChoiceResBox: return "ico_choice_crate";
                 case SurvRes.SpeedHourglass: return "ico_speed_hourglass";
+                case SurvRes.MutantChip: return "ico_mutant_chip";
                 default: return "ico_wood";
             }
         }
@@ -4818,49 +4823,7 @@ namespace Mori.ForestSlice
 
         static CitySiteDef[] BuildCitySites()
         {
-            return new[]
-            {
-                new CitySiteDef
-                {
-                    id = "market", name = "废弃生鲜超市街区", spriteKey = "city_market",
-                    dangerTag = "危险 ★☆☆", lootSummary = "主产：粗麻旧布 · 山泉净水 · 熟食口粮 · 工程手稿×2",
-                    rationCost = 3, requireShelterLv = 1,
-                    mainRes = SurvRes.Cloth, mainMin = 10, mainMax = 15,
-                    subRes = SurvRes.Water, subMin = 8, subMax = 12,
-                    bonusRes = SurvRes.Ration, bonusChancePct = 100, bonusCount = 8,
-                    blueprintDrop = 2,
-                },
-                new CitySiteDef
-                {
-                    id = "garage", name = "五金汽修工业街", spriteKey = "city_garage",
-                    dangerTag = "危险 ★★☆", lootSummary = "主产：大宗废铁(主力产地) · 厚木板 · 工程手稿×3",
-                    rationCost = 4, requireShelterLv = 1,
-                    mainRes = SurvRes.Scrap, mainMin = 18, mainMax = 26,
-                    subRes = SurvRes.Plank, subMin = 8, subMax = 12,
-                    bonusRes = SurvRes.Parts, bonusChancePct = 85, bonusCount = 3,
-                    blueprintDrop = 3,
-                },
-                new CitySiteDef
-                {
-                    id = "pharmacy", name = "街角急诊药房区", spriteKey = "city_pharmacy",
-                    dangerTag = "危险 ★★☆", lootSummary = "主产：医疗电子件 · 深山草药 · 工程手稿×4",
-                    rationCost = 4, requireShelterLv = 2,
-                    mainRes = SurvRes.Parts, mainMin = 5, mainMax = 9,
-                    subRes = SurvRes.Herb, subMin = 8, subMax = 12,
-                    bonusRes = SurvRes.Water, bonusChancePct = 90, bonusCount = 8,
-                    blueprintDrop = 4,
-                },
-                new CitySiteDef
-                {
-                    id = "depot", name = "旧城防卫物资总库", spriteKey = "city_depot",
-                    dangerTag = "危险 ★★★", lootSummary = "主产：工程手稿×6 · 重型废铁 · 高阶医疗电子件",
-                    rationCost = 6, requireShelterLv = 3,
-                    mainRes = SurvRes.Scrap, mainMin = 24, mainMax = 34,
-                    subRes = SurvRes.Parts, subMin = 8, subMax = 12,
-                    bonusRes = SurvRes.Ration, bonusChancePct = 100, bonusCount = 12,
-                    blueprintDrop = 6,
-                },
-            };
+            return BuildProgressiveCityZones();
         }
 
         // =====================================================================
@@ -5174,6 +5137,7 @@ namespace Mori.ForestSlice
                 case SurvRes.ShardUnivLeg: targetNodeId = "radio_post"; return "首领关首通、广播电台十连或居民礼袋获得，可 1:1 兑换对应品质任意英雄碎片！";
                 case SurvRes.ChoiceResBox: return "在背包点击【使用】可自由任选：原木、废铁、净水、粗麻布或山草药！";
                 case SurvRes.SpeedHourglass: return "在背包点击【使用】立即缩短所有进行中的建造、作坊生产与农牧倒计时 5 分钟！";
+                case SurvRes.MutantChip: targetNodeId = "relic_truck"; return "驾驶武装战车赴【丧尸城】搜刮高危金库与击败区域尸王获得，用于点亮【车长天赋树】与改装高阶车载武器！";
                 default: return "在营地探索与生产中获得";
             }
         }

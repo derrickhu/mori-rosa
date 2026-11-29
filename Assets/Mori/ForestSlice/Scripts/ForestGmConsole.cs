@@ -29,7 +29,7 @@ namespace Mori.ForestSlice
             {
                 SurvRes.Plank, SurvRes.WoodBed, SurvRes.IronBeam,
                 SurvRes.Nails, SurvRes.IronIngot, SurvRes.MetalPipe,
-                SurvRes.Parts, SurvRes.Blueprint, SurvRes.SpeedHourglass,
+                SurvRes.Parts, SurvRes.Blueprint, SurvRes.SpeedHourglass, SurvRes.MutantChip,
             },
             // Tab 2: 餐衣医药 (12)
             new[]

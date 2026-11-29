@@ -346,25 +346,12 @@ namespace Mori.ForestSlice
         readonly Image[] _rnBreedFrames = new Image[3];
         readonly Text[] _rnBreedSubTxts = new Text[3];
 
-        // 丧尸城街区选择卡 + 虚拟摇杆开车 HUD + 【恭喜获得】放射结算
+        // 丧尸城街区选择卡 + 战车车间/车长整备 + 双触控搜打撤开车 HUD (详见 ForestSurvivalHud.CityAndGarage.cs)
         GameObject _citySelectModal;
-        readonly Button[] _csSiteBtns = new Button[4];
-        readonly Text[] _csSiteBtnLbls = new Text[4];
-
+        GameObject _warGarageModal;
         GameObject _cityDriveHud;
-        Image _cdCargoFill, _cdArmorFill, _cdBossFill;
-        GameObject _cdBossBox;
-        Text _cdCargoTxt, _cdArmorTxt, _cdLootSummaryTxt, _cdAutoBtnLbl, _cdNitroLbl;
-        Image _cdNitroRing;
-        RectTransform _joyBaseRt, _joyKnobRt;
-        bool _joyDragging;
-        Vector2 _joyOriginCanvas;
-
         GameObject _lootSettleModal;
         Image _lsSunburst;
-        readonly GameObject[] _lsCards = new GameObject[5];
-        readonly Image[] _lsCardIcons = new Image[5];
-        readonly Text[] _lsCardTxts = new Text[5];
 
         // 南岸溪流推镜钓鱼 HUD
         GameObject _fishingHud;
@@ -449,6 +436,7 @@ namespace Mori.ForestSlice
             (_bagInventoryModal != null && _bagInventoryModal.activeSelf) ||
             (_heroDetailModal != null && _heroDetailModal.activeSelf) ||
             (_citySelectModal != null && _citySelectModal.activeSelf) ||
+            (_warGarageModal != null && _warGarageModal.activeSelf) ||
             (_lootSettleModal != null && _lootSettleModal.activeSelf) ||
             (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf) ||
             _inFishingMode ||
@@ -486,6 +474,7 @@ namespace Mori.ForestSlice
             BuildWaveDefenseModalsAndHud();
             BuildQuickListModal();
             BuildBagInventoryModal();
+            BuildWarGarageAndLeaderModal();
             BuildCitySelectAndDriveHud();
             BuildFishingPushInHud();
             BuildComicDialogOverlay();
@@ -640,10 +629,10 @@ namespace Mori.ForestSlice
 #endif
             _topSafePad = topPad;
 
-            // --- 左上角领主阿澈切角品质头像框 (78x78, ClippedCardBlue + WwHeaderShell) ---
+            // --- 左上角领主阿澈切角品质头像框 (78x78, 点击进入【车长阿澈养成 & 战车改装车间】!) ---
             Image avatarFrame = ForestUiWidgets.MakeSlicedImage("AvatarFrame", root, ForestComicUiSkin.ClippedCardBlue, Color.white,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f - topPad), new Vector2(78f, 78f), true);
-            avatarFrame.gameObject.AddComponent<Button>().onClick.AddListener(OpenHeroAssignModal);
+            avatarFrame.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenWarGarageModal(1));
             Image avatarInner = ForestUiWidgets.MakeSlicedImage("AvatarBg", avatarFrame.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(-10f, -10f), false);
             avatarInner.gameObject.AddComponent<Mask>().showMaskGraphic = true;
@@ -917,133 +906,7 @@ namespace Mori.ForestSlice
             => ForestUiWidgets.MakeJellyButton(name, parent, skin, label, fontSize, anchor, pivot, pos, size, onClick, out labelOut);
 
         // =====================================================================
-        // 9. 丧尸城街区选择 + 武装皮卡车载射击/氮气冲撞 HUD + 【恭喜获得】放射结算
-        // =====================================================================
-        void BuildCitySelectAndDriveHud()
-        {
-            _citySelectModal = MakeModalMask("CityDistrictSelectModal", 0.68f, CloseAllModals);
-            Image card = ForestUiWidgets.MakeSlicedImage("Card", _citySelectModal.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(648f, 828f), true);
-            ForestUiWidgets.MakeIcon("BreakTruck", card.transform, ForestComicUiSkin.GetArt("truck_active"), new Vector2(-212f, 392f), new Vector2(184f, 184f));
-            ForestUiWidgets.MakeText("Title", card.transform, "选择丧尸城搜刮街区", 27, Color.white, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(208f, -18f), new Vector2(-272f, 40f));
-            ForestUiWidgets.MakeText("Sub", card.transform, "随车小队自动扫射尸群！击败十字路口尸王可夺取【英雄勋章+工程手稿】黄金空投箱！", 15, ForestComicUiSkin.InkHeaderLight, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(208f, -56f), new Vector2(-240f, 44f), outline: false);
-            ForestUiWidgets.MakeJellyButton("Close", card.transform, ForestComicUiSkin.BtnRed, "×", 25,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -14f), new Vector2(46f, 46f), CloseAllModals, out _);
-
-            Image paper = ForestUiWidgets.MakeSlicedImage("Paper", card.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -38f), new Vector2(604f, 676f), false);
-
-            for (int i = 0; i < 4; i++)
-            {
-                int sIdx = i;
-                CitySiteDef s = _sim.CitySites[i];
-                Image row = ForestUiWidgets.MakeSlicedImage("Site_" + i, paper.transform, ForestComicUiSkin.WwSubPanel, Color.white,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -16f - i * 162f), new Vector2(568f, 148f), false);
-                ForestUiWidgets.MakeIcon("Building", row.transform, ForestComicUiSkin.GetArt(s.spriteKey), new Vector2(-208f, 2f), new Vector2(124f, 124f));
-                ForestUiWidgets.MakeText("Name", row.transform, $"{s.name}  ({s.dangerTag})", 21, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
-                    new Vector2(0f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(148f, -16f), new Vector2(-310f, 34f), outline: false);
-                ForestUiWidgets.MakeText("Loot", row.transform, s.lootSummary, 15, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
-                    new Vector2(0f, 0f), new Vector2(1f, 0.65f), new Vector2(0f, 0.5f), new Vector2(148f, 4f), new Vector2(-310f, 0f), outline: false);
-
-                _csSiteBtns[i] = ForestUiWidgets.MakeJellyButton("BtnGo_" + i, row.transform, ForestComicUiSkin.BtnOrange, $"发车(粮×{s.rationCost})", 18,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(144f, 56f),
-                    () => LaunchCityRunForSite(sIdx), out _csSiteBtnLbls[i]);
-            }
-            _citySelectModal.SetActive(false);
-
-            _cityDriveHud = ForestUiWidgets.Stretch("CityJoystickDriveHud", _canvasRt).gameObject;
-            ForestUiWidgets.MakeText("TopTitle", _cityDriveHud.transform, "丧尸城武装突袭", 24, Color.white, TextAnchor.UpperCenter,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -34f), new Vector2(320f, 32f));
-
-            Image cargoBg = ForestUiWidgets.MakeSlicedImage("CargoBarBg", _cityDriveHud.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -72f), new Vector2(440f, 34f), false);
-            RectTransform cf = ForestUiWidgets.MakeRect("CargoFill", cargoBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, -8f));
-            _cdCargoFill = cf.gameObject.AddComponent<Image>();
-            _cdCargoFill.sprite = ForestComicUiSkin.BtnOrange;
-            _cdCargoFill.type = Image.Type.Filled;
-            _cdCargoFill.fillMethod = Image.FillMethod.Horizontal;
-            _cdCargoTxt = ForestUiWidgets.MakeText("CargoNum", cargoBg.transform, "车斗载重  0 / 60", 16, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-
-            Image armorBg = ForestUiWidgets.MakeSlicedImage("ArmorBarBg", _cityDriveHud.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(440f, 32f), false);
-            RectTransform af = ForestUiWidgets.MakeRect("ArmorFill", armorBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, -8f));
-            _cdArmorFill = af.gameObject.AddComponent<Image>();
-            _cdArmorFill.sprite = ForestComicUiSkin.BtnGreen;
-            _cdArmorFill.type = Image.Type.Filled;
-            _cdArmorFill.fillMethod = Image.FillMethod.Horizontal;
-            _cdArmorTxt = ForestUiWidgets.MakeText("ArmorNum", armorBg.transform, "皮卡装甲  360 / 360", 15, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-
-            Image sumPill = ForestUiWidgets.MakeSlicedImage("LootSumPill", _cityDriveHud.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -148f), new Vector2(480f, 32f), false);
-            _cdLootSummaryTxt = ForestUiWidgets.MakeText("LootSum", sumPill.transform, "随车英雄自动开火！拖动摇杆搜刮物资与黄金空投箱！", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-
-            Image cBossBg = ForestUiWidgets.MakeSlicedImage("CityBossBar", _cityDriveHud.transform, ForestComicUiSkin.DarkPill, new Color(1f, 0.85f, 0.85f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -184f), new Vector2(420f, 28f), false);
-            RectTransform cbf = ForestUiWidgets.MakeRect("Fill", cBossBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f));
-            _cdBossFill = cbf.gameObject.AddComponent<Image>();
-            _cdBossFill.sprite = ForestComicUiSkin.BtnRed;
-            _cdBossFill.type = Image.Type.Filled;
-            _cdBossFill.fillMethod = Image.FillMethod.Horizontal;
-            ForestUiWidgets.MakeText("Lbl", cBossBg.transform, "十字路口尸王 · 击毙解锁黄金空投箱", 13, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            _cdBossBox = cBossBg.gameObject;
-
-            Image joyBase = ForestUiWidgets.MakeIcon("JoystickBase", _cityDriveHud.transform, ForestComicUiSkin.JoystickRing, new Vector2(0f, -250f), new Vector2(156f, 156f));
-            _joyBaseRt = joyBase.rectTransform;
-            Image joyKnob = ForestUiWidgets.MakeIcon("JoystickKnob", _joyBaseRt, ForestComicUiSkin.JoystickThumb, Vector2.zero, new Vector2(70f, 70f));
-            _joyKnobRt = joyKnob.rectTransform;
-
-            // 右下主动技能按钮：【氮气冲撞】
-            Button nitroBtn = CreateCircleActionBtn("BtnNitroRam", _cityDriveHud.transform, new Vector2(246f, -380f), 118f, out Image nitroIco, out _cdNitroLbl);
-            _cdNitroRing = nitroBtn.GetComponent<Image>();
-            nitroIco.sprite = ForestComicUiSkin.GetArt("ico_nitro", ForestComicUiSkin.GetArt("ico_wheel_go"));
-            _cdNitroLbl.text = "氮气冲撞";
-            nitroBtn.onClick.AddListener(() => _cityArena.TriggerNitroBoost());
-
-            ForestUiWidgets.MakeRedBackButton(_cityDriveHud.transform, () => _cityArena.TriggerManualSettlement(), new Vector2(22f, 22f));
-            ForestUiWidgets.MakeJellyButton("BtnAutoDrive", _cityDriveHud.transform, ForestComicUiSkin.BtnBlue, "自动巡航", 19,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 24f), new Vector2(138f, 64f),
-                () => { _cityArena.AutoPilot = !_cityArena.AutoPilot; }, out _cdAutoBtnLbl);
-
-            _cityDriveHud.SetActive(false);
-
-            _lootSettleModal = MakeModalMask("LootSettleModal", 0.90f, () =>
-            {
-                _lootSettleModal.SetActive(false);
-                _cityDriveHud.SetActive(false);
-                _mainHudLayer.SetActive(true);
-                _worldTrackLayer.SetActive(true);
-                _cityArena.FinishAndReturnCamp();
-            });
-            _lootSettleModal.GetComponent<Image>().color = new Color32(18, 24, 52, 236);
-            _lsSunburst = ForestUiWidgets.MakeIcon("Sunburst", _lootSettleModal.transform, ForestComicUiSkin.Sunburst, new Vector2(0f, 60f), new Vector2(660f, 660f));
-            Image congratsBanner = ForestUiWidgets.MakeIcon("CongratsBanner", _lootSettleModal.transform, ForestComicUiSkin.GetUiArt("ww_banner_congrats"),
-                new Vector2(0f, 340f), new Vector2(420f, 140f));
-            if (!HasRawForestArtAsset("ww_banner_congrats"))
-            {
-                ForestUiWidgets.MakeText("CongratsTitle", congratsBanner.transform, "恭喜获得", 44, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero);
-            }
-
-            for (int i = 0; i < 5; i++)
-            {
-                Image box = ForestUiWidgets.MakeSlicedImage("LootCard_" + i, _lootSettleModal.transform, ForestComicUiSkin.ClippedCardBlue, Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-240f + i * 120f, 40f), new Vector2(108f, 118f), false);
-                _lsCards[i] = box.gameObject;
-                _lsCardIcons[i] = ForestUiWidgets.MakeIcon("Ico", box.transform, ForestComicUiSkin.ResIcon(SurvRes.Scrap), new Vector2(0f, 14f), new Vector2(64f, 64f));
-                _lsCardTxts[i] = ForestUiWidgets.MakeText("Cnt", box.transform, "+12", 16, Color.white, TextAnchor.LowerCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(-6f, -6f), outline: true);
-            }
-
-            ForestUiWidgets.MakeText("Hint", _lootSettleModal.transform, "点击空白区域满载回营", 20, ForestComicUiSkin.InkHeaderLight, TextAnchor.LowerCenter,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(0f, 34f));
-            _lootSettleModal.SetActive(false);
-        }
+        // 9. 丧尸城街区选择 + 战车改装车间 + 搜打撤双触控 HUD 已拆分至 ForestSurvivalHud.CityAndGarage.cs
 
         // =====================================================================
         // 10. 南岸溪流推镜钓鱼 HUD & 11. 双人半身漫画对话层
@@ -1168,6 +1031,7 @@ namespace Mori.ForestSlice
             if (_bagInventoryModal != null) _bagInventoryModal.SetActive(false);
             if (_heroDetailModal != null) _heroDetailModal.SetActive(false);
             if (_citySelectModal != null) _citySelectModal.SetActive(false);
+            if (_warGarageModal != null) _warGarageModal.SetActive(false);
             CloseHeroAndBagSubPopups();
             CloseOrdersAndCombatSubPopups();
         }
@@ -1233,69 +1097,7 @@ namespace Mori.ForestSlice
         }
 
 
-        // ---------------- 丧尸城选点与虚拟摇杆开车搜刮 ----------------
-        public void OpenCityDistrictSelector()
-        {
-            CloseAllModals();
-            if (!_sim.CanLaunchCityRun)
-            {
-                string tid = !_sim.TruckRepaired ? "relic_truck" : "relic_road_gate";
-                JumpToNodeById(tid);
-                return;
-            }
-
-            for (int i = 0; i < 4; i++)
-            {
-                CitySiteDef s = _sim.CitySites[i];
-                bool lvOk = _sim.ShelterLevel >= s.requireShelterLv;
-                _csSiteBtns[i].GetComponent<Image>().sprite = lvOk ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
-                _csSiteBtnLbls[i].text = lvOk ? $"发车(粮×{s.rationCost})" : $"需中枢Lv.{s.requireShelterLv}";
-            }
-            _citySelectModal.SetActive(true);
-        }
-
-        public void LaunchCityRunForSite(int siteIdx)
-        {
-            CitySiteDef s = _sim.CitySites[Mathf.Clamp(siteIdx, 0, _sim.CitySites.Length - 1)];
-            if (_sim.ShelterLevel < s.requireShelterLv)
-            {
-                SpawnWorldRisingText($"需避难所议事厅升至 Lv.{s.requireShelterLv} 才可进入该高危区", new Vector2(16.8f, 20.5f));
-                return;
-            }
-            if (_sim.Get(SurvRes.Ration) >= s.rationCost)
-                _sim.Add(SurvRes.Ration, -s.rationCost);
-
-            CloseAllModals();
-            _mainHudLayer.SetActive(false);
-            _worldTrackLayer.SetActive(false);
-            _cityDriveHud.SetActive(true);
-            _joyBaseRt.anchoredPosition = new Vector2(0f, -260f);
-            _joyKnobRt.anchoredPosition = Vector2.zero;
-            _cityArena.StartRun(s);
-        }
-
-        void ShowCityLootSettlement()
-        {
-            var pairs = new List<KeyValuePair<SurvRes, int>>(_cityArena.SessionGains);
-            pairs.Sort((a, b) =>
-            {
-                int pa = a.Key == SurvRes.HeroMedal ? 2000 : (a.Key == SurvRes.Blueprint ? 1000 : a.Value);
-                int pb = b.Key == SurvRes.HeroMedal ? 2000 : (b.Key == SurvRes.Blueprint ? 1000 : b.Value);
-                return pb.CompareTo(pa);
-            });
-            for (int i = 0; i < 5; i++)
-            {
-                bool show = i < pairs.Count;
-                _lsCards[i].SetActive(show);
-                if (!show) continue;
-                Image cardBg = _lsCards[i].GetComponent<Image>();
-                if (cardBg != null)
-                    cardBg.sprite = ForestComicUiSkin.GetClippedCard(ForestComicUiSkin.GetResRarity0To5(pairs[i].Key));
-                _lsCardIcons[i].sprite = ForestComicUiSkin.ResIcon(pairs[i].Key);
-                _lsCardTxts[i].text = $"{ForestSurvivalSim.ResName(pairs[i].Key)} +{pairs[i].Value}";
-            }
-            _lootSettleModal.SetActive(true);
-        }
+        // 丧尸城选点、战车车间与结算逻辑详见 ForestSurvivalHud.CityAndGarage.cs
 
         // ---------------- 南岸溪流推镜甩杆钓鱼 ----------------
         public void EnterFishingMode()
@@ -2490,112 +2292,7 @@ namespace Mori.ForestSlice
         }
 
 
-        void TickCityJoystickInput()
-        {
-            if (_cityArena.IsSettling)
-            {
-                _cityArena.SetJoystickInput(Vector2.zero);
-                return;
-            }
-
-            if (Input.GetMouseButtonDown(0) && !IsPointerOverBottomCityButtons())
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, Input.mousePosition, _cam, out Vector2 lp);
-                if (lp.y < 360f)
-                {
-                    _joyDragging = true;
-                    _joyOriginCanvas = lp;
-                    _joyBaseRt.anchoredPosition = lp;
-                    _joyKnobRt.anchoredPosition = Vector2.zero;
-                }
-            }
-            else if (Input.GetMouseButton(0) && _joyDragging)
-            {
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, Input.mousePosition, _cam, out Vector2 lp);
-                Vector2 delta = lp - _joyOriginCanvas;
-                Vector2 clamped = Vector2.ClampMagnitude(delta, 56f);
-                _joyKnobRt.anchoredPosition = clamped;
-                _cityArena.SetJoystickInput(clamped / 56f);
-            }
-            else if (Input.GetMouseButtonUp(0))
-            {
-                _joyDragging = false;
-                _joyKnobRt.anchoredPosition = Vector2.zero;
-                _cityArena.SetJoystickInput(Vector2.zero);
-            }
-
-            float kx = Input.GetAxisRaw("Horizontal");
-            float ky = Input.GetAxisRaw("Vertical");
-            if (!_joyDragging && (Mathf.Abs(kx) > 0.01f || Mathf.Abs(ky) > 0.01f))
-            {
-                Vector2 kd = Vector2.ClampMagnitude(new Vector2(kx, ky), 1f);
-                _joyKnobRt.anchoredPosition = kd * 50f;
-                _cityArena.SetJoystickInput(kd);
-            }
-        }
-
-        bool IsPointerOverBottomCityButtons()
-        {
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, Input.mousePosition, _cam, out Vector2 lp);
-            if (lp.y < -520f && (lp.x < -220f || lp.x > 160f)) return true;
-            // 右下【氮气冲撞】圆钮区域防摇杆抢夺
-            if (Vector2.Distance(lp, new Vector2(246f, -380f)) < 76f) return true;
-            return false;
-        }
-
-        void RefreshCityDriveHud()
-        {
-            _cdCargoFill.fillAmount = _cityArena.MaxCargo > 0 ? _cityArena.CurrentCargo / (float)_cityArena.MaxCargo : 0f;
-            _cdCargoTxt.text = $"车斗载重  {_cityArena.CurrentCargo} / {_cityArena.MaxCargo}";
-
-            float hpMax = Mathf.Max(1f, _cityArena.MaxTruckHp);
-            float hpRatio = Mathf.Clamp01(_cityArena.TruckHp / hpMax);
-            _cdArmorFill.fillAmount = hpRatio;
-            _cdArmorFill.sprite = hpRatio > 0.35f ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnRed;
-            _cdArmorTxt.text = _cityArena.NitroActiveTimer > 0f
-                ? $"★ 氮气无敌冲撞中  {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}"
-                : $"皮卡装甲  {Mathf.CeilToInt(_cityArena.TruckHp)} / {Mathf.CeilToInt(hpMax)}";
-
-            if (_cdBossBox != null)
-            {
-                bool showBoss = _cityArena.IsBossAlive;
-                _cdBossBox.SetActive(showBoss);
-                if (showBoss) _cdBossFill.fillAmount = _cityArena.BossHpRatio;
-            }
-
-            if (_cdNitroLbl != null)
-            {
-                if (_cityArena.NitroActiveTimer > 0.05f)
-                {
-                    _cdNitroLbl.text = "冲撞中!";
-                    _cdNitroRing.color = new Color(1f, 0.85f, 0.42f, 1f);
-                }
-                else if (_cityArena.NitroCooldown > 0.05f)
-                {
-                    _cdNitroLbl.text = $"冷却 {Mathf.CeilToInt(_cityArena.NitroCooldown)}s";
-                    _cdNitroRing.color = new Color(0.6f, 0.6f, 0.6f, 0.85f);
-                }
-                else
-                {
-                    _cdNitroLbl.text = "氮气冲撞";
-                    _cdNitroRing.color = Color.white;
-                }
-            }
-
-            _cdAutoBtnLbl.text = _cityArena.AutoPilot ? "自动中:开" : "自动巡航";
-
-            if (_cityArena.SessionGains.Count > 0)
-            {
-                var parts = new List<string>();
-                foreach (var kv in _cityArena.SessionGains)
-                    parts.Add($"{ForestSurvivalSim.ResName(kv.Key)}+{kv.Value}");
-                _cdLootSummaryTxt.text = "车斗已装：" + string.Join("  ", parts);
-            }
-            else
-            {
-                _cdLootSummaryTxt.text = "随车小队自动扫射尸群！点右下【氮气冲撞】碾碎路障夺空投！";
-            }
-        }
+        // 摇杆输入与搜打撤 HUD 实时刷新详见 ForestSurvivalHud.CityAndGarage.cs
 
         void TickFishingMode(float dt)
         {
@@ -2652,6 +2349,7 @@ namespace Mori.ForestSlice
                 (_heroDetailModal != null && _heroDetailModal.activeSelf) ||
                 (_caravanModal != null && _caravanModal.activeSelf) ||
                 (_citySelectModal != null && _citySelectModal.activeSelf) ||
+                (_warGarageModal != null && _warGarageModal.activeSelf) ||
                 (_lootSettleModal != null && _lootSettleModal.activeSelf))
             {
                 _uiGlove.Hide();

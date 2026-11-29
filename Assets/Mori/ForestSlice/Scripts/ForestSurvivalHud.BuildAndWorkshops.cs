@@ -965,11 +965,16 @@ namespace Mori.ForestSlice
             }
             else if (n.kind == NodeKind.RelicTruck || n.kind == NodeKind.RelicRoadGate)
             {
-                _footBtnPrimary.GetComponent<RectTransform>().anchoredPosition = new Vector2(canUp ? -50f : 0f, -92f);
+                _footBtnPrimary.GetComponent<RectTransform>().anchoredPosition = new Vector2(-54f, -92f);
                 _footIconPrimary.sprite = ForestComicUiSkin.GetArt("ico_wheel_go");
                 _footLblPrimary.text = "进城搜刮";
                 _footBtnPrimary.onClick.AddListener(OpenCityDistrictSelector);
-                if (canUp) BindSecondaryUpgradeFootBtn(n);
+
+                _footBtnSecondary.gameObject.SetActive(true);
+                _footBtnSecondary.GetComponent<RectTransform>().anchoredPosition = new Vector2(54f, -92f);
+                _footIconSecondary.sprite = ForestComicUiSkin.GetArt("mod_turret_mg", ForestComicUiSkin.GetArt("ico_hammer"));
+                _footLblSecondary.text = "战车改装";
+                _footBtnSecondary.onClick.AddListener(() => OpenWarGarageModal(0));
             }
             else if (n.kind == NodeKind.Shelter)
             {

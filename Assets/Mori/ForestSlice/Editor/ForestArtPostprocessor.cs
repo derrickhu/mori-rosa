@@ -72,7 +72,7 @@ namespace Mori.ForestSlice.EditorTools
             st.spriteAlignment = (int)SpriteAlignment.Custom;
             st.spritePivot = PivotFor(key);
             imp.SetTextureSettings(st);
-            int weixinMaxSize = (key == "battle_arena_bg" || key == "ww_hero_cabin_bg" || isAnimStrip)
+            int weixinMaxSize = (key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "ww_hero_cabin_bg" || isAnimStrip)
                 ? 2048
                 : (isWwUi ? 512 : ((key.StartsWith("fullbody_") || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512));
             ApplyWeixinCompression(imp, key, weixinMaxSize);
@@ -81,7 +81,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "battle_arena_bg" || key.StartsWith("ww_") || key.Contains("_puppet_atlas") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
+            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.Contains("_puppet_atlas") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;
@@ -94,10 +94,11 @@ namespace Mori.ForestSlice.EditorTools
 
         static Vector2 PivotFor(string key)
         {
-            if (key.StartsWith("ww_") || key.StartsWith("ico_") || key.StartsWith("dock_") || key.StartsWith("btn_") ||
+            if (key.StartsWith("ww_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") ||
+                key.StartsWith("dock_") || key.StartsWith("btn_") ||
                 key.StartsWith("rec_") || key.StartsWith("bust_") || key.StartsWith("fullbody_") || key.StartsWith("fx_") ||
                 key.StartsWith("proj_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_") ||
-                key == "crisis_horde_bg" || key == "battle_arena_bg" || key == "cargo_stack_unit" || key == "city_gold_airdrop")
+                key == "crisis_horde_bg" || key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "cargo_stack_unit" || key == "city_gold_airdrop")
                 return new Vector2(0.5f, 0.5f);
             if (key.StartsWith("prop_")) return new Vector2(0.5f, 0.12f);
             if (key.StartsWith("farm_") || key.StartsWith("city_")) return new Vector2(0.5f, 0.5f);
