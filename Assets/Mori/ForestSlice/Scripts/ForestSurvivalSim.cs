@@ -4964,8 +4964,9 @@ namespace Mori.ForestSlice
                     break;
 
                 case NodeKind.Sawmill:
-                    if (nextLv == 2) { coinCost = 380; reqPopCur = 9; matCosts = new[] { new CostPair(SurvRes.Blueprint, 2), new CostPair(SurvRes.Plank, 10), new CostPair(SurvRes.Nails, 4) }; }
-                    // 关键破锁点：锯木坊Lv.3仅需手稿+木板+铁钉即可产出包铁承重梁，不再与锻造坊Lv.2互锁！
+                    // 关键破锁点1：1号民居Lv.2提供8人口，而1号民居Lv.3依赖锯木坊Lv.2产出的【木床铺】，故锯木坊Lv.2人口门槛必须<=8，杜绝与民居互锁！
+                    if (nextLv == 2) { coinCost = 380; reqPopCur = 8; matCosts = new[] { new CostPair(SurvRes.Blueprint, 2), new CostPair(SurvRes.Plank, 10), new CostPair(SurvRes.Nails, 4) }; }
+                    // 关键破锁点2：锯木坊Lv.3仅需手稿+木板+铁钉即可产出包铁承重梁，不再与锻造坊Lv.2互锁！
                     else { coinCost = 780; reqPopCur = 13; matCosts = new[] { new CostPair(SurvRes.Blueprint, 3), new CostPair(SurvRes.Plank, 12), new CostPair(SurvRes.Nails, 6) }; }
                     break;
 
@@ -5106,6 +5107,27 @@ namespace Mori.ForestSlice
             GetNextUpgradeSpec(n, out int coins, out _, out _, out CostPair[] mats);
             if (mats == null || Coins < coins) return false;
             return CanAfford(mats);
+        }
+
+        /// <summary>检查该建筑下一阶所需的所有工坊加工件配方是否均已解锁（避免引导跳转至尚未解锁对应配方的死胡同民居）。</summary>
+        public bool AreNextUpgradeRecipesUnlocked(CampNode n)
+        {
+            if (n == null) return false;
+            GetNextUpgradeSpec(n, out _, out _, out _, out CostPair[] mats);
+            if (mats == null) return false;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                SurvRes r = mats[i].res;
+                if (Get(r) >= mats[i].amount) continue;
+                ResolveResourceProducer(r, out string wsId, out int recIdx, out bool isCraft);
+                if (!isCraft || string.IsNullOrEmpty(wsId)) continue;
+                CampNode ws = Find(wsId);
+                if (ws == null || ws.state != NodeState.Active) return false;
+                WorkshopRecipe[] list = GetWorkshopRecipes(ws);
+                if (recIdx >= 0 && recIdx < list.Length && !IsRecipeUnlocked(ws, list[recIdx]))
+                    return false;
+            }
+            return true;
         }
 
         /// <summary>查询任意物品的生产工坊或采集来源（支撑水世界同款【去生产】/【获取途径】一键跳转！）。</summary>

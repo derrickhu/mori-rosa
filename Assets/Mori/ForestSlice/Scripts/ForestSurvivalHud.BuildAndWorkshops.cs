@@ -1075,8 +1075,8 @@ namespace Mori.ForestSlice
                 int sec = Mathf.CeilToInt(n.buildDuration * _sim.BuildTimeMultiplier);
                 _bcTimeTxt.text = $"耗时 {sec}秒";
                 _bcBtnLbl.text = isUpgrade ? "立即升级" : "立即建造";
-                _bcConfirmBtn.GetComponent<Image>().sprite = canAll ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnBlue;
-                _bcConfirmBtn.GetComponent<Image>().color = canAll ? Color.white : new Color(0.82f, 0.85f, 0.94f, 0.92f);
+                _bcConfirmBtn.GetComponent<Image>().sprite = canAll ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnGrey;
+                _bcConfirmBtn.GetComponent<Image>().color = canAll ? Color.white : new Color(0.86f, 0.88f, 0.94f, 0.95f);
             }
 
             _buildCardModal.SetActive(true);
@@ -1223,8 +1223,27 @@ namespace Mori.ForestSlice
                 _srIcon.sprite = ForestComicUiSkin.GetArt("bust_vil_1", ForestComicUiSkin.RedDotBadge);
                 _srNameTxt.text = "当前入驻人口";
                 _srOwnTxt.text = $"当前人口：{_sim.CurrentPop} / 上限 {_sim.PopCap}（采集+{Mathf.RoundToInt((_sim.PopulationGatherMultiplier - 1f) * 100f)}%）";
-                ConfigureRouteRow(0, ForestComicUiSkin.GetArt("refugee_cabin", ForestComicUiSkin.GetArt("tent")), "升级【1号避风民居】招募流民", true, "", JumpToBestDwelling);
-                ConfigureRouteRow(1, ForestComicUiSkin.GetArt("refugee_cabin", ForestComicUiSkin.GetArt("shelter_lv2")), "建造【2号原木民居】扩充人口", _sim.CampLevel >= h2Lv, $"{h2Lv}级开启", () => JumpToNodeById("house_2"));
+                CampNode h1 = _sim.Find("house_1");
+                CampNode h2 = _sim.Find("house_2");
+                CampNode h3 = _sim.Find("house_3");
+                int h1Req = h1 != null ? _sim.GetRequiredPlayerLvForNext(h1) : 1;
+                string h1Lbl = h1 != null && h1.state == NodeState.Active
+                    ? (h1.level >= h1.maxLevel ? "【1号避风民居】已满级" : $"升级【1号避风民居】Lv.{h1.level}→{h1.level + 1}")
+                    : "建造【1号避风民居】招募流民";
+                bool h1Unl = h1 != null && h1.level < h1.maxLevel && _sim.CampLevel >= h1Req;
+                string h1Lock = h1 != null && h1.level >= h1.maxLevel ? "已满级" : $"{h1Req}级开启";
+                ConfigureRouteRow(0, ForestComicUiSkin.GetArt("refugee_cabin", ForestComicUiSkin.GetArt("tent")), h1Lbl, h1Unl, h1Lock, () => JumpToNodeById("house_1"));
+
+                CampNode secondHouse = (h2 != null && h2.level >= h2.maxLevel && h3 != null) ? h3 : h2;
+                int h2Req = secondHouse != null ? _sim.GetRequiredPlayerLvForNext(secondHouse) : h2Lv;
+                string h2Title = secondHouse != null ? (!string.IsNullOrEmpty(secondHouse.activeTitle) ? secondHouse.activeTitle : secondHouse.ruinTitle) : "2号原木民居";
+                string h2Lbl = secondHouse != null && secondHouse.state == NodeState.Active
+                    ? (secondHouse.level >= secondHouse.maxLevel ? $"【{h2Title}】已满级" : $"升级【{h2Title}】Lv.{secondHouse.level}→{secondHouse.level + 1}")
+                    : $"拓荒建造【{h2Title}】扩充人口";
+                bool h2Unl = secondHouse != null && secondHouse.level < secondHouse.maxLevel && _sim.CampLevel >= h2Req;
+                string h2Id = secondHouse != null ? secondHouse.id : "house_2";
+                ConfigureRouteRow(1, ForestComicUiSkin.GetArt("refugee_cabin", ForestComicUiSkin.GetArt("shelter_lv2")), h2Lbl, h2Unl, $"{h2Req}级开启", () => JumpToNodeById(h2Id));
+
                 ConfigureRouteRow(2, ForestComicUiSkin.GetArt("heating_tower", ForestComicUiSkin.GetArt("campfire")), "升级【篝火供暖塔】提高上限", true, "", JumpToHeatTower);
             }
             else if (kind == CondKind.PopCap)
@@ -1345,27 +1364,35 @@ namespace Mori.ForestSlice
         {
             CloseAllModals();
             string[] ids = { "house_1", "house_2", "house_3" };
+
+            // 1. 优先选择当前已显露且材料/等级/上限全部就绪、立即可建/可升的民居
             for (int i = 0; i < ids.Length; i++)
             {
                 CampNode h = _sim.Find(ids[i]);
                 if (h == null || h.state == NodeState.HiddenInForest) continue;
-                if (h.state == NodeState.Discovered || h.level < h.maxLevel)
-                {
-                    SmoothFocusGrid(new Vector2(h.gx, h.gy));
-                    OpenBuildConfirmCard(h);
-                    return;
-                }
-            }
-            for (int i = 0; i < ids.Length; i++)
-            {
-                CampNode h = _sim.Find(ids[i]);
-                if (h != null && h.state == NodeState.HiddenInForest && _sim.CampLevel >= h.unlockPlayerLv)
+                if ((h.state == NodeState.Discovered || h.level < h.maxLevel) && _sim.CanAffordUpgradeAll(h))
                 {
                     JumpToNodeById(h.id);
                     return;
                 }
             }
-            JumpToNodeById("house_1");
+
+            // 2. 选择玩家等级已达标、且所需加工配方均已解锁的民居（含藏在林中但等级已解锁的 2号/3号民居，彻底避免跳进缺未解锁床铺的死循环！）
+            for (int i = 0; i < ids.Length; i++)
+            {
+                CampNode h = _sim.Find(ids[i]);
+                if (h == null) continue;
+                if (h.state == NodeState.Active && h.level >= h.maxLevel) continue;
+                int reqLv = _sim.GetRequiredPlayerLvForNext(h);
+                if (_sim.CampLevel >= reqLv && _sim.AreNextUpgradeRecipesUnlocked(h))
+                {
+                    JumpToNodeById(h.id);
+                    return;
+                }
+            }
+
+            // 3. 若所有民居均受限于玩家等级或高阶配方，弹出【当前入驻人口】多途径指引面板供玩家一目了然选择
+            OpenSourceRouteForCondition(CondKind.PopCur, SurvRes.Wood);
         }
 
         void JumpToHeatTower() => JumpToNodeById("heat_tower");
@@ -1985,7 +2012,15 @@ namespace Mori.ForestSlice
             if (_activeWorkshop == null) return;
             WorkshopRecipe[] list = _sim.GetWorkshopRecipes(_activeWorkshop);
             if (_selectedRecipeIdx < 0 || _selectedRecipeIdx >= list.Length) return;
-            if (!_sim.TryEnqueueRecipe(_activeWorkshop, list[_selectedRecipeIdx], out string msg))
+            WorkshopRecipe sel = list[_selectedRecipeIdx];
+            if (_activeWorkshop.level < sel.unlockBuildingLv)
+            {
+                CampNode ws = _activeWorkshop;
+                CloseAllModals();
+                OpenBuildConfirmCard(ws);
+                return;
+            }
+            if (!_sim.TryEnqueueRecipe(_activeWorkshop, sel, out string msg))
                 SpawnWorldRisingText(msg, new Vector2(_activeWorkshop.gx, _activeWorkshop.gy));
             RefreshWorkshopDrawer();
         }
@@ -2286,14 +2321,29 @@ namespace Mori.ForestSlice
 
                 if (!unlocked)
                 {
-                    _wsProduceBtn.gameObject.SetActive(false);
-                    _wsTimeTxt.gameObject.SetActive(false);
-                    if (_wsLockNoticeTxt != null)
+                    if (_activeWorkshop.level < sel.unlockBuildingLv && _activeWorkshop.level < _activeWorkshop.maxLevel)
                     {
-                        _wsLockNoticeTxt.gameObject.SetActive(true);
-                        _wsLockNoticeTxt.text = _activeWorkshop.level < sel.unlockBuildingLv
-                            ? $"建筑等级达到 {sel.unlockBuildingLv} 级解锁"
-                            : $"玩家等级达到 {sel.unlockCampLv} 级解锁";
+                        if (_wsLockNoticeTxt != null) _wsLockNoticeTxt.gameObject.SetActive(false);
+                        _wsTimeTxt.gameObject.SetActive(true);
+                        _wsTimeTxt.rectTransform.sizeDelta = new Vector2(420f, 24f);
+                        _wsTimeTxt.color = new Color32(255, 196, 118, 255);
+                        _wsTimeTxt.text = $"建筑达到 {sel.unlockBuildingLv} 级解锁该配方";
+
+                        _wsProduceBtn.gameObject.SetActive(true);
+                        bool canUpWs = _sim.CanAffordUpgradeAll(_activeWorkshop);
+                        _wsProduceBtn.GetComponent<Image>().sprite = canUpWs ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnBlue;
+                        _wsBtnLbl.fontSize = 22;
+                        _wsBtnLbl.text = $"升级至 {sel.unlockBuildingLv} 级";
+                    }
+                    else
+                    {
+                        _wsProduceBtn.gameObject.SetActive(false);
+                        _wsTimeTxt.gameObject.SetActive(false);
+                        if (_wsLockNoticeTxt != null)
+                        {
+                            _wsLockNoticeTxt.gameObject.SetActive(true);
+                            _wsLockNoticeTxt.text = $"玩家等级达到 {sel.unlockCampLv} 级解锁";
+                        }
                     }
                 }
                 else
@@ -2301,11 +2351,14 @@ namespace Mori.ForestSlice
                     if (_wsLockNoticeTxt != null) _wsLockNoticeTxt.gameObject.SetActive(false);
                     _wsProduceBtn.gameObject.SetActive(true);
                     _wsTimeTxt.gameObject.SetActive(true);
+                    _wsTimeTxt.rectTransform.sizeDelta = new Vector2(220f, 24f);
+                    _wsTimeTxt.color = ForestComicUiSkin.InkHeaderLight;
 
                     float dur = Mathf.Max(1.4f, sel.duration / _sim.ProdSpeedMultiplier);
                     _wsTimeTxt.text = $"耗时 {Mathf.CeilToInt(dur)}秒";
                     bool canProd = canAff && _activeWorkshop.queue.Count < slotCap;
                     _wsProduceBtn.GetComponent<Image>().sprite = canProd ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
+                    _wsBtnLbl.fontSize = 25;
                     _wsBtnLbl.text = "生 产";
                 }
             }

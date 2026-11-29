@@ -2117,6 +2117,15 @@ namespace Mori.ForestSlice
 
         void RefreshWorldTrackBubbles()
         {
+            if (IsModalOpen)
+            {
+                for (int i = 0; i < _checkMarks.Count; i++)
+                    _checkMarks[i].rt.gameObject.SetActive(false);
+                for (int i = 0; i < _worldBubbles.Count; i++)
+                    _worldBubbles[i].rt.gameObject.SetActive(false);
+                return;
+            }
+
             float zoomScale = Mathf.Clamp(5.3f / Mathf.Max(2.5f, _cam.orthographicSize), 0.56f, 1.0f);
 
             for (int i = 0; i < _checkMarks.Count; i++)
