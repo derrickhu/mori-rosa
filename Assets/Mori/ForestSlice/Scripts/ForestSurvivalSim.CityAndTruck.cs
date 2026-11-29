@@ -61,37 +61,206 @@ namespace Mori.ForestSlice
         MegaMagnet = 7,     // 超距磁吸维修球
     }
 
+    public enum CityOverclockPerkId
+    {
+        TwinArcCoil = 0,       // 双联磁暴线圈：主炮命中附带连锁闪电链
+        HeavyApShells = 1,     // 重型穿甲弹头：车顶主炮伤害+32%且弹道+1
+        RapidLoaderArm = 2,    // 极速液压搜刮臂：据点搜刮+35%，每次锁段回甲8%
+        NitroFlameWing = 3,    // 氮气烈焰尾翼：氮气冷却-25%，氮气期间沿途铺设火墙
+        OverclockSaws = 4,     // 超频锯盘烈焰：侧舷副武伤害+45%、半径+28%
+        OrbMastery = 5,        // 宫爆球技增幅：技能球时长+40%、威力+35%，吃球额外回血+6%
+        FoldingCargoRack = 6,  // 折叠扩容货箱：本局载重+45%、磁吸+2.2m、尾箱双倍率+20%
+        NanoReactiveArmor = 7, // 战地纳米反应甲：立即修复38%装甲，最大耐久+22%，碰撞减伤+15%
+        BarrelChainMaster = 8, // 爆桶连锁专家：油桶爆炸伤害范围翻倍，引爆额外掉落1颗技能球
+        CoDriverAwaken = 9,    // 副驾战术激发：随车副驾射速+50%，阵营被动效能翻倍
+        CryoShrapnel = 10,     // 急冻破片弹幕：每第4发主炮附带液氮急冻冲击波
+        MinefieldCarpet = 11,  // 地雷矩阵布设：自动定时布设高爆阔剑雷，雷伤+55%
+    }
+
+    public sealed class CityOverclockPerkDef
+    {
+        public CityOverclockPerkId id;
+        public string title;
+        public string tag;
+        public string desc;
+        public string iconKey;
+        public int rarity; // 1=绿 2=蓝 3=紫 4=橙
+    }
+
     /// <summary>
-    /// 预留局内肉鸽（Roguelike 三选一词条 & 超武合成）动态上下文接口：
-    /// 当前阶段默认返回基准 1.0 倍率，后续只需挂载三选一卡牌即可直接驱动弹道分裂、超武进化与球技变异。
+    /// 局内战地超频肉鸽三选一（Roguelike Field Overclock）动态上下文：
+    /// 单局内通过清理主力据点或拾取街头空投超频舱触发 3 选 1 战车改装芯片，实时叠加弹道分裂、磁暴连锁、烈焰尾翼与搜刮倍增。
     /// </summary>
     public sealed class CityRunModifierContext
     {
+        public static readonly CityOverclockPerkDef[] AllPerks =
+        {
+            new CityOverclockPerkDef { id = CityOverclockPerkId.TwinArcCoil, title = "双联磁暴线圈", tag = "雷电连锁", desc = "主炮命中附带连锁闪电弧，电弧伤害随层数叠加", iconKey = "orb_tesla_storm", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.HeavyApShells, title = "重型穿甲弹巢", tag = "火力倍增", desc = "车顶主炮伤害 +32%，单轮齐射弹道数 +1", iconKey = "mod_turret_grenade", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.RapidLoaderArm, title = "液压极速吊臂", tag = "搜打撤专精", desc = "据点搜刮读条 +35%，每锁定一段恢复 8% 装甲", iconKey = "ico_truck_cargo", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.NitroFlameWing, title = "氮气烈焰尾翼", tag = "漂移火海", desc = "氮气冷却缩短 25%，开启氮气沿途铺设燃烧火墙", iconKey = "orb_hellfire_trail", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.OverclockSaws, title = "超频锯盘烈焰", tag = "近战割草", desc = "侧舷圆锯/喷火器伤害 +45%，切割半径扩大 28%", iconKey = "mod_side_saw", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.OrbMastery, title = "宫爆球技超频", tag = "球技觉醒", desc = "战术技能球时长 +40%、威力 +35%，吃球额外回甲 6%", iconKey = "orb_ricochet_saw", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.FoldingCargoRack, title = "折叠扩容货斗", tag = "满载囤货", desc = "本局载重上限 +45%，磁吸范围 +2.2m，尾箱暴击 +20%", iconKey = "orb_mega_magnet", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.NanoReactiveArmor, title = "纳米反应装甲", tag = "铁壁续航", desc = "立即修复 38% 装甲，最大装甲 +22%，碰撞减伤 +15%", iconKey = "ico_skill_repair", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.BarrelChainMaster, title = "爆桶连锁专家", tag = "清屏奇谋", desc = "红油桶威力与范围翻倍，引爆额外掉落 1 颗技能球", iconKey = "city_barrel_boom", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.CoDriverAwaken, title = "副驾战术觉醒", tag = "阵营联动", desc = "随车副驾射速 +50%，阵营被动压制效能翻倍", iconKey = "ico_skill_overdrive", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.CryoShrapnel, title = "液氮急冻破片", tag = "控场碎冰", desc = "每第 4 发主炮引爆急冻波冻结尸群，撞碎冰尸爆废铁", iconKey = "orb_cryo_nova", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.MinefieldCarpet, title = "阔剑地雷矩阵", tag = "断后布雷", desc = "高速行驶自动铺设感应阔剑地雷，爆炸伤害 +55%", iconKey = "mod_rear_mine", rarity = 2 },
+        };
+
+        public readonly int[] PerkLevels = new int[12];
         public int bonusTurretProjectiles = 0;
         public float turretDamageMul = 1f;
         public float turretFireRateMul = 1f;
         public float sideWeaponDamageMul = 1f;
+        public float sideWeaponRadiusMul = 1f;
         public float ramDamageMul = 1f;
         public float orbDurationMul = 1f;
         public float orbDamageMul = 1f;
+        public float orbBonusHealPct = 0f;
         public float scavengeSpeedMul = 1f;
+        public float stageLockHealPct = 0f;
         public float magnetRadiusBonus = 0f;
+        public float cargoCapMul = 1f;
+        public float vaultCritBonus = 0f;
+        public float nitroCdMul = 1f;
+        public bool nitroFlameTrail = false;
+        public int twinArcChainLevel = 0;
+        public float bonusCollisionDr = 0f;
+        public bool barrelBonusOrb = false;
+        public float barrelPowerMul = 1f;
+        public float coDriverRateMul = 1f;
+        public int cryoShotLevel = 0;
+        public int autoMineLevel = 0;
+        public float maxHpMul = 1f;
         public bool superGatlingEvolved = false;
         public bool superSawStormEvolved = false;
+        public int totalPicks = 0;
 
         public void Reset()
         {
+            for (int i = 0; i < PerkLevels.Length; i++) PerkLevels[i] = 0;
             bonusTurretProjectiles = 0;
             turretDamageMul = 1f;
             turretFireRateMul = 1f;
             sideWeaponDamageMul = 1f;
+            sideWeaponRadiusMul = 1f;
             ramDamageMul = 1f;
             orbDurationMul = 1f;
             orbDamageMul = 1f;
+            orbBonusHealPct = 0f;
             scavengeSpeedMul = 1f;
+            stageLockHealPct = 0f;
             magnetRadiusBonus = 0f;
+            cargoCapMul = 1f;
+            vaultCritBonus = 0f;
+            nitroCdMul = 1f;
+            nitroFlameTrail = false;
+            twinArcChainLevel = 0;
+            bonusCollisionDr = 0f;
+            barrelBonusOrb = false;
+            barrelPowerMul = 1f;
+            coDriverRateMul = 1f;
+            cryoShotLevel = 0;
+            autoMineLevel = 0;
+            maxHpMul = 1f;
             superGatlingEvolved = false;
             superSawStormEvolved = false;
+            totalPicks = 0;
+        }
+
+        public int GetPerkLevel(CityOverclockPerkId id) => PerkLevels[(int)id];
+
+        public static CityOverclockPerkDef GetDef(CityOverclockPerkId id) => AllPerks[(int)id];
+
+        public float ApplyPerk(CityOverclockPerkId id)
+        {
+            int idx = (int)id;
+            PerkLevels[idx] = Mathf.Min(3, PerkLevels[idx] + 1);
+            totalPicks++;
+            float instantHealRatio = 0f;
+            switch (id)
+            {
+                case CityOverclockPerkId.TwinArcCoil:
+                    twinArcChainLevel++;
+                    turretDamageMul += 0.10f;
+                    break;
+                case CityOverclockPerkId.HeavyApShells:
+                    turretDamageMul += 0.32f;
+                    bonusTurretProjectiles += 1;
+                    if (PerkLevels[idx] >= 2) superGatlingEvolved = true;
+                    break;
+                case CityOverclockPerkId.RapidLoaderArm:
+                    scavengeSpeedMul += 0.35f;
+                    stageLockHealPct += 0.08f;
+                    break;
+                case CityOverclockPerkId.NitroFlameWing:
+                    nitroCdMul *= 0.75f;
+                    nitroFlameTrail = true;
+                    ramDamageMul += 0.25f;
+                    break;
+                case CityOverclockPerkId.OverclockSaws:
+                    sideWeaponDamageMul += 0.45f;
+                    sideWeaponRadiusMul += 0.28f;
+                    if (PerkLevels[idx] >= 2) superSawStormEvolved = true;
+                    break;
+                case CityOverclockPerkId.OrbMastery:
+                    orbDurationMul += 0.40f;
+                    orbDamageMul += 0.35f;
+                    orbBonusHealPct += 0.06f;
+                    break;
+                case CityOverclockPerkId.FoldingCargoRack:
+                    cargoCapMul += 0.45f;
+                    magnetRadiusBonus += 2.2f;
+                    vaultCritBonus += 0.20f;
+                    break;
+                case CityOverclockPerkId.NanoReactiveArmor:
+                    maxHpMul += 0.22f;
+                    bonusCollisionDr = Mathf.Min(0.45f, bonusCollisionDr + 0.15f);
+                    instantHealRatio = 0.38f;
+                    break;
+                case CityOverclockPerkId.BarrelChainMaster:
+                    barrelBonusOrb = true;
+                    barrelPowerMul += 0.85f;
+                    break;
+                case CityOverclockPerkId.CoDriverAwaken:
+                    coDriverRateMul += 0.50f;
+                    turretFireRateMul += 0.16f;
+                    break;
+                case CityOverclockPerkId.CryoShrapnel:
+                    cryoShotLevel++;
+                    turretFireRateMul += 0.12f;
+                    break;
+                case CityOverclockPerkId.MinefieldCarpet:
+                    autoMineLevel++;
+                    ramDamageMul += 0.18f;
+                    break;
+            }
+            return instantHealRatio;
+        }
+
+        public CityOverclockPerkId[] RollThreeChoices(System.Random rng)
+        {
+            var pool = new List<CityOverclockPerkId>(AllPerks.Length);
+            for (int i = 0; i < AllPerks.Length; i++)
+            {
+                if (PerkLevels[i] < 3)
+                    pool.Add((CityOverclockPerkId)i);
+            }
+            if (pool.Count < 3)
+            {
+                pool.Clear();
+                for (int i = 0; i < AllPerks.Length; i++) pool.Add((CityOverclockPerkId)i);
+            }
+            var picks = new CityOverclockPerkId[3];
+            for (int k = 0; k < 3; k++)
+            {
+                int r = rng.Next(0, pool.Count);
+                picks[k] = pool[r];
+                pool.RemoveAt(r);
+            }
+            return picks;
         }
     }
 
@@ -243,6 +412,17 @@ namespace Mori.ForestSlice
                 if (lv >= 16) return "truck_tier3";
                 if (lv >= 8) return "truck_tier2";
                 return "truck_active";
+            }
+        }
+
+        public string ActiveTruckBackSpriteKey
+        {
+            get
+            {
+                int lv = TotalTruckModLevel;
+                if (lv >= 16) return "truck_tier3_back";
+                if (lv >= 8) return "truck_tier2_back";
+                return "truck_active_back";
             }
         }
 

@@ -264,6 +264,7 @@ namespace Mori.ForestSlice
 
         public void InitAll(Camera externalCam, int stage, bool playIntroInStage0 = false, bool showBootLoading = false)
         {
+            if (_sim != null) return;
             _cam = externalCam != null ? externalCam : Camera.main;
             if (_cam == null) _cam = new GameObject("MainCamera", typeof(Camera)).GetComponent<Camera>();
 

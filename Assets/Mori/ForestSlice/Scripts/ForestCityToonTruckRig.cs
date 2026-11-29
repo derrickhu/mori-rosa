@@ -1,0 +1,834 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Mori.ForestSlice
+{
+    /// <summary>
+    /// 真 360° 丝滑转向 · 美漫厚黑描边三阶赛璐璐 3D 武装战车（RenderTexture 离屏 4x MSAA 合成）：
+    /// - 置于离屏灯光舞台 (420, 420, 0)，经 Euler(-30°, 0, 0) 严格映射为 2:1 等距俯视透视 (sin30° = 0.5)，
+    ///   任意摇杆方向 (dx, dy) 对应 3D 航向 Atan2(dx, dy * 2f)，车头与行驶轨迹 360° 100% 严丝合缝零溜冰！
+    /// - 包含：四轮独立越野花纹滚动、前双轮 Ackermann 随动转向偏转、弹簧悬挂加减速俯仰与过弯侧倾、
+    ///   三阶装甲涂装进化、镂空皮卡车斗内真实遮挡的 7 层物资木箱/蓝桶、前置破障尖刺铲、
+    ///   贴合 3D 水平面旋转的双侧圆锯/喷火罐、以及 360° 独立旋转后坐力车顶炮塔。
+    /// - 输出至 512x512 ARGB32 4xMSAA RenderTexture 并挂在主场景预乘 Alpha 面片上，完美参与建筑与尸潮 Y-Sort！
+    /// </summary>
+    public sealed class ForestCityToonTruckRig
+    {
+        sealed class ComicMeshBuilder
+        {
+            readonly List<Vector3> _verts = new List<Vector3>(512);
+            readonly List<Vector3> _norms = new List<Vector3>(512);
+            readonly List<Vector2> _uvs = new List<Vector2>(512);
+            readonly List<Vector2> _uv2s = new List<Vector2>(512);
+            readonly List<Color> _cols = new List<Color>(512);
+            readonly List<int> _tris = new List<int>(1024);
+
+            // UV quadrant rects in our 2x2 procedural comic trim sheet:
+            // (0,0) = Brushed Metal + Rivet Seam, (1,0) = Hazard Stripes, (0,1) = Crate Wood, (1,1) = Tire Tread
+            public static readonly Rect UvMetal = new Rect(0.03f, 0.03f, 0.44f, 0.44f);
+            public static readonly Rect UvHazard = new Rect(0.53f, 0.03f, 0.44f, 0.44f);
+            public static readonly Rect UvWood = new Rect(0.03f, 0.53f, 0.44f, 0.44f);
+            public static readonly Rect UvTread = new Rect(0.52f, 0.52f, 0.46f, 0.46f);
+            public static readonly Rect UvPlain = new Rect(0.18f, 0.18f, 0.12f, 0.12f);
+
+            public void Clear()
+            {
+                _verts.Clear(); _norms.Clear(); _uvs.Clear(); _uv2s.Clear(); _cols.Clear(); _tris.Clear();
+            }
+
+            public void AddQuad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Color col, Rect uvRect, float emission = 0f, float rimBoost = 0.35f)
+            {
+                Vector3 n = Vector3.Cross(p1 - p0, p2 - p0).normalized;
+                if (n.sqrMagnitude < 0.001f) n = Vector3.up;
+                int b = _verts.Count;
+                _verts.Add(p0); _verts.Add(p1); _verts.Add(p2); _verts.Add(p3);
+                _norms.Add(n); _norms.Add(n); _norms.Add(n); _norms.Add(n);
+                _uvs.Add(new Vector2(uvRect.xMin, uvRect.yMin));
+                _uvs.Add(new Vector2(uvRect.xMin, uvRect.yMax));
+                _uvs.Add(new Vector2(uvRect.xMax, uvRect.yMax));
+                _uvs.Add(new Vector2(uvRect.xMax, uvRect.yMin));
+                Vector2 u2 = new Vector2(emission, rimBoost);
+                _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2);
+                _cols.Add(col); _cols.Add(col); _cols.Add(col); _cols.Add(col);
+                _tris.Add(b); _tris.Add(b + 1); _tris.Add(b + 2);
+                _tris.Add(b); _tris.Add(b + 2); _tris.Add(b + 3);
+            }
+
+            /// <summary>构建带上下不等宽梯形斜切（塑造流线引擎盖、斜挡风驾驶室、外扩轮眉）的 6 面体。</summary>
+            public void AddTaperedBox(
+                Vector3 center, Vector3 bottomSize, Vector3 topSize, Vector3 topOffset,
+                Color col, Rect sideUv, Rect topUv, float outlineWeight = 0.85f, float emission = 0f, float rim = 0.4f)
+            {
+                Color c = new Color(col.r, col.g, col.b, outlineWeight);
+                float bx = bottomSize.x * 0.5f, bz = bottomSize.z * 0.5f, hy = bottomSize.y * 0.5f;
+                float tx = topSize.x * 0.5f, tz = topSize.z * 0.5f;
+
+                Vector3 b0 = center + new Vector3(-bx, -hy, -bz);
+                Vector3 b1 = center + new Vector3(bx, -hy, -bz);
+                Vector3 b2 = center + new Vector3(bx, -hy, bz);
+                Vector3 b3 = center + new Vector3(-bx, -hy, bz);
+
+                Vector3 tc = center + new Vector3(topOffset.x, hy + topOffset.y, topOffset.z);
+                Vector3 t0 = tc + new Vector3(-tx, 0f, -tz);
+                Vector3 t1 = tc + new Vector3(tx, 0f, -tz);
+                Vector3 t2 = tc + new Vector3(tx, 0f, tz);
+                Vector3 t3 = tc + new Vector3(-tx, 0f, tz);
+
+                // Top (+Y), Bottom (-Y), Front (+Z), Back (-Z), Right (+X), Left (-X)
+                AddQuad(t0, t3, t2, t1, c, topUv, emission, rim);
+                AddQuad(b1, b2, b3, b0, c, UvPlain, 0f, 0f);
+                AddQuad(b3, b2, t2, t3, c, sideUv, emission, rim);
+                AddQuad(b1, b0, t0, t1, c, sideUv, emission, rim);
+                AddQuad(b2, b1, t1, t2, c, sideUv, emission, rim);
+                AddQuad(b0, b3, t3, t0, c, sideUv, emission, rim);
+            }
+
+            public void AddBox(Vector3 center, Vector3 size, Color col, Rect uvRect, float outlineWeight = 0.8f, float emission = 0f, float rim = 0.35f)
+            {
+                AddTaperedBox(center, size, size, Vector3.zero, col, uvRect, uvRect, outlineWeight, emission, rim);
+            }
+
+            /// <summary>沿 X 轴（车轮旋转轴）或 Z 轴（炮管轴）或 Y 轴构建多棱圆柱。</summary>
+            public void AddCylinderAlongX(Vector3 center, float radius, float width, int segs, Color sideCol, Color capCol, Rect sideUv, float outlineWeight = 0.75f, float emission = 0f)
+            {
+                Color sc = new Color(sideCol.r, sideCol.g, sideCol.b, outlineWeight);
+                Color cc = new Color(capCol.r, capCol.g, capCol.b, outlineWeight * 0.8f);
+                float hx = width * 0.5f;
+                for (int i = 0; i < segs; i++)
+                {
+                    float a0 = (i / (float)segs) * Mathf.PI * 2f;
+                    float a1 = ((i + 1) / (float)segs) * Mathf.PI * 2f;
+                    Vector3 r0 = new Vector3(0f, Mathf.Cos(a0) * radius, Mathf.Sin(a0) * radius);
+                    Vector3 r1 = new Vector3(0f, Mathf.Cos(a1) * radius, Mathf.Sin(a1) * radius);
+
+                    Vector3 L0 = center + new Vector3(-hx, r0.y, r0.z);
+                    Vector3 L1 = center + new Vector3(-hx, r1.y, r1.z);
+                    Vector3 R0 = center + new Vector3(hx, r0.y, r0.z);
+                    Vector3 R1 = center + new Vector3(hx, r1.y, r1.z);
+
+                    AddQuad(L0, L1, R1, R0, sc, sideUv, emission, 0.25f);
+
+                    // Left & Right Caps
+                    int bL = _verts.Count;
+                    Vector3 cL = center + new Vector3(-hx, 0f, 0f);
+                    _verts.Add(cL); _verts.Add(L1); _verts.Add(L0);
+                    _norms.Add(Vector3.left); _norms.Add(Vector3.left); _norms.Add(Vector3.left);
+                    _uvs.Add(UvPlain.center); _uvs.Add(UvPlain.min); _uvs.Add(UvPlain.max);
+                    Vector2 u2 = new Vector2(emission, 0.3f);
+                    _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2);
+                    _cols.Add(cc); _cols.Add(cc); _cols.Add(cc);
+                    _tris.Add(bL); _tris.Add(bL + 1); _tris.Add(bL + 2);
+
+                    int bR = _verts.Count;
+                    Vector3 cR = center + new Vector3(hx, 0f, 0f);
+                    _verts.Add(cR); _verts.Add(R0); _verts.Add(R1);
+                    _norms.Add(Vector3.right); _norms.Add(Vector3.right); _norms.Add(Vector3.right);
+                    _uvs.Add(UvPlain.center); _uvs.Add(UvPlain.min); _uvs.Add(UvPlain.max);
+                    _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2);
+                    _cols.Add(cc); _cols.Add(cc); _cols.Add(cc);
+                    _tris.Add(bR); _tris.Add(bR + 1); _tris.Add(bR + 2);
+                }
+            }
+
+            public void AddCylinderAlongZ(Vector3 center, float radius, float length, int segs, Color col, float outlineWeight = 0.65f, float emission = 0f)
+            {
+                Color c = new Color(col.r, col.g, col.b, outlineWeight);
+                float hz = length * 0.5f;
+                for (int i = 0; i < segs; i++)
+                {
+                    float a0 = (i / (float)segs) * Mathf.PI * 2f;
+                    float a1 = ((i + 1) / (float)segs) * Mathf.PI * 2f;
+                    Vector3 r0 = new Vector3(Mathf.Cos(a0) * radius, Mathf.Sin(a0) * radius, 0f);
+                    Vector3 r1 = new Vector3(Mathf.Cos(a1) * radius, Mathf.Sin(a1) * radius, 0f);
+                    Vector3 B0 = center + r0 + new Vector3(0f, 0f, -hz);
+                    Vector3 B1 = center + r1 + new Vector3(0f, 0f, -hz);
+                    Vector3 F0 = center + r0 + new Vector3(0f, 0f, hz);
+                    Vector3 F1 = center + r1 + new Vector3(0f, 0f, hz);
+                    AddQuad(B0, B1, F1, F0, c, UvPlain, emission, 0.5f);
+
+                    int bf = _verts.Count;
+                    Vector3 cF = center + new Vector3(0f, 0f, hz);
+                    _verts.Add(cF); _verts.Add(F1); _verts.Add(F0);
+                    _norms.Add(Vector3.forward); _norms.Add(Vector3.forward); _norms.Add(Vector3.forward);
+                    _uvs.Add(UvPlain.center); _uvs.Add(UvPlain.min); _uvs.Add(UvPlain.max);
+                    Vector2 u2 = new Vector2(emission, 0.5f);
+                    _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2);
+                    _cols.Add(c); _cols.Add(c); _cols.Add(c);
+                    _tris.Add(bf); _tris.Add(bf + 1); _tris.Add(bf + 2);
+                }
+            }
+
+            public void AddSawDiscHorizontal(Vector3 center, float innerR, float outerR, float thickness, int teeth, Color bladeCol, Color hubCol)
+            {
+                Color bc = new Color(bladeCol.r, bladeCol.g, bladeCol.b, 0.72f);
+                float hy = thickness * 0.5f;
+                int steps = teeth * 2;
+                for (int i = 0; i < steps; i++)
+                {
+                    float a0 = (i / (float)steps) * Mathf.PI * 2f;
+                    float a1 = ((i + 1) / (float)steps) * Mathf.PI * 2f;
+                    float r0 = (i % 2 == 0) ? outerR : innerR;
+                    float r1 = ((i + 1) % 2 == 0) ? outerR : innerR;
+                    Vector3 p0 = center + new Vector3(Mathf.Cos(a0) * r0, hy, Mathf.Sin(a0) * r0);
+                    Vector3 p1 = center + new Vector3(Mathf.Cos(a1) * r1, hy, Mathf.Sin(a1) * r1);
+                    Vector3 q0 = center + new Vector3(Mathf.Cos(a0) * r0, -hy, Mathf.Sin(a0) * r0);
+                    Vector3 q1 = center + new Vector3(Mathf.Cos(a1) * r1, -hy, Mathf.Sin(a1) * r1);
+                    Vector3 ct = center + new Vector3(0f, hy, 0f);
+
+                    int bt = _verts.Count;
+                    _verts.Add(ct); _verts.Add(p0); _verts.Add(p1);
+                    _norms.Add(Vector3.up); _norms.Add(Vector3.up); _norms.Add(Vector3.up);
+                    _uvs.Add(UvPlain.center); _uvs.Add(UvPlain.min); _uvs.Add(UvPlain.max);
+                    Vector2 u2 = new Vector2(0.15f, 0.85f);
+                    _uv2s.Add(u2); _uv2s.Add(u2); _uv2s.Add(u2);
+                    _cols.Add(bc); _cols.Add(bc); _cols.Add(bc);
+                    _tris.Add(bt); _tris.Add(bt + 1); _tris.Add(bt + 2);
+
+                    AddQuad(q0, q1, p1, p0, bc, UvPlain, 0.1f, 0.7f);
+                }
+                AddBox(center + new Vector3(0f, 0.02f, 0f), new Vector3(innerR * 0.9f, thickness * 2.2f, innerR * 0.9f), hubCol, UvPlain, 0.6f, 0.2f, 0.6f);
+            }
+
+            /// <summary>烘焙网格，并将共点顶点的平滑平均法线写入 TANGENT.xyz，确保 Inverted-Hull 漫画黑描边 100% 严丝合缝不断裂！</summary>
+            public Mesh Bake(string name)
+            {
+                var m = new Mesh { name = name };
+                int n = _verts.Count;
+                var smoothMap = new Dictionary<Vector3Int, Vector3>(n);
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 v = _verts[i];
+                    var key = new Vector3Int(Mathf.RoundToInt(v.x * 1000f), Mathf.RoundToInt(v.y * 1000f), Mathf.RoundToInt(v.z * 1000f));
+                    if (smoothMap.TryGetValue(key, out Vector3 acc))
+                        smoothMap[key] = acc + _norms[i];
+                    else
+                        smoothMap[key] = _norms[i];
+                }
+                var tangents = new Vector4[n];
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 v = _verts[i];
+                    var key = new Vector3Int(Mathf.RoundToInt(v.x * 1000f), Mathf.RoundToInt(v.y * 1000f), Mathf.RoundToInt(v.z * 1000f));
+                    Vector3 sn = smoothMap[key].normalized;
+                    if (sn.sqrMagnitude < 0.01f) sn = _norms[i];
+                    tangents[i] = new Vector4(sn.x, sn.y, sn.z, 1f);
+                }
+
+                m.SetVertices(_verts);
+                m.SetNormals(_norms);
+                m.SetTangents(tangents);
+                m.SetUVs(0, _uvs);
+                m.SetUVs(1, _uv2s);
+                m.SetColors(_cols);
+                m.SetTriangles(_tris, 0);
+                m.RecalculateBounds();
+                return m;
+            }
+        }
+
+        const int RtResolution = 512;
+        const float RigOrthoSize = 1.88f;
+        public const float DisplayWorldSize = 3.16f; // 紧凑精炼比例，完美契合做旧停车位与车道宽度！
+
+        static Texture2D _trimTex;
+        static Shader _toonShader;
+        static Shader _premulShader;
+
+        GameObject _studioRoot;
+        Camera _rigCam;
+        RenderTexture _rt;
+        Material _toonMat;
+        Material _displayMat;
+        MeshRenderer _displayQuadMr;
+
+        Transform _isoStage;
+        Transform _yawRoot;
+        Transform _suspBody;
+        readonly Transform[] _wheelSteerPivots = new Transform[2]; // FL, FR
+        readonly Transform[] _wheelSpinPivots = new Transform[4];  // FL, FR, RL, RR
+        Transform _turretYawPivot;
+        Transform _turretRecoilNode;
+        Transform _leftSawSpin, _rightSawSpin;
+        Transform _frontRamRollerSpin;
+        GameObject _frontRamGroup;
+        readonly List<GameObject> _cargoCrateGos = new List<GameObject>(7);
+
+        float _currentYawDeg = -135f; // 默认朝向西南大道
+        bool _yawInitialized;
+        float _yawVel;
+        float _steerVisualDeg;
+        float _wheelSpinDeg;
+        float _bodyRollDeg;
+        float _bodyPitchDeg;
+        float _turretWorldYawDeg = -135f;
+        Vector2 _lastVel;
+
+        public Transform DisplayTransform => _displayQuadMr != null ? _displayQuadMr.transform : null;
+
+        public void Build(
+            Transform arenaParent,
+            int visualTier,
+            int frontRamLv,
+            TruckTurretType turretType,
+            TruckSideWeaponType sideWeapon)
+        {
+            Cleanup();
+
+            EnsureStaticResources();
+
+            // 1. 512x512 4xMSAA 离屏 RenderTexture（透明底预乘 Alpha 合成）
+            _rt = new RenderTexture(RtResolution, RtResolution, 16, RenderTextureFormat.ARGB32)
+            {
+                name = "CityToonWarTruckRT",
+                antiAliasing = 4,
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            _rt.Create();
+
+            _toonMat = new Material(_toonShader)
+            {
+                name = "CityToonWarTruckMat",
+                mainTexture = _trimTex,
+            };
+            _toonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
+            _toonMat.SetFloat("_OutlineWidth", 0.029f);
+            _toonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+
+            // 2. 远端离屏 3D 摄影棚（坐标 (420, 420, 0)，与主战场 [-35..+35] 彻底物理隔离，无需占用 Layer！）
+            _studioRoot = new GameObject("ToonWarTruckStudio_Offscreen");
+            _studioRoot.transform.position = new Vector3(420f, 420f, 0f);
+
+            var camGo = new GameObject("TruckRigCam");
+            camGo.transform.SetParent(_studioRoot.transform, false);
+            camGo.transform.localPosition = new Vector3(0f, 0.34f, -8f);
+            _rigCam = camGo.AddComponent<Camera>();
+            _rigCam.orthographic = true;
+            _rigCam.orthographicSize = RigOrthoSize;
+            _rigCam.nearClipPlane = 0.5f;
+            _rigCam.farClipPlane = 20f;
+            _rigCam.clearFlags = CameraClearFlags.SolidColor;
+            _rigCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _rigCam.targetTexture = _rt;
+            _rigCam.allowMSAA = true;
+            _rigCam.allowHDR = false;
+            _rigCam.depth = -50;
+
+            // 3. 2:1 等距俯仰舞台 Euler(-30°, 0, 0)：使 3D 水平面 (X, 0, Z) 精确映射为屏幕 (X, 0.5*Z)！
+            _isoStage = new GameObject("IsoPitchStage").transform;
+            _isoStage.SetParent(_studioRoot.transform, false);
+            _isoStage.localRotation = Quaternion.Euler(-30f, 0f, 0f);
+
+            _yawRoot = new GameObject("TruckYawRoot").transform;
+            _yawRoot.SetParent(_isoStage, false);
+            _yawInitialized = false;
+
+            BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
+
+            // 4. 主战场等大显示面片（完美融入 SpriteRenderer Y-Sort 队列！）
+            var dispGo = new GameObject("PlayerWarTruck_3DDisplay");
+            dispGo.transform.SetParent(arenaParent, false);
+            var mf = dispGo.AddComponent<MeshFilter>();
+            _displayQuadMr = dispGo.AddComponent<MeshRenderer>();
+            _displayMat = new Material(_premulShader) { mainTexture = _rt };
+            _displayQuadMr.sharedMaterial = _displayMat;
+
+            float hs = DisplayWorldSize * 0.5f;
+            // 微抬中心点对齐车轮接地面 (+0.34f 对应 _rigCam.localPosition.y)
+            var qMesh = new Mesh { name = "TruckDisplayQuad" };
+            qMesh.vertices = new[]
+            {
+                new Vector3(-hs, -hs + 0.34f, 0f),
+                new Vector3(-hs,  hs + 0.34f, 0f),
+                new Vector3( hs,  hs + 0.34f, 0f),
+                new Vector3( hs, -hs + 0.34f, 0f),
+            };
+            qMesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f),
+            };
+            qMesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            qMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            qMesh.RecalculateBounds();
+            mf.sharedMesh = qMesh;
+        }
+
+        void BuildThreeDimensionalWarTruck(int tier, int frontRamLv, TruckTurretType turret, TruckSideWeaponType sideWeapon)
+        {
+            var mb = new ComicMeshBuilder();
+
+            // 涂装色板：Tier 0=废土沙漠赭黄, Tier 1=战地军绿铁甲, Tier 2=黑曜重装金边
+            Color bodyMain = tier == 0 ? new Color32(214, 158, 66, 255)
+                           : (tier == 1 ? new Color32(116, 134, 88, 255) : new Color32(68, 72, 82, 255));
+            Color bodyAccent = tier == 0 ? new Color32(168, 96, 48, 255)
+                             : (tier == 1 ? new Color32(218, 168, 54, 255) : new Color32(236, 178, 48, 255));
+            Color darkSteel = new Color32(52, 56, 64, 255);
+            Color midSteel = new Color32(118, 126, 138, 255);
+            Color tireRubber = new Color32(40, 42, 48, 255);
+            Color rimAlloy = tier >= 2 ? new Color32(212, 166, 58, 255) : new Color32(158, 164, 174, 255);
+            Color visorCyan = new Color32(104, 218, 248, 255);
+            Color bedInterior = new Color32(44, 46, 52, 255);
+
+            // A. 四轮独立悬挂总成（前轮带转向节 SteerPivot，全部四轮带滚动轴 SpinPivot）
+            Vector3[] wheelOffsets =
+            {
+                new Vector3(-0.46f, 0.21f,  0.54f), // FL
+                new Vector3( 0.46f, 0.21f,  0.54f), // FR
+                new Vector3(-0.47f, 0.22f, -0.52f), // RL
+                new Vector3( 0.47f, 0.22f, -0.52f), // RR
+            };
+
+            for (int w = 0; w < 4; w++)
+            {
+                bool isFront = w < 2;
+                var mount = new GameObject("WheelMount_" + w).transform;
+                mount.SetParent(_yawRoot, false);
+                mount.localPosition = wheelOffsets[w];
+
+                Transform spinParent = mount;
+                if (isFront)
+                {
+                    var steer = new GameObject("SteerPivot_" + w).transform;
+                    steer.SetParent(mount, false);
+                    _wheelSteerPivots[w] = steer;
+                    spinParent = steer;
+                }
+
+                var spin = new GameObject("SpinPivot_" + w).transform;
+                spin.SetParent(spinParent, false);
+                _wheelSpinPivots[w] = spin;
+
+                mb.Clear();
+                float r = isFront ? 0.21f : (tier >= 2 ? 0.24f : 0.22f);
+                float width = (!isFront && tier >= 2) ? 0.26f : 0.19f;
+                mb.AddCylinderAlongX(Vector3.zero, r, width, 12, tireRubber, rimAlloy, ComicMeshBuilder.UvTread, 0.85f);
+                // 轮毂十字辐条凸块（让旋转肉眼清晰可见！）
+                float outSign = (w % 2 == 0) ? -1f : 1f;
+                mb.AddBox(new Vector3(outSign * (width * 0.5f + 0.01f), 0f, 0f), new Vector3(0.03f, r * 1.15f, 0.065f), rimAlloy, ComicMeshBuilder.UvPlain, 0.5f, 0f, 0.7f);
+                mb.AddBox(new Vector3(outSign * (width * 0.5f + 0.01f), 0f, 0f), new Vector3(0.03f, 0.065f, r * 1.15f), rimAlloy, ComicMeshBuilder.UvPlain, 0.5f, 0f, 0.7f);
+                AttachMesh(spin, "WheelMesh_" + w, mb.Bake("Wheel_" + w));
+            }
+
+            // B. 弹簧悬挂主车体总成 (_suspBody)
+            _suspBody = new GameObject("SuspensionChassisBody").transform;
+            _suspBody.SetParent(_yawRoot, false);
+            _suspBody.localPosition = new Vector3(0f, 0.24f, 0f);
+
+            mb.Clear();
+            // 1. 底盘大梁与前后外扩装甲轮眉
+            mb.AddBox(new Vector3(0f, 0.02f, 0f), new Vector3(0.82f, 0.12f, 1.66f), darkSteel, ComicMeshBuilder.UvMetal, 0.9f);
+            mb.AddTaperedBox(new Vector3(-0.44f, 0.10f, 0.54f), new Vector3(0.22f, 0.13f, 0.54f), new Vector3(0.18f, 0.13f, 0.42f), Vector3.zero, darkSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 0.8f);
+            mb.AddTaperedBox(new Vector3( 0.44f, 0.10f, 0.54f), new Vector3(0.22f, 0.13f, 0.54f), new Vector3(0.18f, 0.13f, 0.42f), Vector3.zero, darkSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 0.8f);
+            mb.AddTaperedBox(new Vector3(-0.45f, 0.11f, -0.52f), new Vector3(0.24f, 0.14f, 0.58f), new Vector3(0.19f, 0.14f, 0.44f), Vector3.zero, darkSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 0.8f);
+            mb.AddTaperedBox(new Vector3( 0.45f, 0.11f, -0.52f), new Vector3(0.24f, 0.14f, 0.58f), new Vector3(0.19f, 0.14f, 0.44f), Vector3.zero, darkSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 0.8f);
+
+            // 2. 前倾流线装甲引擎盖 + V8 机械增压进气鼓包 + 水箱格栅与发光双圆大灯
+            mb.AddTaperedBox(new Vector3(0f, 0.20f, 0.56f), new Vector3(0.88f, 0.24f, 0.62f), new Vector3(0.80f, 0.24f, 0.56f), new Vector3(0f, -0.03f, -0.02f),
+                bodyMain, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 1.0f, 0f, 0.65f);
+            // 引擎盖中央增压进气口
+            mb.AddTaperedBox(new Vector3(0f, 0.34f, 0.54f), new Vector3(0.32f, 0.10f, 0.34f), new Vector3(0.26f, 0.10f, 0.28f), new Vector3(0f, 0f, -0.02f),
+                darkSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvHazard, 0.75f, 0f, 0.7f);
+            // 前散热格栅 + 左右暖白高亮前大灯 + 保险杠警示条
+            mb.AddBox(new Vector3(0f, 0.18f, 0.87f), new Vector3(0.50f, 0.14f, 0.05f), darkSteel, ComicMeshBuilder.UvMetal, 0.65f);
+            mb.AddCylinderAlongZ(new Vector3(-0.31f, 0.20f, 0.87f), 0.075f, 0.06f, 8, new Color32(255, 244, 182, 255), 0.65f, 0.95f);
+            mb.AddCylinderAlongZ(new Vector3( 0.31f, 0.20f, 0.87f), 0.075f, 0.06f, 8, new Color32(255, 244, 182, 255), 0.65f, 0.95f);
+            mb.AddBox(new Vector3(0f, 0.06f, 0.89f), new Vector3(0.92f, 0.11f, 0.10f), bodyAccent, ComicMeshBuilder.UvHazard, 0.9f);
+
+            // 3. 斜倾A柱装甲驾驶室 + 赛璐璐高光防弹前挡风与侧窗 + 车顶警示灯 + 双排气管
+            mb.AddTaperedBox(new Vector3(0f, 0.38f, 0.06f), new Vector3(0.88f, 0.40f, 0.54f), new Vector3(0.76f, 0.40f, 0.42f), new Vector3(0f, 0f, -0.03f),
+                bodyMain, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvMetal, 1.0f, 0f, 0.7f);
+            // 前防弹玻璃窗 & 左右侧窗
+            mb.AddTaperedBox(new Vector3(0f, 0.43f, 0.30f), new Vector3(0.72f, 0.19f, 0.06f), new Vector3(0.66f, 0.19f, 0.06f), new Vector3(0f, 0f, -0.04f),
+                visorCyan, ComicMeshBuilder.UvPlain, ComicMeshBuilder.UvPlain, 0.65f, 0.45f, 0.9f);
+            mb.AddBox(new Vector3(-0.42f, 0.43f, 0.05f), new Vector3(0.05f, 0.17f, 0.28f), visorCyan, ComicMeshBuilder.UvPlain, 0.55f, 0.38f, 0.8f);
+            mb.AddBox(new Vector3( 0.42f, 0.43f, 0.05f), new Vector3(0.05f, 0.17f, 0.28f), visorCyan, ComicMeshBuilder.UvPlain, 0.55f, 0.38f, 0.8f);
+            // 驾驶室防晒装甲眉檐 & 车顶琥珀警示灯
+            mb.AddBox(new Vector3(0f, 0.55f, 0.28f), new Vector3(0.78f, 0.05f, 0.12f), bodyAccent, ComicMeshBuilder.UvMetal, 0.7f);
+            mb.AddBox(new Vector3(-0.24f, 0.60f, 0.18f), new Vector3(0.14f, 0.06f, 0.08f), new Color32(255, 168, 38, 255), ComicMeshBuilder.UvPlain, 0.55f, 0.90f);
+            // 双立式重卡排气管（驾驶室后背左右两侧）
+            mb.AddCylinderAlongX(Vector3.zero, 0.01f, 0.01f, 4, darkSteel, darkSteel, ComicMeshBuilder.UvPlain); // dummy no-op safe
+            mb.AddBox(new Vector3(-0.44f, 0.46f, -0.22f), new Vector3(0.075f, 0.52f, 0.075f), darkSteel, ComicMeshBuilder.UvMetal, 0.75f);
+            mb.AddBox(new Vector3( 0.44f, 0.46f, -0.22f), new Vector3(0.075f, 0.52f, 0.075f), darkSteel, ComicMeshBuilder.UvMetal, 0.75f);
+            mb.AddBox(new Vector3(-0.44f, 0.73f, -0.22f), new Vector3(0.09f, 0.05f, 0.09f), new Color32(255, 128, 42, 255), ComicMeshBuilder.UvPlain, 0.55f, 0.75f);
+            mb.AddBox(new Vector3( 0.44f, 0.73f, -0.22f), new Vector3(0.09f, 0.05f, 0.09f), new Color32(255, 128, 42, 255), ComicMeshBuilder.UvPlain, 0.55f, 0.75f);
+
+            // 4. 真实镂空敞开式皮卡货斗（底板 + 左右侧围栏 + 尾门 + 红亮刹车尾灯 + 警示后杠）
+            mb.AddBox(new Vector3(0f, 0.12f, -0.54f), new Vector3(0.80f, 0.08f, 0.68f), bedInterior, ComicMeshBuilder.UvMetal, 0.7f);
+            mb.AddBox(new Vector3(-0.41f, 0.24f, -0.54f), new Vector3(0.09f, 0.24f, 0.70f), bodyMain, ComicMeshBuilder.UvMetal, 0.95f);
+            mb.AddBox(new Vector3( 0.41f, 0.24f, -0.54f), new Vector3(0.09f, 0.24f, 0.70f), bodyMain, ComicMeshBuilder.UvMetal, 0.95f);
+            mb.AddBox(new Vector3(0f, 0.23f, -0.86f), new Vector3(0.86f, 0.22f, 0.08f), bodyMain, ComicMeshBuilder.UvMetal, 0.95f);
+            // 高阶侧裙装甲护板
+            if (tier >= 1)
+            {
+                mb.AddBox(new Vector3(-0.47f, 0.20f, -0.05f), new Vector3(0.05f, 0.14f, 0.76f), bodyAccent, tier >= 2 ? ComicMeshBuilder.UvHazard : ComicMeshBuilder.UvMetal, 0.8f);
+                mb.AddBox(new Vector3( 0.47f, 0.20f, -0.05f), new Vector3(0.05f, 0.14f, 0.76f), bodyAccent, tier >= 2 ? ComicMeshBuilder.UvHazard : ComicMeshBuilder.UvMetal, 0.8f);
+            }
+            // 双红亮 LED 尾灯 + 后防撞杠
+            mb.AddBox(new Vector3(-0.33f, 0.24f, -0.90f), new Vector3(0.14f, 0.09f, 0.04f), new Color32(255, 52, 58, 255), ComicMeshBuilder.UvPlain, 0.6f, 0.92f);
+            mb.AddBox(new Vector3( 0.33f, 0.24f, -0.90f), new Vector3(0.14f, 0.09f, 0.04f), new Color32(255, 52, 58, 255), ComicMeshBuilder.UvPlain, 0.6f, 0.92f);
+            mb.AddBox(new Vector3(0f, 0.07f, -0.91f), new Vector3(0.90f, 0.10f, 0.09f), darkSteel, ComicMeshBuilder.UvHazard, 0.85f);
+
+            AttachMesh(_suspBody, "ChassisBodyMesh", mb.Bake("WarTruckBody"));
+
+            // C. 前置破障尖刺铲 / 碎尸滚筒总成 (_frontRamGroup)
+            _frontRamGroup = new GameObject("FrontCrusherRam3D");
+            _frontRamGroup.transform.SetParent(_suspBody, false);
+            _frontRamGroup.transform.localPosition = new Vector3(0f, 0.06f, 0.98f);
+
+            mb.Clear();
+            Color plowCol = frontRamLv >= 4 ? new Color32(236, 174, 46, 255) : midSteel;
+            // V 字重型破障铲翼
+            mb.AddTaperedBox(new Vector3(-0.24f, 0.04f, 0.06f), new Vector3(0.50f, 0.22f, 0.12f), new Vector3(0.46f, 0.22f, 0.08f), new Vector3(0.04f, 0.02f, 0.08f),
+                plowCol, ComicMeshBuilder.UvHazard, ComicMeshBuilder.UvMetal, 0.9f);
+            mb.AddTaperedBox(new Vector3( 0.24f, 0.04f, 0.06f), new Vector3(0.50f, 0.22f, 0.12f), new Vector3(0.46f, 0.22f, 0.08f), new Vector3(-0.04f, 0.02f, 0.08f),
+                plowCol, ComicMeshBuilder.UvHazard, ComicMeshBuilder.UvMetal, 0.9f);
+            AttachMesh(_frontRamGroup.transform, "PlowBlade", mb.Bake("PlowBlade"));
+
+            var rollerPivot = new GameObject("RamSawRollerSpin").transform;
+            rollerPivot.SetParent(_frontRamGroup.transform, false);
+            rollerPivot.localPosition = new Vector3(0f, 0.02f, 0.18f);
+            _frontRamRollerSpin = rollerPivot;
+            mb.Clear();
+            mb.AddCylinderAlongX(Vector3.zero, 0.10f, 0.84f, 8, midSteel, bodyAccent, ComicMeshBuilder.UvHazard, 0.75f);
+            for (int k = -2; k <= 2; k++)
+                mb.AddBox(new Vector3(k * 0.16f, 0f, 0f), new Vector3(0.04f, 0.26f, 0.26f), new Color32(215, 222, 232, 255), ComicMeshBuilder.UvPlain, 0.55f, 0.1f, 0.8f);
+            AttachMesh(rollerPivot, "RollerMesh", mb.Bake("RollerMesh"));
+            _frontRamGroup.SetActive(frontRamLv >= 2);
+
+            // D. 左右侧舷 3D 水平圆锯盘 / 喷火器
+            if (sideWeapon == TruckSideWeaponType.Buzzsaw)
+            {
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    var armGo = new GameObject(s < 0 ? "LeftSawMount" : "RightSawMount").transform;
+                    armGo.SetParent(_suspBody, false);
+                    armGo.localPosition = new Vector3(s * 0.66f, 0.08f, -0.04f);
+
+                    mb.Clear();
+                    mb.AddBox(new Vector3(-s * 0.16f, 0.02f, 0f), new Vector3(0.28f, 0.06f, 0.09f), darkSteel, ComicMeshBuilder.UvMetal, 0.7f);
+                    AttachMesh(armGo, "Strut", mb.Bake("SawStrut"));
+
+                    var sawSpin = new GameObject("SawBladeSpin").transform;
+                    sawSpin.SetParent(armGo, false);
+                    mb.Clear();
+                    mb.AddSawDiscHorizontal(Vector3.zero, 0.19f, 0.28f, 0.035f, 12, new Color32(226, 234, 245, 255), new Color32(232, 82, 48, 255));
+                    AttachMesh(sawSpin, "Blade", mb.Bake("SawBlade"));
+                    if (s < 0) _leftSawSpin = sawSpin; else _rightSawSpin = sawSpin;
+                }
+            }
+            else if (sideWeapon == TruckSideWeaponType.Flamethrower)
+            {
+                mb.Clear();
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    mb.AddCylinderAlongZ(new Vector3(s * 0.54f, 0.18f, -0.10f), 0.085f, 0.42f, 8, new Color32(216, 62, 44, 255), 0.75f);
+                    mb.AddCylinderAlongZ(new Vector3(s * 0.56f, 0.18f, 0.18f), 0.045f, 0.22f, 6, bodyAccent, 0.65f, 0.35f);
+                }
+                AttachMesh(_suspBody, "SideFlamers", mb.Bake("SideFlamers"));
+            }
+
+            // E. 车顶 360° 独立旋转武器塔 (_turretYawPivot + _turretRecoilNode)
+            _turretYawPivot = new GameObject("RoofTurretYawPivot").transform;
+            _turretYawPivot.SetParent(_suspBody, false);
+            _turretYawPivot.localPosition = new Vector3(0f, 0.60f, 0.02f);
+
+            _turretRecoilNode = new GameObject("TurretRecoilNode").transform;
+            _turretRecoilNode.SetParent(_turretYawPivot, false);
+
+            mb.Clear();
+            // 旋转装甲底座
+            mb.AddCylinderAlongX(Vector3.zero, 0.01f, 0.01f, 4, darkSteel, darkSteel, ComicMeshBuilder.UvPlain);
+            mb.AddBox(new Vector3(0f, 0.03f, 0f), new Vector3(0.32f, 0.07f, 0.32f), darkSteel, ComicMeshBuilder.UvMetal, 0.75f);
+
+            if (turret == TruckTurretType.TwinMg)
+            {
+                // 防弹枪盾 + 双联加特林长枪管
+                mb.AddTaperedBox(new Vector3(0f, 0.15f, 0.06f), new Vector3(0.34f, 0.18f, 0.10f), new Vector3(0.28f, 0.18f, 0.08f), Vector3.zero, bodyAccent, ComicMeshBuilder.UvHazard, ComicMeshBuilder.UvMetal, 0.8f);
+                mb.AddBox(new Vector3(0f, 0.13f, -0.06f), new Vector3(0.24f, 0.14f, 0.22f), darkSteel, ComicMeshBuilder.UvMetal, 0.75f);
+                mb.AddCylinderAlongZ(new Vector3(-0.08f, 0.14f, 0.30f), 0.042f, 0.48f, 6, midSteel, 0.7f);
+                mb.AddCylinderAlongZ(new Vector3( 0.08f, 0.14f, 0.30f), 0.042f, 0.48f, 6, midSteel, 0.7f);
+            }
+            else if (turret == TruckTurretType.RotaryGrenade)
+            {
+                // 六联转轮重型榴弹巢
+                mb.AddCylinderAlongZ(new Vector3(0f, 0.16f, 0.04f), 0.17f, 0.28f, 8, bodyAccent, 0.85f);
+                mb.AddCylinderAlongZ(new Vector3(0f, 0.16f, 0.26f), 0.10f, 0.26f, 8, darkSteel, 0.75f);
+            }
+            else // TeslaCoil
+            {
+                // 黄铜线圈核心 + 三层高亮冰蓝等离子电弧环
+                mb.AddBox(new Vector3(0f, 0.22f, 0f), new Vector3(0.15f, 0.36f, 0.15f), new Color32(196, 128, 56, 255), ComicMeshBuilder.UvMetal, 0.7f);
+                mb.AddBox(new Vector3(0f, 0.14f, 0f), new Vector3(0.34f, 0.055f, 0.34f), new Color32(82, 236, 255, 255), ComicMeshBuilder.UvPlain, 0.65f, 0.95f);
+                mb.AddBox(new Vector3(0f, 0.25f, 0f), new Vector3(0.28f, 0.055f, 0.28f), new Color32(118, 246, 255, 255), ComicMeshBuilder.UvPlain, 0.65f, 0.98f);
+                mb.AddBox(new Vector3(0f, 0.38f, 0f), new Vector3(0.18f, 0.14f, 0.18f), new Color32(185, 252, 255, 255), ComicMeshBuilder.UvPlain, 0.70f, 1.0f);
+            }
+            AttachMesh(_turretRecoilNode, "TurretMesh", mb.Bake("RoofTurret"));
+
+            // F. 敞开货斗内真实码放的 7 件 3D 木箱与蓝色净水桶（由车斗侧壁自然 Z-Buffer 遮挡！）
+            _cargoCrateGos.Clear();
+            Vector3[] crateSlots =
+            {
+                new Vector3(-0.18f, 0.26f, -0.40f),
+                new Vector3( 0.18f, 0.26f, -0.42f),
+                new Vector3(-0.16f, 0.26f, -0.70f),
+                new Vector3( 0.17f, 0.26f, -0.68f),
+                new Vector3( 0.00f, 0.46f, -0.52f),
+                new Vector3(-0.15f, 0.46f, -0.72f),
+                new Vector3( 0.04f, 0.65f, -0.58f),
+            };
+            for (int c = 0; c < 7; c++)
+            {
+                var cgo = new GameObject("BedCargo3D_" + c);
+                cgo.transform.SetParent(_suspBody, false);
+                cgo.transform.localPosition = crateSlots[c];
+                cgo.transform.localRotation = Quaternion.Euler(0f, (c * 17f) % 24f - 12f, 0f);
+                mb.Clear();
+                bool isBlueDrum = (c == 1 || c == 5);
+                if (isBlueDrum)
+                    mb.AddBox(Vector3.zero, new Vector3(0.24f, 0.24f, 0.24f), new Color32(68, 156, 224, 255), ComicMeshBuilder.UvMetal, 0.7f);
+                else
+                    mb.AddBox(Vector3.zero, new Vector3(0.28f, 0.22f, 0.26f), new Color32(198, 146, 82, 255), ComicMeshBuilder.UvWood, 0.75f);
+                AttachMesh(cgo.transform, "CrateMesh", mb.Bake("Crate_" + c));
+                cgo.SetActive(false);
+                _cargoCrateGos.Add(cgo);
+            }
+        }
+
+        void AttachMesh(Transform parent, string name, Mesh mesh)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = _toonMat;
+        }
+
+        /// <summary>每帧驱动 360° 丝滑转向、前轮偏转、四轮滚动、悬挂俯仰侧倾、炮塔独立索敌与状态闪光。</summary>
+        public void SyncFrame(
+            float dt,
+            Vector2 truckWorldPos,
+            Vector2 truckVel,
+            Vector2 truckFacing,
+            Vector2? turretAimWorldPos,
+            float turretRecoil01,
+            int activeCargoCount,
+            int sortingOrder,
+            bool hitFlash,
+            bool goldDozer,
+            bool shieldOn,
+            bool nitroOn)
+        {
+            if (_displayQuadMr == null || _yawRoot == null) return;
+
+            _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y, 0f);
+            _displayQuadMr.sortingOrder = sortingOrder;
+
+            // 1. 屏幕 2:1 方向 (fx, fy) 精确逆投影为 3D 地面航向 (fx, 0, fy * 2f)
+            Vector2 dir2D = truckVel.sqrMagnitude > 0.06f ? truckVel.normalized : truckFacing;
+            if (dir2D.sqrMagnitude < 0.001f) dir2D = new Vector2(-0.85f, -0.42f).normalized;
+            Vector3 dir3D = new Vector3(dir2D.x, 0f, dir2D.y * 2.0f).normalized;
+            float targetYaw = Mathf.Atan2(dir3D.x, dir3D.z) * Mathf.Rad2Deg;
+
+            if (!_yawInitialized)
+            {
+                _currentYawDeg = targetYaw;
+                _turretWorldYawDeg = targetYaw;
+                _yawVel = 0f;
+                _yawInitialized = true;
+            }
+            float prevYaw = _currentYawDeg;
+            _currentYawDeg = Mathf.SmoothDampAngle(_currentYawDeg, targetYaw, ref _yawVel, nitroOn ? 0.055f : 0.082f, 720f, Mathf.Max(0.001f, dt));
+            _yawRoot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+
+            // 2. 前双轮 Ackermann 转向偏角（转向差角直接驱动前轮左右摆头！）
+            float yawDelta = Mathf.DeltaAngle(prevYaw, targetYaw);
+            float wantSteer = Mathf.Clamp(yawDelta * 1.35f, -30f, 30f);
+            _steerVisualDeg = Mathf.Lerp(_steerVisualDeg, wantSteer, Mathf.Min(1f, dt * 14f));
+            for (int i = 0; i < 2; i++)
+                if (_wheelSteerPivots[i] != null)
+                    _wheelSteerPivots[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg, 0f);
+
+            // 3. 四轮真实滚动角速度（车轮沿 +Z 前进对应绕 +X 正向滚动）
+            float speed3D = new Vector2(truckVel.x, truckVel.y * 2.0f).magnitude;
+            _wheelSpinDeg = (_wheelSpinDeg + speed3D * 240f * dt) % 360f;
+            for (int w = 0; w < 4; w++)
+                if (_wheelSpinPivots[w] != null)
+                    _wheelSpinPivots[w].localRotation = Quaternion.Euler(_wheelSpinDeg, 0f, 0f);
+
+            // 4. 弹簧悬挂动态：转弯离心外倾 (Roll) + 加速抬头/刹车点头 (Pitch) + V8 怠速微震
+            Vector2 accel = dt > 0.0005f ? (truckVel - _lastVel) / dt : Vector2.zero;
+            _lastVel = truckVel;
+            float fwdAccel = Vector2.Dot(accel, dir2D);
+            float targetPitch = Mathf.Clamp(-fwdAccel * 0.42f - (nitroOn ? 3.2f : 0f), -5.5f, 5.0f);
+            float targetRoll = Mathf.Clamp(-_yawVel * 0.032f, -9.0f, 9.0f);
+
+            _bodyPitchDeg = Mathf.Lerp(_bodyPitchDeg, targetPitch, Mathf.Min(1f, dt * 10f));
+            _bodyRollDeg = Mathf.Lerp(_bodyRollDeg, targetRoll, Mathf.Min(1f, dt * 10f));
+
+            float v8Rumble = Mathf.Sin(Time.time * (speed3D > 0.4f ? 38f : 18f)) * (speed3D > 0.4f ? 0.014f : 0.006f);
+            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble, 0f);
+            _suspBody.localRotation = Quaternion.Euler(_bodyPitchDeg, 0f, _bodyRollDeg);
+
+            // 5. 前置滚筒与双侧圆锯 3D 高速旋转
+            if (_frontRamGroup != null && goldDozer && !_frontRamGroup.activeSelf)
+                _frontRamGroup.SetActive(true);
+            if (_frontRamRollerSpin != null && _frontRamGroup.activeSelf)
+                _frontRamRollerSpin.localRotation = Quaternion.Euler(_wheelSpinDeg * 1.6f, 0f, 0f);
+
+            float sawDeg = Time.time * 920f;
+            if (_leftSawSpin != null) _leftSawSpin.localRotation = Quaternion.Euler(0f, sawDeg, 0f);
+            if (_rightSawSpin != null) _rightSawSpin.localRotation = Quaternion.Euler(0f, -sawDeg, 0f);
+
+            // 6. 车顶 360° 独立索敌炮塔 + 枪管轴向后坐力
+            if (_turretYawPivot != null)
+            {
+                float wantTurretWorldYaw = _currentYawDeg;
+                if (turretAimWorldPos.HasValue)
+                {
+                    Vector2 aim2D = turretAimWorldPos.Value - truckWorldPos;
+                    if (aim2D.sqrMagnitude > 0.04f)
+                        wantTurretWorldYaw = Mathf.Atan2(aim2D.x, aim2D.y * 2.0f) * Mathf.Rad2Deg;
+                }
+                _turretWorldYawDeg = Mathf.LerpAngle(_turretWorldYawDeg, wantTurretWorldYaw, Mathf.Min(1f, dt * 16f));
+                _turretYawPivot.localRotation = Quaternion.Euler(0f, _turretWorldYawDeg - _currentYawDeg, 0f);
+                if (_turretRecoilNode != null)
+                    _turretRecoilNode.localPosition = new Vector3(0f, 0f, -turretRecoil01 * 0.11f);
+            }
+
+            // 7. 同步货斗内 3D 物资箱层数
+            for (int c = 0; c < _cargoCrateGos.Count; c++)
+            {
+                bool show = c < activeCargoCount;
+                if (_cargoCrateGos[c].activeSelf != show)
+                    _cargoCrateGos[c].SetActive(show);
+            }
+
+            // 8. 材质状态闪光（保留纯黑漫画外轮廓线不变灰！）
+            if (_toonMat != null)
+            {
+                Color flash = new Color(1f, 1f, 1f, 0f);
+                if (hitFlash) flash = new Color(1f, 0.42f, 0.32f, 0.58f);
+                else if (goldDozer) flash = new Color(1f, 0.88f, 0.32f, 0.42f);
+                else if (shieldOn) flash = new Color(0.45f, 1f, 0.86f, 0.34f);
+                else if (nitroOn) flash = new Color(1f, 0.84f, 0.46f, 0.20f);
+                _toonMat.SetColor("_FlashColor", flash);
+            }
+        }
+
+        public void Cleanup()
+        {
+            if (_displayQuadMr != null)
+            {
+                KillGo(_displayQuadMr.gameObject);
+                _displayQuadMr = null;
+            }
+            if (_studioRoot != null)
+            {
+                KillGo(_studioRoot);
+                _studioRoot = null;
+            }
+            if (_rt != null)
+            {
+                _rt.Release();
+                KillObj(_rt);
+                _rt = null;
+            }
+            if (_toonMat != null) { KillObj(_toonMat); _toonMat = null; }
+            if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }
+            _cargoCrateGos.Clear();
+        }
+
+        static void EnsureStaticResources()
+        {
+            if (_toonShader == null)
+                _toonShader = Resources.Load<Shader>("Shaders/MoriComicToon") ?? Shader.Find("Mori/ComicToon3D") ?? Shader.Find("Sprites/Default");
+            if (_premulShader == null)
+                _premulShader = Resources.Load<Shader>("Shaders/MoriPremulQuad") ?? Shader.Find("Mori/PremulQuad") ?? Shader.Find("Sprites/Default");
+            if (_trimTex == null)
+                _trimTex = BuildComicTrimTexture();
+        }
+
+        /// <summary>生成 256x256 2x2 美漫机理贴图：(0,0)拉丝铆钉金属、(1,0)黄黑斜纹警示带、(0,1)货箱木板、(1,1)越野轮胎块纹。</summary>
+        static Texture2D BuildComicTrimTexture()
+        {
+            const int s = 256;
+            const int h = 128;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                name = "ComicWarTruckTrimSheet",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontUnloadUnusedAsset,
+            };
+            var px = new Color32[s * s];
+
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    int qx = x / h;
+                    int qy = y / h;
+                    int lx = x % h;
+                    int ly = y % h;
+
+                    if (qx == 0 && qy == 0)
+                    {
+                        // (0,0) Brushed comic steel + panel border seam + corner rivets
+                        float streak = Mathf.Sin((lx * 0.18f) + (ly * 0.05f)) * 7f;
+                        byte v = (byte)Mathf.Clamp(236f + streak, 200f, 252f);
+                        bool border = lx < 5 || lx > h - 6 || ly < 5 || ly > h - 6;
+                        bool rivet = ((lx - 14) * (lx - 14) + (ly - 14) * (ly - 14) < 18) ||
+                                     ((lx - (h - 15)) * (lx - (h - 15)) + (ly - 14) * (ly - 14) < 18) ||
+                                     ((lx - 14) * (lx - 14) + (ly - (h - 15)) * (ly - (h - 15)) < 18) ||
+                                     ((lx - (h - 15)) * (lx - (h - 15)) + (ly - (h - 15)) * (ly - (h - 15)) < 18);
+                        if (border) px[y * s + x] = new Color32(155, 158, 166, 255);
+                        else if (rivet) px[y * s + x] = new Color32(130, 134, 142, 255);
+                        else px[y * s + x] = new Color32(v, v, v, 255);
+                    }
+                    else if (qx == 1 && qy == 0)
+                    {
+                        // (1,0) Yellow-black hazard stripes
+                        int band = ((lx + ly) / 18) % 2;
+                        px[y * s + x] = band == 0 ? new Color32(250, 204, 52, 255) : new Color32(42, 44, 50, 255);
+                    }
+                    else if (qx == 0 && qy == 1)
+                    {
+                        // (0,1) Comic wooden crate planks + dark plank seams
+                        bool seam = (ly % 32 < 4) || lx < 6 || lx > h - 7 || ly < 6 || ly > h - 7 || Mathf.Abs(lx - ly) < 5;
+                        float grain = Mathf.Sin(lx * 0.25f + ly * 0.8f) * 9f;
+                        byte wv = (byte)Mathf.Clamp(235f + grain, 195f, 250f);
+                        px[y * s + x] = seam ? new Color32(118, 86, 52, 255) : new Color32(wv, (byte)(wv - 8), (byte)(wv - 22), 255);
+                    }
+                    else
+                    {
+                        // (1,1) Off-road knobby tire tread blocks (high contrast so rolling is super crisp!)
+                        int treadRow = (ly / 16) % 2;
+                        bool groove = (ly % 16 < 5) || (lx > 56 && lx < 72);
+                        byte tv = groove ? (byte)128 : (treadRow == 0 ? (byte)238 : (byte)205);
+                        px[y * s + x] = new Color32(tv, tv, tv, 255);
+                    }
+                }
+            }
+
+            tex.SetPixels32(px);
+            tex.Apply();
+            return tex;
+        }
+
+        static void KillGo(GameObject go)
+        {
+            if (go == null) return;
+            if (Application.isPlaying) Object.Destroy(go);
+            else Object.DestroyImmediate(go);
+        }
+
+        static void KillObj(Object o)
+        {
+            if (o == null) return;
+            if (Application.isPlaying) Object.Destroy(o);
+            else Object.DestroyImmediate(o);
+        }
+    }
+}

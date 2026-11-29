@@ -455,10 +455,11 @@ namespace Mori.ForestSlice
             BuildCanvasRoot();
 
             _cityArena = new ForestCityScavengeArena(_cam, _sim, _world);
-            _cityArena.OnStreetPickup += EnqueueCenterPickupToast;
+            _cityArena.OnStreetPickup += EnqueueCityLootFeed;
             _cityArena.OnCargoFullSettlement += ShowCityLootSettlement;
             _cityArena.OnCityDamageNumber += SpawnFloatingDamageNumber;
-            _cityArena.OnCityToast += SpawnScreenCenterBanner;
+            _cityArena.OnCityToast += ShowCityTopRibbon;
+            _cityArena.OnOverclockChoicesReady += ShowCityOverclockModal;
 
             BuildWorldTrackingLayer();
             BuildMainCampHud();
@@ -1032,6 +1033,7 @@ namespace Mori.ForestSlice
             if (_heroDetailModal != null) _heroDetailModal.SetActive(false);
             if (_citySelectModal != null) _citySelectModal.SetActive(false);
             if (_warGarageModal != null) _warGarageModal.SetActive(false);
+            if (_cityOverclockModal != null) _cityOverclockModal.SetActive(false);
             CloseHeroAndBagSubPopups();
             CloseOrdersAndCombatSubPopups();
         }
@@ -1564,6 +1566,7 @@ namespace Mori.ForestSlice
         {
             if (amount <= 0) return;
             if (_world != null && _world.InWaveDefense) return;
+            if (_cityArena != null && _cityArena.IsRunning) return;
             for (int i = 0; i < _pickupToasts.Count; i++)
                 if (_pickupToasts[i].res == res && _pickupToasts[i].age < 0.25f) return;
 
@@ -1665,9 +1668,12 @@ namespace Mori.ForestSlice
 
             if (_cityArena != null && _cityArena.IsRunning)
             {
+                _uiGlove?.Hide();
+                _worldGlove?.Hide();
                 TickCityJoystickInput();
                 _cityArena.Tick(dt);
                 RefreshCityDriveHud();
+                TickCityHudOverlays(dt);
                 if (_lootSettleModal.activeSelf && _lsSunburst != null)
                     _lsSunburst.rectTransform.Rotate(0f, 0f, 28f * dt);
                 TickToastsAndFlyers(dt);
@@ -2350,6 +2356,7 @@ namespace Mori.ForestSlice
                 (_caravanModal != null && _caravanModal.activeSelf) ||
                 (_citySelectModal != null && _citySelectModal.activeSelf) ||
                 (_warGarageModal != null && _warGarageModal.activeSelf) ||
+                (_cityOverclockModal != null && _cityOverclockModal.activeSelf) ||
                 (_lootSettleModal != null && _lootSettleModal.activeSelf))
             {
                 _uiGlove.Hide();

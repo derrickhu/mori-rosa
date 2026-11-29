@@ -1,0 +1,1125 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Mori.ForestSlice
+{
+    /// <summary>
+    /// 《末日囤货狂》沦陷都市 2:1 等距街区几何与高精度 GPU 矢量特效渲染器：
+    /// 1. 严格遵循 2:1 等距投影（Iso(u, v) = ((u - v) * IsoS, (u + v) * IsoS * 0.5f)，斜率 ±26.565°），
+    ///    使所有道路、斑马线、路沿石、混凝土街区、建筑与四向战车 100% 共视角严丝合缝。
+    /// 2. 所有地面搜刮圈、扇形实时进度条、3段锁刻度、撤离光柱、磁暴电网、雷电弧与冲击波均采用纯 GPU 矢量网格 / LineRenderer 绘制，
+    ///    在任意缩放分辨率下彻底消除低清贴图锯齿与像素块。
+    /// </summary>
+    public static class ForestCityVectorVfx
+    {
+        public const float IsoS = 1.0f;
+        public const float IsoYRatio = 0.5f;
+
+        static Material _solidVertMat;
+        static Material _addVertMat;
+        static Material _roadPaintMat;
+        static Material _curbTrimMat;
+        static Material _vignetteMat;
+        static Shader _spritesDefault;
+
+        public static Vector2 Iso(float u, float v)
+        {
+            return new Vector2((u - v) * IsoS, (u + v) * IsoS * IsoYRatio);
+        }
+
+        public static Vector2 WorldToIso(Vector2 w)
+        {
+            // w.x = (u - v) * IsoS, w.y = (u + v) * IsoS * 0.5
+            float a = w.x / IsoS;
+            float b = w.y / (IsoS * IsoYRatio);
+            return new Vector2((a + b) * 0.5f, (b - a) * 0.5f);
+        }
+
+        static Shader GetSpriteShader()
+        {
+            if (_spritesDefault == null)
+                _spritesDefault = Shader.Find("Sprites/Default");
+            return _spritesDefault;
+        }
+
+        public static Material GetSolidMaterial()
+        {
+            if (_solidVertMat == null)
+            {
+                _solidVertMat = new Material(GetSpriteShader());
+                _solidVertMat.name = "CityVectorSolidMat";
+            }
+            return _solidVertMat;
+        }
+
+        public static Material GetAdditiveMaterial()
+        {
+            if (_addVertMat == null)
+            {
+                Shader sh = Shader.Find("Legacy Shaders/Particles/Additive")
+                         ?? Shader.Find("Mobile/Particles/Additive")
+                         ?? GetSpriteShader();
+                _addVertMat = new Material(sh);
+                _addVertMat.name = "CityVectorAddMat";
+            }
+            return _addVertMat;
+        }
+
+        public static Material CreateTexturedMaterial(Texture2D tex, Color tint)
+        {
+            var mat = new Material(GetSpriteShader());
+            if (tex != null)
+            {
+                tex.wrapMode = TextureWrapMode.Repeat;
+                mat.mainTexture = tex;
+            }
+            mat.color = tint;
+            return mat;
+        }
+
+        public static Material GetRoadPaintMaterial()
+        {
+            if (_roadPaintMat == null)
+            {
+                Texture2D tex = ForestArt.Tex("city_road_paint_strip");
+                _roadPaintMat = new Material(GetSpriteShader()) { name = "CityComicRoadPaintMat" };
+                if (tex != null)
+                {
+                    tex.wrapMode = TextureWrapMode.Clamp;
+                    tex.filterMode = FilterMode.Bilinear;
+                    _roadPaintMat.mainTexture = tex;
+                }
+            }
+            return _roadPaintMat;
+        }
+
+        public static Material GetCurbTrimMaterial()
+        {
+            if (_curbTrimMat == null)
+            {
+                Texture2D tex = ForestArt.Tex("city_curb_trim");
+                _curbTrimMat = new Material(GetSpriteShader()) { name = "CityComicCurbTrimMat" };
+                if (tex != null)
+                {
+                    tex.wrapMode = TextureWrapMode.Repeat;
+                    tex.filterMode = FilterMode.Bilinear;
+                    _curbTrimMat.mainTexture = tex;
+                }
+            }
+            return _curbTrimMat;
+        }
+
+        /// <summary>构建跟随镜头的电影感柔光暗角与左上暖阳/右下冷影全局色调统合层（消除拼贴干涩感！）。</summary>
+        public static MeshRenderer BuildCameraAtmosphereOverlay(Transform camTransform, int zoneIdx)
+        {
+            if (_vignetteMat == null)
+            {
+                const int s = 128;
+                var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+                {
+                    name = "CityAtmosphereVignetteTex",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    hideFlags = HideFlags.DontUnloadUnusedAsset,
+                };
+                var px = new Color32[s * s];
+                for (int y = 0; y < s; y++)
+                {
+                    for (int x = 0; x < s; x++)
+                    {
+                        float nx = (x + 0.5f) / s * 2f - 1f;
+                        float ny = (y + 0.5f) / s * 2f - 1f;
+                        float dist = Mathf.Sqrt(nx * nx * 0.92f + ny * ny * 1.08f);
+                        float vig = Mathf.SmoothStep(0.62f, 1.38f, dist);
+                        // 左上微暖阳光散射 vs 四周深蓝炭黑电影暗角
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(vig * 0.52f) * 255f);
+                        px[y * s + x] = new Color32(12, 16, 26, a);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply();
+                _vignetteMat = new Material(GetSpriteShader()) { name = "CityAtmosphereVignetteMat", mainTexture = tex };
+            }
+
+            var go = new GameObject("CityAtmosphereVignette");
+            go.transform.SetParent(camTransform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 10f);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _vignetteMat;
+            mr.sortingOrder = 14800;
+
+            Color tint = zoneIdx == 3 ? new Color(0.85f, 1f, 0.90f, 0.92f) : new Color(1f, 0.98f, 1f, 0.88f);
+            var mesh = new Mesh { name = "AtmosphereQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-9.5f, -14.5f, 0f),
+                new Vector3(-9.5f,  14.5f, 0f),
+                new Vector3( 9.5f,  14.5f, 0f),
+                new Vector3( 9.5f, -14.5f, 0f),
+            };
+            mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+            mesh.colors = new[] { tint, tint, tint, tint };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            return mr;
+        }
+
+        // =====================================================================
+        // 1. 2:1 等距街区道路、抬高混凝土人行道与清晰矢量标线构建器
+        // =====================================================================
+        public static MeshRenderer BuildIsoQuadMesh(
+            Transform parent, string name,
+            float u0, float u1, float v0, float v1,
+            float yOffset, float uvScale,
+            Material mat, Color vertColor, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = sortingOrder;
+
+            Vector2 p00 = Iso(u0, v0) + new Vector2(0f, yOffset);
+            Vector2 p10 = Iso(u1, v0) + new Vector2(0f, yOffset);
+            Vector2 p11 = Iso(u1, v1) + new Vector2(0f, yOffset);
+            Vector2 p01 = Iso(u0, v1) + new Vector2(0f, yOffset);
+
+            var mesh = new Mesh { name = name + "_Mesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(p00.x, p00.y, 0f),
+                new Vector3(p10.x, p10.y, 0f),
+                new Vector3(p11.x, p11.y, 0f),
+                new Vector3(p01.x, p01.y, 0f),
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(u0 * uvScale, v0 * uvScale),
+                new Vector2(u1 * uvScale, v0 * uvScale),
+                new Vector2(u1 * uvScale, v1 * uvScale),
+                new Vector2(u0 * uvScale, v1 * uvScale),
+            };
+            mesh.colors = new[] { vertColor, vertColor, vertColor, vertColor };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            return mr;
+        }
+
+        /// <summary>构建带落地阴影 + 3D 厚度立面路沿石 + 2:1 混凝土铺砖顶面的抬高街区广场。</summary>
+        public static void BuildRaisedIsoSidewalkBlock(
+            Transform parent, string name,
+            float u0, float u1, float v0, float v1,
+            Material concreteMat, Color topTint, int baseOrder = -9940)
+        {
+            var blockRoot = new GameObject(name).transform;
+            blockRoot.SetParent(parent, false);
+
+            const float curbH = 0.16f;
+
+            // 1. 统一左上阳光向右下投射的赛璐璐路沿石阴影（非对称斜向咬合沥青路面！）
+            BuildIsoQuadMesh(blockRoot, "DropShadow", u0 - 0.18f, u1 + 0.36f, v0 - 0.42f, v1 + 0.10f,
+                -0.02f, 1f, GetSolidMaterial(), new Color(0.04f, 0.06f, 0.11f, 0.44f), baseOrder - 30);
+
+            // 2. 西南侧 & 东南侧 手绘砖缝破损路沿立面（GetCurbTrimMaterial 平铺）
+            BuildCurbSkirt(blockRoot, "CurbSkirt", u0, u1, v0, v1, curbH, baseOrder - 15);
+
+            // 3. 抬高混凝土铺砖顶面（贴图按 (u, v) 直接平铺，砖缝 100% 沿 2:1 角度对齐！）
+            BuildIsoQuadMesh(blockRoot, "ConcreteTop", u0, u1, v0, v1,
+                curbH, 0.42f, concreteMat, topTint, baseOrder);
+
+            // 4. 顶面边缘漫画墨线与受光内沿
+            BuildIsoOutlineLoop(blockRoot, "TopOutline", u0, u1, v0, v1, curbH, 0.040f,
+                new Color32(22, 22, 26, 235), baseOrder + 5);
+            BuildIsoOutlineLoop(blockRoot, "InnerRimHighlight", u0 + 0.12f, u1 - 0.12f, v0 + 0.12f, v1 - 0.12f, curbH, 0.026f,
+                new Color(1f, 0.97f, 0.90f, 0.20f), baseOrder + 4);
+        }
+
+        static void BuildCurbSkirt(Transform parent, string name, float u0, float u1, float v0, float v1, float h, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetCurbTrimMaterial();
+            mr.sortingOrder = sortingOrder;
+
+            // 2:1 视角下靠近镜头可见的两条外侧立面是：SW 边 (v = v0, u 从 u0->u1) 与 SE 边 (u = u0, v 从 v0->v1)
+            Vector2 p00 = Iso(u0, v0);
+            Vector2 p10 = Iso(u1, v0);
+            Vector2 p01 = Iso(u0, v1);
+
+            Color cSw = new Color32(236, 232, 224, 255); // 右下背阴微冷
+            Color cSe = new Color32(186, 184, 192, 255); // 左下暗面赛璐璐分层
+
+            float tileU = Mathf.Max(1f, (u1 - u0) * 0.45f);
+            float tileV = Mathf.Max(1f, (v1 - v0) * 0.45f);
+
+            var verts = new Vector3[]
+            {
+                // Face 1: p00 -> p10 (v = v0)
+                new Vector3(p00.x, p00.y, 0f),
+                new Vector3(p10.x, p10.y, 0f),
+                new Vector3(p10.x, p10.y + h, 0f),
+                new Vector3(p00.x, p00.y + h, 0f),
+                // Face 2: p01 -> p00 (u = u0)
+                new Vector3(p01.x, p01.y, 0f),
+                new Vector3(p00.x, p00.y, 0f),
+                new Vector3(p00.x, p00.y + h, 0f),
+                new Vector3(p01.x, p01.y + h, 0f),
+            };
+            var uvs = new Vector2[]
+            {
+                new Vector2(0f, 0f), new Vector2(tileU, 0f), new Vector2(tileU, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, 0f), new Vector2(tileV, 0f), new Vector2(tileV, 1f), new Vector2(0f, 1f),
+            };
+            var cols = new Color[] { cSw, cSw, cSw, cSw, cSe, cSe, cSe, cSe };
+            var tris = new int[] { 0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6 };
+
+            var mesh = new Mesh { name = name + "_Mesh" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.colors = cols;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+        }
+
+        public static void BuildIsoOutlineLoop(
+            Transform parent, string name,
+            float u0, float u1, float v0, float v1,
+            float yOff, float thickness, Color col, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.sharedMaterial = GetSolidMaterial();
+            lr.sortingOrder = sortingOrder;
+            lr.startWidth = thickness;
+            lr.endWidth = thickness;
+            lr.startColor = col;
+            lr.endColor = col;
+            lr.numCornerVertices = 2;
+            Vector2 p00 = Iso(u0, v0) + new Vector2(0f, yOff);
+            Vector2 p10 = Iso(u1, v0) + new Vector2(0f, yOff);
+            Vector2 p11 = Iso(u1, v1) + new Vector2(0f, yOff);
+            Vector2 p01 = Iso(u0, v1) + new Vector2(0f, yOff);
+            lr.positionCount = 4;
+            lr.SetPositions(new[]
+            {
+                new Vector3(p00.x, p00.y, 0f),
+                new Vector3(p10.x, p10.y, 0f),
+                new Vector3(p11.x, p11.y, 0f),
+                new Vector3(p01.x, p01.y, 0f),
+            });
+        }
+
+        /// <summary>批量合批绘制所有 2:1 道路双黄虚线、白实线、路口斑马线、停车装卸黄斑与方向箭头（1个 DrawCall）。</summary>
+        public sealed class RoadMarkingBatchBuilder
+        {
+            readonly List<Vector3> _verts = new List<Vector3>(1024);
+            readonly List<Vector2> _uvs = new List<Vector2>(1024);
+            readonly List<Color> _cols = new List<Color>(1024);
+            readonly List<int> _tris = new List<int>(1536);
+
+            public void AddIsoRect(float u0, float u1, float v0, float v1, Color col, float yOff = 0f)
+            {
+                int b = _verts.Count;
+                Vector2 p00 = Iso(u0, v0) + new Vector2(0f, yOff);
+                Vector2 p10 = Iso(u1, v0) + new Vector2(0f, yOff);
+                Vector2 p11 = Iso(u1, v1) + new Vector2(0f, yOff);
+                Vector2 p01 = Iso(u0, v1) + new Vector2(0f, yOff);
+                _verts.Add(new Vector3(p00.x, p00.y, 0f));
+                _verts.Add(new Vector3(p10.x, p10.y, 0f));
+                _verts.Add(new Vector3(p11.x, p11.y, 0f));
+                _verts.Add(new Vector3(p01.x, p01.y, 0f));
+
+                // 自动将手绘斑驳油漆贴图长轴对齐标线长边，彻底消除 CAD 刀切几何感！
+                bool alongU = Mathf.Abs(u1 - u0) >= Mathf.Abs(v1 - v0);
+                if (alongU)
+                {
+                    _uvs.Add(new Vector2(0f, 0f));
+                    _uvs.Add(new Vector2(1f, 0f));
+                    _uvs.Add(new Vector2(1f, 1f));
+                    _uvs.Add(new Vector2(0f, 1f));
+                }
+                else
+                {
+                    _uvs.Add(new Vector2(0f, 0f));
+                    _uvs.Add(new Vector2(0f, 1f));
+                    _uvs.Add(new Vector2(1f, 1f));
+                    _uvs.Add(new Vector2(1f, 0f));
+                }
+
+                _cols.Add(col); _cols.Add(col); _cols.Add(col); _cols.Add(col);
+                _tris.Add(b); _tris.Add(b + 2); _tris.Add(b + 1);
+                _tris.Add(b); _tris.Add(b + 3); _tris.Add(b + 2);
+            }
+
+            public void AddDashedCenterlineAlongU(float uStart, float uEnd, float vCenter, Color yellow)
+            {
+                float u = uStart;
+                while (u < uEnd - 0.3f)
+                {
+                    float segEnd = Mathf.Min(uEnd, u + 1.05f);
+                    AddIsoRect(u, segEnd, vCenter - 0.14f, vCenter - 0.04f, yellow);
+                    AddIsoRect(u, segEnd, vCenter + 0.04f, vCenter + 0.14f, yellow);
+                    u += 1.95f;
+                }
+            }
+
+            public void AddDashedCenterlineAlongV(float vStart, float vEnd, float uCenter, Color yellow)
+            {
+                float v = vStart;
+                while (v < vEnd - 0.3f)
+                {
+                    float segEnd = Mathf.Min(vEnd, v + 1.05f);
+                    AddIsoRect(uCenter - 0.14f, uCenter - 0.04f, v, segEnd, yellow);
+                    AddIsoRect(uCenter + 0.04f, uCenter + 0.14f, v, segEnd, yellow);
+                    v += 1.95f;
+                }
+            }
+
+            public void AddZebraAcrossU(float uCenter, float vMin, float vMax, Color white)
+            {
+                // Stop bar + crisp zebra stripes crossing V-axis
+                float v = vMin + 0.32f;
+                while (v < vMax - 0.45f)
+                {
+                    AddIsoRect(uCenter - 0.68f, uCenter + 0.68f, v, v + 0.38f, white);
+                    v += 0.72f;
+                }
+            }
+
+            public void AddZebraAcrossV(float vCenter, float uMin, float uMax, Color white)
+            {
+                float u = uMin + 0.32f;
+                while (u < uMax - 0.45f)
+                {
+                    AddIsoRect(u, u + 0.38f, vCenter - 0.68f, vCenter + 0.68f, white);
+                    u += 0.72f;
+                }
+            }
+
+            public void AddLoadingBayStripes(float uCenter, float vCenter, float halfU, float halfV, Color frameCol, Color fillCol)
+            {
+                // 做旧喷漆虚线停车位（不铺大面积半透明色块，仅画贴地断续喷漆线 + 内角斜杠，自然融入柏油路面！）
+                if (fillCol.a > 0.005f)
+                    AddIsoRect(uCenter - halfU, uCenter + halfU, vCenter - halfV, vCenter + halfV, fillCol);
+
+                float t = 0.085f;
+                // U 方向上下两条断续喷漆边线
+                float u = uCenter - halfU;
+                while (u < uCenter + halfU - 0.05f)
+                {
+                    float uNext = Mathf.Min(uCenter + halfU, u + 0.58f);
+                    AddIsoRect(u, uNext, vCenter - halfV, vCenter - halfV + t, frameCol);
+                    AddIsoRect(u, uNext, vCenter + halfV - t, vCenter + halfV, frameCol);
+                    u += 0.86f;
+                }
+                // V 方向左右两条断续喷漆边线
+                float v = vCenter - halfV;
+                while (v < vCenter + halfV - 0.05f)
+                {
+                    float vNext = Mathf.Min(vCenter + halfV, v + 0.52f);
+                    AddIsoRect(uCenter - halfU, uCenter - halfU + t, v, vNext, frameCol);
+                    AddIsoRect(uCenter + halfU - t, uCenter + halfU, v, vNext, frameCol);
+                    v += 0.78f;
+                }
+                // 车位中心低调做旧双横杠标尺
+                Color innerTick = new Color(frameCol.r, frameCol.g, frameCol.b, frameCol.a * 0.45f);
+                AddIsoRect(uCenter - 0.35f, uCenter + 0.35f, vCenter - 0.04f, vCenter + 0.04f, innerTick);
+            }
+
+            public MeshRenderer Build(Transform parent, string name, int sortingOrder)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = GetRoadPaintMaterial();
+                mr.sortingOrder = sortingOrder;
+
+                var mesh = new Mesh { name = name + "_Mesh" };
+                mesh.SetVertices(_verts);
+                mesh.SetUVs(0, _uvs);
+                mesh.SetColors(_cols);
+                mesh.SetTriangles(_tris, 0);
+                mesh.RecalculateBounds();
+                mf.sharedMesh = mesh;
+                return mr;
+            }
+        }
+
+        // =====================================================================
+        // 2. 高精度 GPU 矢量光圈（零像素块！支持 2:1 椭圆投影 + 实时 0°->360° 进度弧）
+        // =====================================================================
+        public sealed class IsoVectorRing
+        {
+            public readonly Transform Root;
+            readonly Mesh _fillMesh;
+            readonly Mesh _ringMesh;
+            readonly Mesh _progMesh;
+            readonly MeshRenderer _fillMr;
+            readonly MeshRenderer _ringMr;
+            readonly MeshRenderer _progMr;
+            readonly MeshRenderer _ticksMr;
+
+            readonly int _segs;
+            float _radius;
+            float _yRatio;
+            float _ringWidth;
+            Color _baseColor;
+            float _lastProg = -1f;
+
+            public IsoVectorRing(Transform parent, string name, float radius, float yRatio, float ringWidth, Color baseColor, int sortingOrder, int stageTicks = 0, bool additive = false, int segs = 72)
+            {
+                _segs = Mathf.Clamp(segs, 24, 96);
+                _radius = radius;
+                _yRatio = yRatio;
+                _ringWidth = ringWidth;
+                _baseColor = baseColor;
+
+                var rootGo = new GameObject(name);
+                rootGo.transform.SetParent(parent, false);
+                Root = rootGo.transform;
+
+                Material mat = additive ? GetAdditiveMaterial() : GetSolidMaterial();
+
+                // Layer A: 柔光内圈（边缘微亮、中心通透，不遮挡地面细节）
+                var fillGo = new GameObject("SoftFill");
+                fillGo.transform.SetParent(Root, false);
+                _fillMesh = BuildRadialDiscMesh(_segs, radius - ringWidth * 0.5f, yRatio,
+                    new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * 0.08f),
+                    new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * 0.24f));
+                fillGo.AddComponent<MeshFilter>().sharedMesh = _fillMesh;
+                _fillMr = fillGo.AddComponent<MeshRenderer>();
+                _fillMr.sharedMaterial = mat;
+                _fillMr.sortingOrder = sortingOrder;
+
+                // Layer B: 锐利外轮廓双层细光环（完全矢量抗锯齿平滑）
+                var ringGo = new GameObject("OuterStroke");
+                ringGo.transform.SetParent(Root, false);
+                _ringMesh = BuildAnnulusMesh(_segs, radius - ringWidth, radius, yRatio,
+                    new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * 0.85f),
+                    new Color(Mathf.Min(1f, baseColor.r + 0.18f), Mathf.Min(1f, baseColor.g + 0.18f), Mathf.Min(1f, baseColor.b + 0.18f), baseColor.a));
+                ringGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
+                _ringMr = ringGo.AddComponent<MeshRenderer>();
+                _ringMr.sharedMaterial = mat;
+                _ringMr.sortingOrder = sortingOrder + 2;
+
+                // Layer C: 实时扇形进度弧（据点搜刮 / 撤离读条专用！）
+                var progGo = new GameObject("ProgressArc");
+                progGo.transform.SetParent(Root, false);
+                _progMesh = new Mesh { name = "ProgArcMesh" };
+                _progMesh.MarkDynamic();
+                progGo.AddComponent<MeshFilter>().sharedMesh = _progMesh;
+                _progMr = progGo.AddComponent<MeshRenderer>();
+                _progMr.sharedMaterial = GetSolidMaterial();
+                _progMr.sortingOrder = sortingOrder + 4;
+
+                // Layer D: 三段锁进度刻度桩（120° / 240° / 360° 白金刻度）
+                if (stageTicks > 1)
+                {
+                    var tickGo = new GameObject("StageTicks");
+                    tickGo.transform.SetParent(Root, false);
+                    tickGo.AddComponent<MeshFilter>().sharedMesh = BuildStageTickMesh(stageTicks, radius, yRatio, ringWidth * 1.9f);
+                    _ticksMr = tickGo.AddComponent<MeshRenderer>();
+                    _ticksMr.sharedMaterial = GetSolidMaterial();
+                    _ticksMr.sortingOrder = sortingOrder + 6;
+                }
+            }
+
+            public void SetColor(Color col)
+            {
+                _baseColor = col;
+                TintMesh(_fillMesh,
+                    new Color(col.r, col.g, col.b, col.a * 0.08f),
+                    new Color(col.r, col.g, col.b, col.a * 0.24f), isDisc: true);
+                TintMesh(_ringMesh,
+                    new Color(col.r, col.g, col.b, col.a * 0.85f),
+                    new Color(Mathf.Min(1f, col.r + 0.18f), Mathf.Min(1f, col.g + 0.18f), Mathf.Min(1f, col.b + 0.18f), col.a), isDisc: false);
+            }
+
+            public void SetProgress(float progress01, Color arcColor, float locked01 = 0f)
+            {
+                float p = Mathf.Clamp01(progress01);
+                if (Mathf.Abs(p - _lastProg) < 0.004f) return;
+                _lastProg = p;
+
+                if (p <= 0.005f)
+                {
+                    _progMesh.Clear();
+                    return;
+                }
+
+                int steps = Mathf.Max(4, Mathf.CeilToInt(_segs * p));
+                float rIn = _radius - _ringWidth * 2.15f;
+                float rOut = _radius + _ringWidth * 0.55f;
+
+                var verts = new Vector3[(steps + 1) * 2];
+                var cols = new Color[(steps + 1) * 2];
+                var tris = new int[steps * 6];
+
+                Color bright = new Color(
+                    Mathf.Min(1f, arcColor.r + 0.25f),
+                    Mathf.Min(1f, arcColor.g + 0.25f),
+                    Mathf.Min(1f, arcColor.b + 0.25f),
+                    Mathf.Clamp01(arcColor.a));
+                Color lockedCol = new Color(1f, 0.96f, 0.62f, 0.98f);
+
+                for (int i = 0; i <= steps; i++)
+                {
+                    float frac = (float)i / steps;
+                    float curP = frac * p;
+                    // 从正上方 (90°) 顺时针扫过
+                    float ang = Mathf.PI * 0.5f - curP * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(ang);
+                    float sa = Mathf.Sin(ang);
+                    verts[i * 2] = new Vector3(ca * rIn, sa * rIn * _yRatio, 0f);
+                    verts[i * 2 + 1] = new Vector3(ca * rOut, sa * rOut * _yRatio, 0f);
+                    Color c = curP <= locked01 + 0.002f ? lockedCol : bright;
+                    cols[i * 2] = new Color(c.r, c.g, c.b, c.a * 0.72f);
+                    cols[i * 2 + 1] = c;
+                }
+
+                for (int i = 0; i < steps; i++)
+                {
+                    int b = i * 2;
+                    int t = i * 6;
+                    tris[t] = b; tris[t + 1] = b + 1; tris[t + 2] = b + 3;
+                    tris[t + 3] = b; tris[t + 4] = b + 3; tris[t + 5] = b + 2;
+                }
+
+                _progMesh.Clear();
+                _progMesh.vertices = verts;
+                _progMesh.colors = cols;
+                _progMesh.triangles = tris;
+                _progMesh.RecalculateBounds();
+            }
+
+            public void SetVisible(bool visible)
+            {
+                if (Root != null && Root.gameObject.activeSelf != visible)
+                    Root.gameObject.SetActive(visible);
+            }
+        }
+
+        public static Mesh BuildRadialDiscMesh(int segs, float radius, float yRatio, Color centerCol, Color edgeCol)
+        {
+            var verts = new Vector3[segs + 2];
+            var cols = new Color[segs + 2];
+            var tris = new int[segs * 3];
+            verts[0] = Vector3.zero;
+            cols[0] = centerCol;
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = (float)i / segs * Mathf.PI * 2f;
+                verts[i + 1] = new Vector3(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius * yRatio, 0f);
+                cols[i + 1] = edgeCol;
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                tris[i * 3] = 0;
+                tris[i * 3 + 1] = i + 2;
+                tris[i * 3 + 2] = i + 1;
+            }
+            var m = new Mesh { name = "IsoDiscMesh" };
+            m.vertices = verts;
+            m.colors = cols;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        public static Mesh BuildAnnulusMesh(int segs, float rIn, float rOut, float yRatio, Color innerCol, Color outerCol)
+        {
+            var verts = new Vector3[(segs + 1) * 2];
+            var cols = new Color[(segs + 1) * 2];
+            var tris = new int[segs * 6];
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = (float)i / segs * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a);
+                float sa = Mathf.Sin(a);
+                verts[i * 2] = new Vector3(ca * rIn, sa * rIn * yRatio, 0f);
+                verts[i * 2 + 1] = new Vector3(ca * rOut, sa * rOut * yRatio, 0f);
+                cols[i * 2] = innerCol;
+                cols[i * 2 + 1] = outerCol;
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                int b = i * 2;
+                int t = i * 6;
+                tris[t] = b; tris[t + 1] = b + 2; tris[t + 2] = b + 3;
+                tris[t + 3] = b; tris[t + 4] = b + 3; tris[t + 5] = b + 1;
+            }
+            var m = new Mesh { name = "IsoAnnulusMesh" };
+            m.vertices = verts;
+            m.colors = cols;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static Mesh BuildStageTickMesh(int stages, float radius, float yRatio, float tickLen)
+        {
+            var verts = new List<Vector3>(stages * 4);
+            var cols = new List<Color>(stages * 4);
+            var tris = new List<int>(stages * 6);
+            Color c = new Color(1f, 0.98f, 0.85f, 0.95f);
+
+            for (int s = 0; s < stages; s++)
+            {
+                float ang = Mathf.PI * 0.5f - (s / (float)stages) * Mathf.PI * 2f;
+                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang) * yRatio);
+                Vector2 perp = new Vector2(-dir.y, dir.x).normalized * 0.045f;
+                Vector2 pIn = new Vector2(Mathf.Cos(ang) * (radius - tickLen), Mathf.Sin(ang) * (radius - tickLen) * yRatio);
+                Vector2 pOut = new Vector2(Mathf.Cos(ang) * (radius + tickLen * 0.45f), Mathf.Sin(ang) * (radius + tickLen * 0.45f) * yRatio);
+
+                int b = verts.Count;
+                verts.Add(pIn - perp);
+                verts.Add(pIn + perp);
+                verts.Add(pOut + perp);
+                verts.Add(pOut - perp);
+                cols.Add(c); cols.Add(c); cols.Add(c); cols.Add(c);
+                tris.Add(b); tris.Add(b + 2); tris.Add(b + 1);
+                tris.Add(b); tris.Add(b + 3); tris.Add(b + 2);
+            }
+            var m = new Mesh { name = "StageTicksMesh" };
+            m.SetVertices(verts);
+            m.SetColors(cols);
+            m.SetTriangles(tris, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
+        static void TintMesh(Mesh m, Color cA, Color cB, bool isDisc)
+        {
+            if (m == null) return;
+            int n = m.vertexCount;
+            if (n == 0) return;
+            var cols = new Color[n];
+            if (isDisc)
+            {
+                cols[0] = cA;
+                for (int i = 1; i < n; i++) cols[i] = cB;
+            }
+            else
+            {
+                for (int i = 0; i < n; i++) cols[i] = (i % 2 == 0) ? cA : cB;
+            }
+            m.colors = cols;
+        }
+
+        // =====================================================================
+        // 3. 车灯体积光锥、路灯暖黄地面光晕与撤离通天光柱
+        // =====================================================================
+        public static MeshRenderer BuildHeadlightCone(Transform parent, string name, float length, float spread, Color nearCol, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetAdditiveMaterial();
+            mr.sortingOrder = sortingOrder;
+
+            Color farCol = new Color(nearCol.r, nearCol.g, nearCol.b, 0f);
+            var mesh = new Mesh { name = name + "_Mesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(0f, -0.14f, 0f),
+                new Vector3(0f, 0.14f, 0f),
+                new Vector3(length, spread, 0f),
+                new Vector3(length, -spread, 0f),
+            };
+            mesh.colors = new[] { nearCol, nearCol, farCol, farCol };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            return mr;
+        }
+
+        public static MeshRenderer BuildSoftGlowEllipse(Transform parent, string name, float radiusX, float radiusY, Color centerCol, int sortingOrder, bool additive = true)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = additive ? GetAdditiveMaterial() : GetSolidMaterial();
+            mr.sortingOrder = sortingOrder;
+
+            float yRatio = radiusX > 0.001f ? radiusY / radiusX : 0.5f;
+            mf.sharedMesh = BuildRadialDiscMesh(36, radiusX, yRatio, centerCol, new Color(centerCol.r, centerCol.g, centerCol.b, 0f));
+            return mr;
+        }
+
+        public static MeshRenderer BuildVerticalBeamColumn(Transform parent, string name, float halfW, float height, Color peakCol, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetAdditiveMaterial();
+            mr.sortingOrder = sortingOrder;
+
+            // 双向羽化通天光柱（底部 y=-0.35 柔化起光 -> y=0.55 峰值 -> 顶部 height 消散，左右边缘同步羽化零硬边！）
+            float[] ys = { -0.35f, 0.55f, height * 0.45f, height };
+            float[] yAlphas = { 0f, 1.0f, 0.48f, 0f };
+            float[] ySpreads = { 0.88f, 1.0f, 1.12f, 1.28f };
+            float[] xs = { -1.0f, -0.45f, 0.45f, 1.0f };
+            float[] xAlphas = { 0f, 1.0f, 1.0f, 0f };
+
+            var verts = new Vector3[ys.Length * xs.Length];
+            var cols = new Color[verts.Length];
+            for (int r = 0; r < ys.Length; r++)
+            {
+                for (int c = 0; c < xs.Length; c++)
+                {
+                    int idx = r * xs.Length + c;
+                    verts[idx] = new Vector3(xs[c] * halfW * ySpreads[r], ys[r], 0f);
+                    float a = peakCol.a * yAlphas[r] * xAlphas[c];
+                    cols[idx] = new Color(peakCol.r, peakCol.g, peakCol.b, a);
+                }
+            }
+
+            var tris = new List<int>((ys.Length - 1) * (xs.Length - 1) * 6);
+            for (int r = 0; r < ys.Length - 1; r++)
+            {
+                for (int c = 0; c < xs.Length - 1; c++)
+                {
+                    int bl = r * xs.Length + c;
+                    int br = bl + 1;
+                    int tl = bl + xs.Length;
+                    int tr = tl + 1;
+                    tris.Add(bl); tris.Add(tr); tris.Add(br);
+                    tris.Add(bl); tris.Add(tl); tris.Add(tr);
+                }
+            }
+
+            var mesh = new Mesh { name = name + "_FeatheredBeam" };
+            mesh.vertices = verts;
+            mesh.colors = cols;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            return mr;
+        }
+
+        // =====================================================================
+        // 4. 去光圈化高质感地面交互组件：
+        //    - IsoParkingBayWidget：平时 0 发光圈，入圈才亮【四角战术金属括号 + 车位矩形边线走线进度带】
+        //    - IsoHighwayChevronStrip：高速公路地面 3 组递进闪烁绿色导流箭头 `>>>` + 闸口边线读条
+        // =====================================================================
+        public sealed class IsoParkingBayWidget
+        {
+            public readonly Transform Root;
+            readonly GameObject _bracketsGo;
+            readonly LineRenderer _progLr;
+            readonly LineRenderer _outlineShadowLr;
+            readonly Vector3[] _corners = new Vector3[5]; // 闭合矩形 4 顶点 (局部世界偏移)
+            readonly float[] _edgeLens = new float[4];
+            readonly float _totalPerim;
+            float _lastProg = -1f;
+
+            public IsoParkingBayWidget(Transform parent, string name, float uCenter, float vCenter, float halfU, float halfV, Color bracketCol, int stages, int sortingOrder)
+            {
+                Vector2 centerW = Iso(uCenter, vCenter);
+                var rootGo = new GameObject(name);
+                rootGo.transform.SetParent(parent, false);
+                rootGo.transform.localPosition = centerW;
+                Root = rootGo.transform;
+
+                // 顺时针四个等距车位角点（相对于 centerW）：北角 -> 东角 -> 南角 -> 西角
+                Vector2 cN = Iso(uCenter + halfU, vCenter + halfV) - centerW;
+                Vector2 cE = Iso(uCenter + halfU, vCenter - halfV) - centerW;
+                Vector2 cS = Iso(uCenter - halfU, vCenter - halfV) - centerW;
+                Vector2 cW = Iso(uCenter - halfU, vCenter + halfV) - centerW;
+                _corners[0] = new Vector3(cN.x, cN.y, 0f);
+                _corners[1] = new Vector3(cE.x, cE.y, 0f);
+                _corners[2] = new Vector3(cS.x, cS.y, 0f);
+                _corners[3] = new Vector3(cW.x, cW.y, 0f);
+                _corners[4] = _corners[0];
+
+                float sum = 0f;
+                for (int i = 0; i < 4; i++)
+                {
+                    _edgeLens[i] = Vector3.Distance(_corners[i], _corners[i + 1]);
+                    sum += _edgeLens[i];
+                }
+                _totalPerim = Mathf.Max(0.1f, sum);
+
+                // 1. 四角漫画黑描边战术直角括号 `[ ]`（仅在战车驶入或有锁段进度时显露，平时 0 干扰！）
+                _bracketsGo = new GameObject("CornerBrackets");
+                _bracketsGo.transform.SetParent(Root, false);
+                var bMf = _bracketsGo.AddComponent<MeshFilter>();
+                var bMr = _bracketsGo.AddComponent<MeshRenderer>();
+                bMr.sharedMaterial = GetSolidMaterial();
+                bMr.sortingOrder = sortingOrder + 2;
+                bMf.sharedMesh = BuildCornerBracketsMesh(_corners, halfU, halfV, bracketCol, stages, _edgeLens, _totalPerim);
+                _bracketsGo.SetActive(false);
+
+                // 2. 矩形边线黑色衬底描边 + 金色顺时针走线灯带（紧贴地面喷漆车位框！）
+                var shGo = new GameObject("ProgOutline");
+                shGo.transform.SetParent(Root, false);
+                _outlineShadowLr = shGo.AddComponent<LineRenderer>();
+                ConfigureStripLr(_outlineShadowLr, 0.14f, new Color(0.08f, 0.07f, 0.06f, 0.92f), sortingOrder + 3);
+                _outlineShadowLr.positionCount = 0;
+
+                var prGo = new GameObject("ProgFillStrip");
+                prGo.transform.SetParent(Root, false);
+                _progLr = prGo.AddComponent<LineRenderer>();
+                ConfigureStripLr(_progLr, 0.085f, bracketCol, sortingOrder + 4);
+                _progLr.positionCount = 0;
+            }
+
+            static void ConfigureStripLr(LineRenderer lr, float width, Color col, int sort)
+            {
+                lr.useWorldSpace = false;
+                lr.loop = false;
+                lr.sharedMaterial = GetSolidMaterial();
+                lr.sortingOrder = sort;
+                lr.startWidth = width;
+                lr.endWidth = width;
+                lr.startColor = col;
+                lr.endColor = col;
+                lr.numCornerVertices = 2;
+                lr.numCapVertices = 2;
+            }
+
+            static Mesh BuildCornerBracketsMesh(Vector3[] c, float halfU, float halfV, Color col, int stages, float[] edgeLens, float totalPerim)
+            {
+                var verts = new List<Vector3>(96);
+                var cols = new List<Color>(96);
+                var tris = new List<int>(144);
+                Color darkInk = new Color(0.08f, 0.07f, 0.06f, 0.95f);
+
+                float armFracU = Mathf.Clamp(0.42f / Mathf.Max(0.5f, halfU * 2f), 0.14f, 0.28f);
+                float armFracV = Mathf.Clamp(0.42f / Mathf.Max(0.5f, halfV * 2f), 0.14f, 0.28f);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Vector3 cur = c[i];
+                    Vector3 prev = c[(i + 3) % 4];
+                    Vector3 next = c[(i + 1) % 4];
+                    float fPrev = (i % 2 == 0) ? armFracV : armFracU;
+                    float fNext = (i % 2 == 0) ? armFracU : armFracV;
+                    Vector3 pA = Vector3.Lerp(cur, prev, fPrev);
+                    Vector3 pB = Vector3.Lerp(cur, next, fNext);
+
+                    // 先画粗黑描边底，再画高亮金属战术角标
+                    AddThickSegment(verts, cols, tris, pA, cur, 0.13f, darkInk);
+                    AddThickSegment(verts, cols, tris, cur, pB, 0.13f, darkInk);
+                    AddThickSegment(verts, cols, tris, pA, cur, 0.075f, col);
+                    AddThickSegment(verts, cols, tris, cur, pB, 0.075f, col);
+                }
+
+                // 若有分段锁（stages == 3），在车位边线 33% / 66% 处画小巧白金刻度栓
+                if (stages > 1)
+                {
+                    Color tickCol = new Color(1f, 0.97f, 0.80f, 0.96f);
+                    for (int s = 1; s < stages; s++)
+                    {
+                        float targetDist = (s / (float)stages) * totalPerim;
+                        SamplePointAndNormalOnPerim(c, edgeLens, targetDist, out Vector3 pt, out Vector3 nrm);
+                        AddThickSegment(verts, cols, tris, pt - nrm * 0.14f, pt + nrm * 0.14f, 0.11f, darkInk);
+                        AddThickSegment(verts, cols, tris, pt - nrm * 0.11f, pt + nrm * 0.11f, 0.06f, tickCol);
+                    }
+                }
+
+                var m = new Mesh { name = "BayCornerBrackets" };
+                m.SetVertices(verts);
+                m.SetColors(cols);
+                m.SetTriangles(tris, 0);
+                m.RecalculateBounds();
+                return m;
+            }
+
+            static void SamplePointAndNormalOnPerim(Vector3[] c, float[] edgeLens, float dist, out Vector3 pt, out Vector3 nrm)
+            {
+                float acc = 0f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float len = edgeLens[i];
+                    if (dist <= acc + len || i == 3)
+                    {
+                        float t = len > 0.001f ? Mathf.Clamp01((dist - acc) / len) : 0f;
+                        pt = Vector3.Lerp(c[i], c[i + 1], t);
+                        Vector3 d = (c[i + 1] - c[i]).normalized;
+                        nrm = new Vector3(-d.y, d.x, 0f);
+                        return;
+                    }
+                    acc += len;
+                }
+                pt = c[0];
+                nrm = Vector3.up;
+            }
+
+            static void AddThickSegment(List<Vector3> verts, List<Color> cols, List<int> tris, Vector3 a, Vector3 b, float width, Color col)
+            {
+                Vector3 dir = (b - a);
+                if (dir.sqrMagnitude < 0.00001f) return;
+                Vector3 n = new Vector3(-dir.y, dir.x, 0f).normalized * (width * 0.5f);
+                int idx = verts.Count;
+                verts.Add(a - n);
+                verts.Add(a + n);
+                verts.Add(b + n);
+                verts.Add(b - n);
+                cols.Add(col); cols.Add(col); cols.Add(col); cols.Add(col);
+                tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 1);
+                tris.Add(idx); tris.Add(idx + 3); tris.Add(idx + 2);
+            }
+
+            public void SyncState(bool activeInside, float progress01, bool completed, Color stripCol)
+            {
+                if (completed)
+                {
+                    if (_bracketsGo.activeSelf) _bracketsGo.SetActive(false);
+                    if (_progLr.positionCount != 0) { _progLr.positionCount = 0; _outlineShadowLr.positionCount = 0; }
+                    return;
+                }
+
+                bool showBrackets = activeInside || progress01 > 0.01f;
+                if (_bracketsGo.activeSelf != showBrackets)
+                    _bracketsGo.SetActive(showBrackets);
+
+                if (activeInside)
+                {
+                    float pulse = 1f + Mathf.Sin(Time.time * 8f) * 0.025f;
+                    _bracketsGo.transform.localScale = new Vector3(pulse, pulse, 1f);
+                }
+                else if (showBrackets)
+                {
+                    _bracketsGo.transform.localScale = Vector3.one;
+                }
+
+                float p = Mathf.Clamp01(progress01);
+                if (Mathf.Abs(p - _lastProg) < 0.004f) return;
+                _lastProg = p;
+
+                if (p <= 0.006f)
+                {
+                    _progLr.positionCount = 0;
+                    _outlineShadowLr.positionCount = 0;
+                    return;
+                }
+
+                float targetDist = p * _totalPerim;
+                var pts = new List<Vector3>(6) { _corners[0] };
+                float acc = 0f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float len = _edgeLens[i];
+                    if (targetDist >= acc + len - 0.001f)
+                    {
+                        pts.Add(_corners[i + 1]);
+                        acc += len;
+                    }
+                    else
+                    {
+                        float t = len > 0.001f ? Mathf.Clamp01((targetDist - acc) / len) : 0f;
+                        if (t > 0.005f)
+                            pts.Add(Vector3.Lerp(_corners[i], _corners[i + 1], t));
+                        break;
+                    }
+                }
+
+                var arr = pts.ToArray();
+                _outlineShadowLr.positionCount = arr.Length;
+                _outlineShadowLr.SetPositions(arr);
+
+                _progLr.startColor = stripCol;
+                _progLr.endColor = stripCol;
+                _progLr.positionCount = arr.Length;
+                _progLr.SetPositions(arr);
+            }
+        }
+
+        /// <summary>高速公路出口地面 3 组递进闪烁绿色导流箭头 `>>>` + 入圈矩形边线读条（彻底零大绿圈、零绿光柱！）。</summary>
+        public sealed class IsoHighwayChevronStrip
+        {
+            public readonly Transform Root;
+            readonly MeshRenderer[] _chevronMrs = new MeshRenderer[3];
+            readonly IsoParkingBayWidget _gateBay;
+
+            public IsoHighwayChevronStrip(Transform parent, string name, float uCenter, float vCenter, float dirU, int sortingOrder)
+            {
+                Vector2 centerW = Iso(uCenter, vCenter);
+                var rootGo = new GameObject(name);
+                rootGo.transform.SetParent(parent, false);
+                rootGo.transform.localPosition = centerW;
+                Root = rootGo.transform;
+
+                // 3 枚沿主干大道指向高速闸口的等距地面喷漆导流箭头 `> > >`
+                for (int i = 0; i < 3; i++)
+                {
+                    float uOff = (i - 1) * 1.15f * dirU;
+                    var cGo = new GameObject("RoadChevron_" + i);
+                    cGo.transform.SetParent(Root, false);
+                    cGo.transform.localPosition = Iso(uCenter + uOff, vCenter) - centerW;
+                    var mf = cGo.AddComponent<MeshFilter>();
+                    var mr = cGo.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = new Material(GetSolidMaterial());
+                    mr.sortingOrder = sortingOrder;
+                    mf.sharedMesh = BuildIsoChevronMesh(dirU, 0.52f, 0.92f, 0.24f);
+                    _chevronMrs[i] = mr;
+                }
+
+                // 进闸读条时才亮起的紧凑地面绿框走线
+                _gateBay = new IsoParkingBayWidget(parent, name + "_Bay", uCenter, vCenter, 1.85f, 1.85f,
+                    new Color(0.22f, 0.98f, 0.54f, 1f), 1, sortingOrder + 1);
+            }
+
+            static Mesh BuildIsoChevronMesh(float dirU, float lenU, float halfSpanV, float thickU)
+            {
+                // 在 (u,v) 平面构造标准公路 `>` 折角箭头，再投影到 2:1 Iso
+                Vector2 tipFront = Iso(dirU * lenU, 0f);
+                Vector2 tipBack = Iso(dirU * (lenU - thickU), 0f);
+                Vector2 wingLFront = Iso(-dirU * (lenU * 0.35f), halfSpanV);
+                Vector2 wingLBack = Iso(-dirU * (lenU * 0.35f + thickU), halfSpanV);
+                Vector2 wingRFront = Iso(-dirU * (lenU * 0.35f), -halfSpanV);
+                Vector2 wingRBack = Iso(-dirU * (lenU * 0.35f + thickU), -halfSpanV);
+
+                var verts = new Vector3[]
+                {
+                    wingLBack, wingLFront, tipFront, tipBack,
+                    wingRBack, wingRFront, tipFront, tipBack,
+                };
+                var cols = new Color[8];
+                for (int i = 0; i < 8; i++) cols[i] = Color.white;
+                var tris = new int[]
+                {
+                    0, 1, 2, 0, 2, 3,
+                    4, 6, 5, 4, 7, 6,
+                };
+                var m = new Mesh { name = "IsoHighwayChevron" };
+                m.vertices = verts;
+                m.colors = cols;
+                m.triangles = tris;
+                m.RecalculateBounds();
+                return m;
+            }
+
+            public void TickVisual(float time, bool insideGate, float extractProg01, bool recommendExtract)
+            {
+                float speed = insideGate ? 9.5f : (recommendExtract ? 5.5f : 3.0f);
+                for (int i = 0; i < 3; i++)
+                {
+                    float wave = Mathf.Sin(time * speed - i * 1.15f) * 0.5f + 0.5f;
+                    float alpha = insideGate ? Mathf.Lerp(0.55f, 1.0f, wave)
+                                : recommendExtract ? Mathf.Lerp(0.32f, 0.92f, wave)
+                                : Mathf.Lerp(0.18f, 0.52f, wave);
+                    if (_chevronMrs[i] != null && _chevronMrs[i].sharedMaterial != null)
+                        _chevronMrs[i].sharedMaterial.color = new Color(0.22f, 0.96f, 0.52f, alpha);
+                }
+
+                _gateBay.SyncState(insideGate, extractProg01, false, new Color(0.24f, 1f, 0.58f, 1f));
+            }
+        }
+    }
+}
