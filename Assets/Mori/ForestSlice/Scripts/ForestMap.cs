@@ -21,6 +21,11 @@ namespace Mori.ForestSlice
         readonly float[,] _delay = new float[N, N];
         readonly float[,] _eroded = new float[Domain, Domain];
 
+        public int ClearedVersion { get; private set; } = 1;
+        float _maskUploadThrottle;
+        bool _maskPendingUpload;
+        int _dirtyMinGx = N, _dirtyMinGy = N, _dirtyMaxGx = -1, _dirtyMaxGy = -1;
+
         public Texture2D MaskTex { get; private set; }
         public Texture2D RiverTex { get; private set; }
 
@@ -100,9 +105,28 @@ namespace Mori.ForestSlice
 
         public void ClearRectInstant(int x0, int y0, int x1, int y1)
         {
+            bool any = false;
             for (int x = x0; x <= x1; x++)
+            {
                 for (int y = y0; y <= y1; y++)
-                    if (InBounds(x, y)) forest[x, y] = target[x, y] = 0f;
+                {
+                    if (InBounds(x, y) && (forest[x, y] > 0.001f || target[x, y] > 0.001f))
+                    {
+                        forest[x, y] = target[x, y] = 0f;
+                        MarkDirtyCell(x, y);
+                        any = true;
+                    }
+                }
+            }
+            if (any) ClearedVersion++;
+        }
+
+        void MarkDirtyCell(int gx, int gy)
+        {
+            if (gx < _dirtyMinGx) _dirtyMinGx = gx;
+            if (gy < _dirtyMinGy) _dirtyMinGy = gy;
+            if (gx > _dirtyMaxGx) _dirtyMaxGx = gx;
+            if (gy > _dirtyMaxGy) _dirtyMaxGy = gy;
         }
 
         public float GetChopDelay(int x, int y) => InBounds(x, y) ? _delay[x, y] : 0f;
@@ -129,10 +153,12 @@ namespace Mori.ForestSlice
                 {
                     if (!InBounds(x, y) || target[x, y] < 0.5f) continue;
                     target[x, y] = 0f;
-                    _delay[x, y] = (float)rng.NextDouble() * 0.38f;
+                    _delay[x, y] = (float)rng.NextDouble() * 0.24f;
+                    MarkDirtyCell(x, y);
                 }
             }
             SweepOrphanForestIslands(instant: false, rng);
+            ClearedVersion++;
             return true;
         }
 
@@ -160,39 +186,87 @@ namespace Mori.ForestSlice
                             if (instant)
                                 forest[x, y] = 0f;
                             else if (rng != null)
-                                _delay[x, y] = 0.12f + (float)rng.NextDouble() * 0.22f;
+                                _delay[x, y] = 0.08f + (float)rng.NextDouble() * 0.16f;
+                            MarkDirtyCell(x, y);
                             swept++;
                             passChanged = true;
                         }
                     }
                 }
             }
+            if (swept > 0) ClearedVersion++;
             return swept;
         }
 
         public bool Tick(float dt)
         {
-            bool changed = false;
+            bool anyAnimating = false;
+            bool valueChanged = false;
             for (int x = 0; x < N; x++)
             {
                 for (int y = 0; y < N; y++)
                 {
-                    if (Mathf.Approximately(forest[x, y], target[x, y])) continue;
-                    if (_delay[x, y] > 0f) { _delay[x, y] -= dt; changed = true; continue; }
-                    forest[x, y] = Mathf.MoveTowards(forest[x, y], target[x, y], dt * 2.4f);
-                    changed = true;
+                    float f = forest[x, y];
+                    float tg = target[x, y];
+                    if (Mathf.Abs(f - tg) <= 0.0005f)
+                    {
+                        forest[x, y] = tg;
+                        continue;
+                    }
+                    anyAnimating = true;
+                    if (_delay[x, y] > 0f)
+                    {
+                        _delay[x, y] -= dt;
+                        continue; // 延迟等待期数值未变，绝不白跑全图模糊上传！
+                    }
+                    forest[x, y] = Mathf.MoveTowards(f, tg, dt * 3.2f);
+                    MarkDirtyCell(x, y);
+                    valueChanged = true;
                 }
             }
-            if (changed) RebuildMask();
-            return changed;
+
+            if (valueChanged) _maskPendingUpload = true;
+            if (_maskPendingUpload)
+            {
+                _maskUploadThrottle -= dt;
+                // 动画过渡中按 25Hz 节流局部重绘，过渡结束最后一帧立即刷清！
+                if (!anyAnimating || _maskUploadThrottle <= 0f)
+                {
+                    _maskUploadThrottle = 0.04f;
+                    _maskPendingUpload = false;
+                    RebuildDirtyMask();
+                }
+            }
+            return valueChanged;
         }
 
         public void RebuildMask()
         {
-            for (int ix = 0; ix < Domain; ix++)
+            _dirtyMinGx = -Margin;
+            _dirtyMinGy = -Margin;
+            _dirtyMaxGx = N + Margin - 1;
+            _dirtyMaxGy = N + Margin - 1;
+            _maskPendingUpload = false;
+            RebuildDirtyMask();
+        }
+
+        void RebuildDirtyMask()
+        {
+            if (_dirtyMaxGx < _dirtyMinGx || _dirtyMaxGy < _dirtyMinGy) return;
+
+            int R = Domain * PxPerCell;
+            // 外扩 3 格余量容纳腐蚀核 (1格) + 两次半径2模糊 (4px = 1格) + 双线性插值边界
+            int ix0 = Mathf.Clamp(_dirtyMinGx + Margin - 3, 0, Domain - 1);
+            int ix1 = Mathf.Clamp(_dirtyMaxGx + Margin + 3, 0, Domain - 1);
+            int iy0 = Mathf.Clamp(_dirtyMinGy + Margin - 3, 0, Domain - 1);
+            int iy1 = Mathf.Clamp(_dirtyMaxGy + Margin + 3, 0, Domain - 1);
+
+            _dirtyMinGx = N; _dirtyMinGy = N; _dirtyMaxGx = -1; _dirtyMaxGy = -1;
+
+            for (int ix = ix0; ix <= ix1; ix++)
             {
                 int gx = ix - Margin;
-                for (int iy = 0; iy < Domain; iy++)
+                for (int iy = iy0; iy <= iy1; iy++)
                 {
                     int gy = iy - Margin;
                     float m = 1f;
@@ -203,58 +277,77 @@ namespace Mori.ForestSlice
                 }
             }
 
-            int R = Domain * PxPerCell;
-            for (int j = 0; j < R; j++)
+            int px0 = Mathf.Clamp(ix0 * PxPerCell - 6, 0, R - 1);
+            int px1 = Mathf.Clamp((ix1 + 1) * PxPerCell + 6, 0, R - 1);
+            int py0 = Mathf.Clamp(iy0 * PxPerCell - 6, 0, R - 1);
+            int py1 = Mathf.Clamp((iy1 + 1) * PxPerCell + 6, 0, R - 1);
+
+            for (int j = py0; j <= py1; j++)
             {
                 float gy = (j + 0.5f) / PxPerCell - Margin - 0.5f;
                 int y0 = Mathf.FloorToInt(gy);
                 float fy = gy - y0;
-                for (int i = 0; i < R; i++)
+                int rowOff = j * R;
+                for (int i = px0; i <= px1; i++)
                 {
                     float gx = (i + 0.5f) / PxPerCell - Margin - 0.5f;
                     int x0 = Mathf.FloorToInt(gx);
                     float fx = gx - x0;
 
                     float ra = At(x0, y0), rb = At(x0 + 1, y0), rc = At(x0, y0 + 1), rd = At(x0 + 1, y0 + 1);
-                    _bufR[j * R + i] = Mathf.Lerp(Mathf.Lerp(ra, rb, fx), Mathf.Lerp(rc, rd, fx), fy);
+                    _bufR[rowOff + i] = Mathf.Lerp(Mathf.Lerp(ra, rb, fx), Mathf.Lerp(rc, rd, fx), fy);
 
                     float ga = ErodedAt(x0, y0), gb = ErodedAt(x0 + 1, y0), gc = ErodedAt(x0, y0 + 1), gd = ErodedAt(x0 + 1, y0 + 1);
-                    _bufG[j * R + i] = Mathf.Lerp(Mathf.Lerp(ga, gb, fx), Mathf.Lerp(gc, gd, fx), fy);
+                    _bufG[rowOff + i] = Mathf.Lerp(Mathf.Lerp(ga, gb, fx), Mathf.Lerp(gc, gd, fx), fy);
                 }
             }
-            Blur(_bufR, R, 2);
-            Blur(_bufR, R, 2);
-            Blur(_bufG, R, 2);
-            Blur(_bufG, R, 2);
-            for (int k = 0; k < _bufR.Length; k++)
+
+            int bx0 = Mathf.Clamp(px0 + 2, 0, R - 1);
+            int bx1 = Mathf.Clamp(px1 - 2, 0, R - 1);
+            int by0 = Mathf.Clamp(py0 + 2, 0, R - 1);
+            int by1 = Mathf.Clamp(py1 - 2, 0, R - 1);
+
+            BlurRect(_bufR, R, 2, px0, px1, py0, py1);
+            BlurRect(_bufR, R, 2, bx0, bx1, by0, by1);
+            BlurRect(_bufG, R, 2, px0, px1, py0, py1);
+            BlurRect(_bufG, R, 2, bx0, bx1, by0, by1);
+
+            for (int j = by0; j <= by1; j++)
             {
-                byte vr = (byte)(Mathf.Clamp01(_bufR[k]) * 255f);
-                byte vg = (byte)(Mathf.Clamp01(_bufG[k]) * 255f);
-                _px[k] = new Color32(vr, vg, 0, 255);
+                int rowOff = j * R;
+                for (int i = bx0; i <= bx1; i++)
+                {
+                    int k = rowOff + i;
+                    byte vr = (byte)(Mathf.Clamp01(_bufR[k]) * 255f);
+                    byte vg = (byte)(Mathf.Clamp01(_bufG[k]) * 255f);
+                    _px[k] = new Color32(vr, vg, 0, 255);
+                }
             }
             MaskTex.SetPixels32(_px);
             MaskTex.Apply();
         }
 
-        void Blur(float[] buf, int R, int rad)
+        void BlurRect(float[] buf, int R, int rad, int x0, int x1, int y0, int y1)
         {
             float inv = 1f / (rad * 2 + 1);
-            for (int j = 0; j < R; j++)
+            for (int j = y0; j <= y1; j++)
             {
-                for (int i = 0; i < R; i++)
+                int rowOff = j * R;
+                for (int i = x0; i <= x1; i++)
                 {
                     float s = 0f;
-                    for (int k = -rad; k <= rad; k++) s += buf[j * R + Mathf.Clamp(i + k, 0, R - 1)];
-                    _tmp[j * R + i] = s * inv;
+                    for (int k = -rad; k <= rad; k++) s += buf[rowOff + Mathf.Clamp(i + k, 0, R - 1)];
+                    _tmp[rowOff + i] = s * inv;
                 }
             }
-            for (int j = 0; j < R; j++)
+            for (int j = y0; j <= y1; j++)
             {
-                for (int i = 0; i < R; i++)
+                int rowOff = j * R;
+                for (int i = x0; i <= x1; i++)
                 {
                     float s = 0f;
                     for (int k = -rad; k <= rad; k++) s += _tmp[Mathf.Clamp(j + k, 0, R - 1) * R + i];
-                    buf[j * R + i] = s * inv;
+                    buf[rowOff + i] = s * inv;
                 }
             }
         }

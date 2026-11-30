@@ -114,8 +114,16 @@ namespace Mori.ForestSlice
         readonly Image[] _wgWeaponBtnImgs = new Image[6];
         readonly Text[] _wgWeaponBtnLbls = new Text[6];
 
-        // Tab 1: 车长阿澈 (全身像 + 3主动绝技切换 + 3天赋树 + 6特战装备)
+        // Tab 1: 车长阿澈 (全身像 + 骨骼换装试衣间 + 3主动绝技切换 + 3天赋树 + 6特战装备)
+        Image _wgLeaderFullBodyImg;
         Text _wgLeaderSummaryTxt;
+        Text _wgWardrobeStatusTxt;
+        readonly Image[] _wgSuitBtnImgs = new Image[3];
+        readonly Text[] _wgSuitBtnLbls = new Text[3];
+        readonly Image[] _wgMixSlotBtnImgs = new Image[4];
+        readonly Text[] _wgMixSlotBtnLbls = new Text[4];
+        // 试衣间实时 8 部件定轴骨骼预览偶 (0=LegFar,1=ArmFar,2=LegNear,3=Torso,4=AccTail,5=Head,6=Tool,7=ArmNear)
+        readonly Image[] _wgLiveRigImgs = new Image[8];
         readonly Image[] _wgSkillPickCards = new Image[3];
         readonly Text[] _wgSkillPickTagTxts = new Text[3];
         readonly Text[] _wgTalentTitleTxts = new Text[3];
@@ -352,10 +360,10 @@ namespace Mori.ForestSlice
             Image heroBox = ForestUiWidgets.MakeSlicedImage("LeaderTopCard", page, ForestComicUiSkin.WwHeaderShell, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(604f, 224f), false);
 
-            Image ldrFb = ForestUiWidgets.MakeIcon("FullBodyLeader", heroBox.transform,
-                ForestComicUiSkin.GetArt("fullbody_leader", ForestComicUiSkin.GetArt("bust_leader")),
+            _wgLeaderFullBodyImg = ForestUiWidgets.MakeIcon("FullBodyLeader", heroBox.transform,
+                ForestComicUiSkin.GetArt(_sim.ActiveLeaderFullBodyKey, ForestComicUiSkin.GetArt("bust_leader")),
                 new Vector2(-214f, -4f), new Vector2(146f, 208f));
-            ldrFb.preserveAspect = true;
+            _wgLeaderFullBodyImg.preserveAspect = true;
 
             _wgLeaderSummaryTxt = ForestUiWidgets.MakeText("LeaderSummary", heroBox.transform, "", 15, Color.white, TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(174f, -12f), new Vector2(-190f, 62f));
@@ -385,15 +393,80 @@ namespace Mori.ForestSlice
                     new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(-4f, 18f));
             }
 
-            // 下部滚动区：3系车长天赋树 + 6部位工坊特战装备 (总高 3*88 + 6*92 + 40 = 856)
+            // 下部滚动区：顶部【骨骼换装试衣间 (202px)】 + 3系车长天赋树 + 6部位工坊特战装备 (总高 202 + 870 = 1072)
             RectTransform scrollContent = MakeVerticalScrollArea("LeaderProgScroll", page,
-                new Vector2(0f, -118f), new Vector2(608f, 546f), 870f);
+                new Vector2(0f, -118f), new Vector2(608f, 546f), 1084f);
 
+            // --- 0. 骨骼外观试衣间（整套一键切换 + 四大定轴骨骼槽位自由混搭 + 实时 8 部件骨骼偶） ---
+            Image wardrobeBox = ForestUiWidgets.MakeSlicedImage("LeaderWardrobeBox", scrollContent, ForestComicUiSkin.WwHeaderShell, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(592f, 194f), false);
+
+            // 左侧 128x174 实机 8 部件定轴骨骼预览舱
+            Image rigStage = ForestUiWidgets.MakeSlicedImage("LiveRigStage", wardrobeBox.transform, ForestComicUiSkin.ClippedCardBlue, Color.white,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(128f, 174f), false);
+            rigStage.gameObject.AddComponent<Mask>().showMaskGraphic = true;
+
+            Image rigShadow = ForestUiWidgets.MakeIcon("RigFloorShadow", rigStage.transform, ForestComicUiSkin.WhiteSoftCircle,
+                new Vector2(0f, -66f), new Vector2(76f, 16f));
+            rigShadow.preserveAspect = false;
+            rigShadow.color = new Color(0.03f, 0.05f, 0.12f, 0.48f);
+
+            RectTransform rigDollRoot = ForestUiWidgets.MakeRect("RigDollRoot", rigStage.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(2f, -64f), Vector2.zero);
+            var breather = rigDollRoot.gameObject.AddComponent<WwHeroIdleBreather>();
+            breather.baseAnchoredPos = new Vector2(2f, -64f);
+
+            BuildWardrobeLiveRigParts(rigDollRoot);
+
+            ForestUiWidgets.MakeText("RigBadge", rigStage.transform, "实时骨骼", 11, ForestComicUiSkin.AccentGold, TextAnchor.LowerCenter,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(-6f, 16f));
+
+            // 右侧标题 + 3套整装按钮 + 2x2 四部位混搭按钮
+            _wgWardrobeStatusTxt = ForestUiWidgets.MakeText("WardrobeTitle", wardrobeBox.transform, "", 14, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(148f, -8f), new Vector2(-158f, 24f));
+            _wgWardrobeStatusTxt.supportRichText = true;
+
+            string[] suitNames = { "逃难初装", "羊羔绒装", "囤货王甲" };
+            for (int st = 0; st < 3; st++)
+            {
+                OutfitTier tier = (OutfitTier)st;
+                float bx = 148f + st * 148f;
+                Button sb = ForestUiWidgets.MakeJellyButton("BtnSuit_" + st, wardrobeBox.transform, ForestComicUiSkin.BtnBlue, suitNames[st], 15,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(bx, -36f), new Vector2(138f, 44f),
+                    () =>
+                    {
+                        _sim.EquipLeaderSuit(tier, manual: true);
+                        OutfitTierDef def = PuppetRegistry.GetProfile("ache").GetTier(tier);
+                        SpawnScreenCenterBanner($"阿澈已换装整套【{(def != null ? def.tierName : tier.ToString())}】！");
+                        RefreshWarGarageModal();
+                    }, out _wgSuitBtnLbls[st]);
+                _wgSuitBtnImgs[st] = sb.GetComponent<Image>();
+            }
+
+            for (int sl = 0; sl < 4; sl++)
+            {
+                PuppetEquipSlot eqSlot = (PuppetEquipSlot)sl;
+                int col = sl % 2;
+                int row = sl / 2;
+                float sx = 148f + col * 222f;
+                float sy = -88f - row * 46f;
+                Button mb = ForestUiWidgets.MakeJellyButton("BtnMixSlot_" + sl, wardrobeBox.transform, ForestComicUiSkin.BtnBlue, "", 13,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(sx, sy), new Vector2(212f, 40f),
+                    () =>
+                    {
+                        OutfitTier next = _sim.CycleLeaderSlotTier(eqSlot);
+                        SpawnScreenCenterBanner($"[{ForestSurvivalSim.GetLeaderOutfitSlotTitle(eqSlot)}] 混搭切换为【{ForestSurvivalSim.GetLeaderSlotItemShortName(eqSlot, next)}】");
+                        RefreshWarGarageModal();
+                    }, out _wgMixSlotBtnLbls[sl]);
+                _wgMixSlotBtnImgs[sl] = mb.GetComponent<Image>();
+            }
+
+            const float progOffsetY = -206f;
             string[] tIcons = { "ico_skill_thermobaric", "orb_tesla_storm", "orb_mega_magnet" };
             for (int b = 0; b < 3; b++)
             {
                 int br = b;
-                float y = -8f - b * 88f;
+                float y = progOffsetY - 8f - b * 88f;
                 Image row = ForestUiWidgets.MakeSlicedImage("TalentRow_" + b, scrollContent, ForestComicUiSkin.WwSubPanel, Color.white,
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(592f, 80f), false);
 
@@ -420,7 +493,7 @@ namespace Mori.ForestSlice
             for (int g = 0; g < 6; g++)
             {
                 LeaderGearSlot slot = (LeaderGearSlot)g;
-                float y = -282f - g * 94f;
+                float y = progOffsetY - 282f - g * 94f;
                 Image row = ForestUiWidgets.MakeSlicedImage("LdrGearRow_" + g, scrollContent, ForestComicUiSkin.WwSubPanel, Color.white,
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(592f, 86f), false);
 
@@ -445,6 +518,81 @@ namespace Mori.ForestSlice
                         RefreshWarGarageModal();
                     }, out _wgLdrGearBtnLbls[g]);
                 _wgLdrGearBtnImgs[g] = btn.GetComponent<Image>();
+            }
+        }
+
+        void BuildWardrobeLiveRigParts(RectTransform rigRoot)
+        {
+            const float uiPpu = 172f;
+            float cellSz = 320f * (uiPpu / 256f); // 215px
+
+            Vector2[] worldOffsets =
+            {
+                new Vector2( 0.028f,  0.34f), // 0: LegFar
+                new Vector2( 0.075f,  0.51f), // 1: ArmFar
+                new Vector2(-0.026f,  0.34f), // 2: LegNear
+                new Vector2( 0.000f,  0.31f), // 3: Torso
+                new Vector2(-0.045f,  0.69f), // 4: AccTail
+                new Vector2( 0.015f,  0.55f), // 5: Head
+                new Vector2(-0.0095f, 0.307f),// 6: Tool (armNear + rot12(toolGrip))
+                new Vector2(-0.065f,  0.52f), // 7: ArmNear
+            };
+            Vector2[] pivots =
+            {
+                new Vector2(0.50f, 0.86f), // LegFar
+                new Vector2(0.50f, 0.84f), // ArmFar
+                new Vector2(0.50f, 0.86f), // LegNear
+                new Vector2(0.52f, 0.12f), // Torso
+                new Vector2(0.88f, 0.58f), // AccTail
+                new Vector2(0.48f, 0.10f), // Head
+                new Vector2(0.46f, 0.16f), // Tool
+                new Vector2(0.50f, 0.84f), // ArmNear
+            };
+            float[] degs = { 0f, -4f, 0f, 0f, 0f, 0f, -70f, 12f };
+            string[] names = { "LegFar", "ArmFar", "LegNear", "Torso", "AccTail", "Head", "Tool", "ArmNear" };
+
+            for (int i = 0; i < 8; i++)
+            {
+                RectTransform rt = ForestUiWidgets.MakeRect("Rig_" + names[i], rigRoot,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pivots[i],
+                    worldOffsets[i] * uiPpu, new Vector2(cellSz, cellSz));
+                rt.localRotation = Quaternion.Euler(0f, 0f, degs[i]);
+                Image img = rt.gameObject.AddComponent<Image>();
+                img.raycastTarget = false;
+                img.preserveAspect = false;
+                _wgLiveRigImgs[i] = img;
+            }
+        }
+
+        void RefreshWardrobeLiveRigSprites(PuppetPartLoadout loadout)
+        {
+            if (_wgLiveRigImgs[0] == null) return;
+            PuppetRigProfile prof = PuppetRegistry.GetProfile("ache");
+            var headPack = ForestHeroPuppet.ResolveTierAtlasPack(prof, loadout.headTier, out _, out _, out _);
+            var bodyPack = ForestHeroPuppet.ResolveTierAtlasPack(prof, loadout.bodyTier, out _, out _, out _);
+            var legsPack = ForestHeroPuppet.ResolveTierAtlasPack(prof, loadout.legsTier, out _, out _, out _);
+            var weapPack = ForestHeroPuppet.ResolveTierAtlasPack(prof, loadout.weaponTier, out _, out _, out _);
+
+            if (legsPack != null)
+            {
+                _wgLiveRigImgs[0].sprite = legsPack.legFar;
+                _wgLiveRigImgs[2].sprite = legsPack.legNear;
+            }
+            if (bodyPack != null)
+            {
+                _wgLiveRigImgs[1].sprite = bodyPack.armFar;
+                _wgLiveRigImgs[3].sprite = bodyPack.torso;
+                _wgLiveRigImgs[7].sprite = bodyPack.armNear;
+            }
+            if (headPack != null)
+            {
+                _wgLiveRigImgs[4].sprite = headPack.accTail;
+                _wgLiveRigImgs[4].enabled = headPack.accTail != null;
+                _wgLiveRigImgs[5].sprite = headPack.headOpen;
+            }
+            if (weapPack != null)
+            {
+                _wgLiveRigImgs[6].sprite = weapPack.tool;
             }
         }
 
@@ -637,9 +785,54 @@ namespace Mori.ForestSlice
             else if (_wgActiveTab == 1)
             {
                 LeaderActiveSkillId curSk = _sim.SelectedLeaderSkill;
+                PuppetPartLoadout lo = _sim.ActiveLeaderLoadout;
+                OutfitTierDef bodyDef = PuppetRegistry.GetProfile("ache").GetTier(lo.bodyTier);
+                string outfitTag = lo.IsUniform
+                    ? $"整套·{(bodyDef != null ? bodyDef.tierName : lo.bodyTier.ToString())}"
+                    : "自定义四槽混搭";
+
+                if (_wgLeaderFullBodyImg != null)
+                {
+                    _wgLeaderFullBodyImg.sprite = ForestComicUiSkin.GetArt(_sim.ActiveLeaderFullBodyKey, ForestComicUiSkin.GetArt("bust_leader"));
+                }
+
                 _wgLeaderSummaryTxt.text =
-                    $"<color=#FFD966><b>车长·阿澈 (Lv.{_sim.CampLevel})</b></color>   毒雾抗性：<color=#7AE582><b>{_sim.LeaderHazardResistPct}%</b></color>\n" +
+                    $"<color=#FFD966><b>车长·阿澈 (Lv.{_sim.CampLevel})</b></color>  装束：<color=#7AE582><b>{outfitTag}</b></color>  抗毒：<b>{_sim.LeaderHazardResistPct}%</b>\n" +
                     $"当前绝技：<b>{ForestSurvivalSim.GetLeaderSkillName(curSk)}</b>（{ForestSurvivalSim.GetLeaderSkillShortDesc(curSk)}）";
+
+                if (_wgWardrobeStatusTxt != null)
+                {
+                    _wgWardrobeStatusTxt.text = $"<b>骨骼外观衣橱</b> · <color=#FFFFFF>{outfitTag}</color> <size=12>(点选套装或单部位自由混搭)</size>";
+                }
+
+                string[] suitBaseNames = { "逃难初装", "羊羔绒装", "囤货王甲" };
+                for (int st = 0; st < 3; st++)
+                {
+                    bool activeSuit = lo.IsUniform && (int)lo.bodyTier == st;
+                    if (_wgSuitBtnImgs[st] != null)
+                        _wgSuitBtnImgs[st].sprite = activeSuit ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnBlue;
+                    if (_wgSuitBtnLbls[st] != null)
+                        _wgSuitBtnLbls[st].text = activeSuit ? $"★{suitBaseNames[st]}" : suitBaseNames[st];
+                }
+
+                string[] slotShortTags = { "头饰", "胸甲", "战靴", "兵刃" };
+                for (int sl = 0; sl < 4; sl++)
+                {
+                    PuppetEquipSlot eqSlot = (PuppetEquipSlot)sl;
+                    OutfitTier stTier = lo.GetSlot(eqSlot);
+                    if (_wgMixSlotBtnImgs[sl] != null)
+                    {
+                        _wgMixSlotBtnImgs[sl].sprite = stTier == OutfitTier.Armored
+                            ? ForestComicUiSkin.BtnOrange
+                            : (stTier == OutfitTier.Reinforced ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnBlue);
+                    }
+                    if (_wgMixSlotBtnLbls[sl] != null)
+                    {
+                        _wgMixSlotBtnLbls[sl].text = $"{slotShortTags[sl]}：{ForestSurvivalSim.GetLeaderSlotItemShortName(eqSlot, stTier)}";
+                    }
+                }
+
+                RefreshWardrobeLiveRigSprites(lo);
 
                 for (int s = 0; s < 3; s++)
                 {

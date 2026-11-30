@@ -45,6 +45,21 @@ namespace Mori.ForestSlice
         readonly GameObject[] _rnBreedBrackets = new GameObject[3];
         Image _rnSpecBust;
 
+        sealed class QuickBuildRowRefs
+        {
+            public GameObject go;
+            public RectTransform rt;
+            public Image icoFrame;
+            public Image bldIco;
+            public Text nameTxt;
+            public Text costTxt;
+            public Button goBtn;
+            public Image goBtnImg;
+            public Text goBtnLbl;
+            public Action boundAction;
+        }
+        readonly List<QuickBuildRowRefs> _qlBuildRowPool = new List<QuickBuildRowRefs>(24);
+
         static readonly NodeKind[] WorkshopCycleOrder =
         {
             NodeKind.Sawmill,
@@ -1306,27 +1321,20 @@ namespace Mori.ForestSlice
             CloseAllModals();
             if (n == null || _world == null) return;
             if (_world.HasPendingChop)
-            {
-                Vector2 pend = new Vector2((_world.PendingChopCx + 0.5f) * ForestMap.ChunkSize, (_world.PendingChopCy + 0.5f) * ForestMap.ChunkSize);
-                SmoothFocusGrid(pend);
-                SpawnWorldRisingText("请点击树冠上的【砍伐扩地】气泡确认砍树！", pend);
-                return;
-            }
+                _world.ConfirmPendingChop();
+
             if (_world.ChopQueue.Count > 0)
             {
                 Vector2 qPos = new Vector2(_world.ChopQueue[0].gx, _world.ChopQueue[0].gy);
                 SmoothFocusGrid(qPos);
-                SpawnWorldRisingText("正在砍伐林木扩展领地，请稍候…", qPos);
+                SpawnWorldRisingText("正在绕行前往砍伐林木扩展领地…", qPos);
                 return;
             }
             if (_world.TryFindBestChopChunkToward(n.gx, n.gy, out int bcx, out int bcy, out Vector2 chopFocus))
             {
-                _world.HasPendingChop = true;
-                _world.PendingChopCx = bcx;
-                _world.PendingChopCy = bcy;
-                _world.PendingChopTimer = 5.0f;
                 SmoothFocusGrid(chopFocus);
-                SpawnWorldRisingText("点击这片林缘树木砍伐扩地，即可发现新区域！", chopFocus);
+                if (_world.TryEnqueueChopChunk(bcx, bcy))
+                    SpawnWorldRisingText("已自动派阿澈前往砍伐扩地，揭开新建筑区域！", chopFocus);
                 return;
             }
             Vector2 safeCamp = _world.Walkers.Count > 0
@@ -2030,6 +2038,46 @@ namespace Mori.ForestSlice
             RefreshWorkshopDrawer();
         }
 
+        readonly List<CampNode> _qlSortScratch = new List<CampNode>(24);
+
+        QuickBuildRowRefs GetOrCreatePooledBuildRow(int index)
+        {
+            while (_qlBuildRowPool.Count <= index)
+            {
+                int slotIdx = _qlBuildRowPool.Count;
+                Image row = ForestUiWidgets.MakeSlicedImage("BuildRowPool_" + slotIdx, _qlContentRt, ForestComicUiSkin.WwLightSheet, Color.white,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(582f, 108f), false);
+
+                Image icoBox = ForestUiWidgets.MakeSlicedImage("ClippedBldBox", row.transform, ForestComicUiSkin.ClippedCardBlue, Color.white,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(82f, 82f), false);
+                Image bldIco = ForestUiWidgets.MakeIcon("Ico", icoBox.transform, null, Vector2.zero, new Vector2(66f, 66f));
+
+                Text nameTxt = BwMakeCleanText("Name", row.transform, "", 19, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
+                    new Vector2(0f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(110f, -16f), new Vector2(-258f, 0f));
+                Text costTxt = BwMakeCleanText("Cost", row.transform, "", 14, ForestComicUiSkin.InkMuted, TextAnchor.LowerLeft,
+                    new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(110f, 16f), new Vector2(-258f, 0f));
+
+                var item = new QuickBuildRowRefs
+                {
+                    go = row.gameObject,
+                    rt = row.rectTransform,
+                    icoFrame = icoBox,
+                    bldIco = bldIco,
+                    nameTxt = nameTxt,
+                    costTxt = costTxt,
+                };
+
+                Button btn = ForestUiWidgets.MakeJellyButton("Go", row.transform, ForestComicUiSkin.BtnBlue,
+                    "前往", 17, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(128f, 50f),
+                    () => item.boundAction?.Invoke(), out item.goBtnLbl);
+                item.goBtn = btn;
+                item.goBtnImg = btn.GetComponent<Image>();
+
+                _qlBuildRowPool.Add(item);
+            }
+            return _qlBuildRowPool[index];
+        }
+
         public void OpenQuickBuildList(bool showWarehouse)
         {
             if (showWarehouse)
@@ -2048,16 +2096,16 @@ namespace Mori.ForestSlice
             _qlTitleTxt.text = "营地基建总览";
             _qlSubCapTxt.text = $"★玩家等级 Lv.{_sim.CampLevel}/{ForestSurvivalSim.MaxCampLevel}   ·   人口 {_sim.CurrentPop}/{_sim.PopCap}   ·   铜币 {_sim.Coins}";
 
-            var candidates = new List<CampNode>();
+            _qlSortScratch.Clear();
             for (int i = 0; i < _sim.Nodes.Count; i++)
             {
                 CampNode n = _sim.Nodes[i];
                 if (n.kind == NodeKind.RelicLoot || n.state == NodeState.Depleted) continue;
                 if (n.state == NodeState.Active && n.level >= n.maxLevel) continue;
-                candidates.Add(n);
+                _qlSortScratch.Add(n);
             }
 
-            candidates.Sort((a, b) =>
+            _qlSortScratch.Sort((a, b) =>
             {
                 int lvA = _sim.GetRequiredPlayerLvForNext(a);
                 int lvB = _sim.GetRequiredPlayerLvForNext(b);
@@ -2068,20 +2116,18 @@ namespace Mori.ForestSlice
                 return _sim.Nodes.IndexOf(a).CompareTo(_sim.Nodes.IndexOf(b));
             });
 
-            const float cardH = 108f;
             const float rowPitch = 118f;
-            _qlContentRt.sizeDelta = new Vector2(0f, Mathf.Max(724f, 16f + candidates.Count * rowPitch));
+            _qlContentRt.sizeDelta = new Vector2(0f, Mathf.Max(724f, 16f + _qlSortScratch.Count * rowPitch));
             _qlContentRt.anchoredPosition = Vector2.zero;
 
-            for (int i = 0; i < candidates.Count; i++)
+            for (int i = 0; i < _qlSortScratch.Count; i++)
             {
-                CampNode n = candidates[i];
+                CampNode n = _qlSortScratch[i];
                 CampNode capNode = n;
 
-                // 宽敞 108px WwLightSheet 建筑路线图卡片
-                Image row = ForestUiWidgets.MakeSlicedImage("BuildRow_" + n.id, _qlContentRt, ForestComicUiSkin.WwLightSheet, Color.white,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f - i * rowPitch), new Vector2(582f, cardH), false);
-                _qlSpawnedRows.Add(row.gameObject);
+                QuickBuildRowRefs row = GetOrCreatePooledBuildRow(i);
+                row.go.SetActive(true);
+                row.rt.anchoredPosition = new Vector2(0f, -8f - i * rowPitch);
 
                 int reqLv = _sim.GetRequiredPlayerLvForNext(n);
                 bool lvLocked = _sim.CampLevel < reqLv;
@@ -2090,11 +2136,9 @@ namespace Mori.ForestSlice
                 bool coveredByTrees = hiddenInForest && (!n.siteUncovered || _world.IsGridCoveredByForest(n.gx, n.gy));
                 bool waitingSalvage = hiddenInForest && !coveredByTrees && n.requiresSiteSalvage && !n.siteSalvageCleared;
 
-                Sprite iconFrameSp = lvLocked ? ForestComicUiSkin.ClippedCardGrey : ForestComicUiSkin.GetClippedCard(GetNodeCardRarity(n));
-                Image icoBox = ForestUiWidgets.MakeSlicedImage("ClippedBldBox", row.transform, iconFrameSp, Color.white,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(82f, 82f), false);
-                Image bldIco = ForestUiWidgets.MakeIcon("Ico", icoBox.transform, ForestComicUiSkin.NodePreviewSprite(n), Vector2.zero, new Vector2(66f, 66f));
-                bldIco.color = lvLocked ? new Color(0.75f, 0.78f, 0.86f, 0.92f) : Color.white;
+                row.icoFrame.sprite = lvLocked ? ForestComicUiSkin.ClippedCardGrey : ForestComicUiSkin.GetClippedCard(GetNodeCardRarity(n));
+                row.bldIco.sprite = ForestComicUiSkin.NodePreviewSprite(n);
+                row.bldIco.color = lvLocked ? new Color(0.75f, 0.78f, 0.86f, 0.92f) : Color.white;
 
                 string dispTitle = n.state == NodeState.Active ? n.activeTitle : (!string.IsNullOrEmpty(n.activeTitle) ? n.activeTitle : n.ruinTitle);
                 string stateTag = inBuild
@@ -2103,8 +2147,7 @@ namespace Mori.ForestSlice
                     : (waitingSalvage ? "待收集"
                     : (n.state == NodeState.Active ? $"Lv.{n.level} → Lv.{n.level + 1}" : "新建筑")));
 
-                BwMakeCleanText("Name", row.transform, $"{dispTitle}  ({stateTag})", 19, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
-                    new Vector2(0f, 0.5f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(110f, -16f), new Vector2(-258f, 0f));
+                row.nameTxt.text = $"{dispTitle}  ({stateTag})";
 
                 string subLine;
                 Color subCol;
@@ -2115,15 +2158,11 @@ namespace Mori.ForestSlice
                 if (coveredByTrees)
                 {
                     string dir = string.IsNullOrEmpty(n.compassDir) ? "外围" : n.compassDir;
-                    subLine = $"★Lv.{reqLv}  ·  藏于{dir}密林，砍树扩地后显露";
+                    subLine = $"★Lv.{reqLv}  ·  藏于{dir}密林，点击自动派阿澈砍树开路";
                     subCol = ForestComicUiSkin.InkMuted;
                     btnSkin = ForestComicUiSkin.BtnBlue;
-                    btnTxt = "指引砍树";
-                    onRowGo = () =>
-                    {
-                        CloseAllModals();
-                        GuideChopTowardNode(capNode);
-                    };
+                    btnTxt = "前往砍树";
+                    onRowGo = () => GuideChopTowardNode(capNode);
                 }
                 else if (waitingSalvage)
                 {
@@ -2132,11 +2171,7 @@ namespace Mori.ForestSlice
                     subCol = ForestComicUiSkin.AccentGreen;
                     btnSkin = ForestComicUiSkin.BtnBlue;
                     btnTxt = "前往收集";
-                    onRowGo = () =>
-                    {
-                        CloseAllModals();
-                        GuideCollectSalvageForNode(capNode);
-                    };
+                    onRowGo = () => GuideCollectSalvageForNode(capNode);
                 }
                 else
                 {
@@ -2158,13 +2193,16 @@ namespace Mori.ForestSlice
                     onRowGo = () => JumpToNodeById(capNode.id);
                 }
 
-                BwMakeCleanText("Cost", row.transform, subLine, 14, subCol, TextAnchor.LowerLeft,
-                    new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(110f, 16f), new Vector2(-258f, 0f));
-
-                ForestUiWidgets.MakeJellyButton("Go", row.transform, btnSkin,
-                    btnTxt, 17, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), new Vector2(128f, 50f),
-                    () => onRowGo?.Invoke(), out _);
+                row.costTxt.text = subLine;
+                row.costTxt.color = subCol;
+                row.goBtnImg.sprite = btnSkin;
+                row.goBtnLbl.text = btnTxt;
+                row.boundAction = onRowGo;
             }
+
+            for (int i = _qlSortScratch.Count; i < _qlBuildRowPool.Count; i++)
+                _qlBuildRowPool[i].go.SetActive(false);
+
             _quickListModal.SetActive(true);
         }
 

@@ -1019,7 +1019,34 @@ namespace Mori.ForestSlice
             Coins -= coinCost;
             Pay(costs);
             LeaderGearTiers[idx]++;
-            msg = $"车长穿戴【{GetLeaderGearName(s, LeaderGearTiers[idx])}】！毒雾抗性 {LeaderHazardResistPct}%";
+            int newTier = LeaderGearTiers[idx];
+
+            // 打造特战装具时同步联动主角对应骨骼部位外观进阶（若玩家尚未手动锁定更高等级混搭）
+            OutfitTier mappedVisual = newTier >= 2 ? OutfitTier.Armored : OutfitTier.Reinforced;
+            PuppetEquipSlot targetVisualSlot = PuppetEquipSlot.BodyArmor;
+            switch (s)
+            {
+                case LeaderGearSlot.Goggles:
+                    targetVisualSlot = PuppetEquipSlot.Headgear;
+                    break;
+                case LeaderGearSlot.HazmatArmor:
+                case LeaderGearSlot.MechGloves:
+                    targetVisualSlot = PuppetEquipSlot.BodyArmor;
+                    break;
+                case LeaderGearSlot.OffroadBoots:
+                    targetVisualSlot = PuppetEquipSlot.LegsBoots;
+                    break;
+                default:
+                    targetVisualSlot = PuppetEquipSlot.WeaponTool;
+                    break;
+            }
+            if (mappedVisual > ActiveLeaderLoadout.GetSlot(targetVisualSlot))
+            {
+                ActiveLeaderLoadout.SetSlot(targetVisualSlot, mappedVisual);
+                OnLeaderOutfitChanged?.Invoke();
+            }
+
+            msg = $"车长穿戴【{GetLeaderGearName(s, newTier)}】！外观同步进阶 · 毒雾抗性 {LeaderHazardResistPct}%";
             OnWarTruckOrLeaderChanged?.Invoke();
             return true;
         }

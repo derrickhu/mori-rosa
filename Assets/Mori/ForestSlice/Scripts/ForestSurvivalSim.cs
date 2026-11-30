@@ -761,6 +761,7 @@ namespace Mori.ForestSlice
         public event Action<CampNode> OnNodeHammeredComplete;
         public event Action<HeroSpec> OnHeroUnlocked;
         public event Action<HeroSpec, OutfitTier> OnHeroSkinChanged;
+        public event Action OnLeaderOutfitChanged;
         public event Action OnDelegationChanged;
         public event Action OnHordeCrisisTriggered;
         public event Action<ComicLine[]> OnPlayComicDialog;
@@ -944,6 +945,65 @@ namespace Mori.ForestSlice
                 if (PlateArmorsCraftedTotal > 0 || ShelterLevel >= 3) return OutfitTier.Armored;
                 if (FurCoatsCraftedTotal > 0 || ShelterLevel >= 2) return OutfitTier.Reinforced;
                 return OutfitTier.Refugee;
+            }
+        }
+
+        // ---------------- 领主【阿澈】骨骼换装状态（支持整套切换 + 四槽位自由混搭 + 工坊装备自动映射） ----------------
+        public PuppetPartLoadout ActiveLeaderLoadout = PuppetPartLoadout.Uniform(OutfitTier.Refugee);
+        public bool LeaderOutfitManuallyCustomized;
+
+        public OutfitTier LeaderPrimaryTier => ActiveLeaderLoadout.bodyTier;
+
+        public string ActiveLeaderBustKey => PuppetRegistry.ResolveBustKey("ache", ActiveLeaderLoadout.headTier);
+        public string ActiveLeaderFullBodyKey => PuppetRegistry.ResolveFullBodyKey("ache", ActiveLeaderLoadout.bodyTier);
+
+        public void EquipLeaderSuit(OutfitTier tier, bool manual = true)
+        {
+            ActiveLeaderLoadout = PuppetPartLoadout.Uniform(tier);
+            if (manual) LeaderOutfitManuallyCustomized = true;
+            OnLeaderOutfitChanged?.Invoke();
+            OnWarTruckOrLeaderChanged?.Invoke();
+        }
+
+        public void SetLeaderSlotTier(PuppetEquipSlot slot, OutfitTier tier, bool manual = true)
+        {
+            ActiveLeaderLoadout.SetSlot(slot, tier);
+            if (manual) LeaderOutfitManuallyCustomized = true;
+            OnLeaderOutfitChanged?.Invoke();
+            OnWarTruckOrLeaderChanged?.Invoke();
+        }
+
+        public OutfitTier CycleLeaderSlotTier(PuppetEquipSlot slot)
+        {
+            OutfitTier cur = ActiveLeaderLoadout.GetSlot(slot);
+            OutfitTier next = (OutfitTier)(((int)cur + 1) % 3);
+            SetLeaderSlotTier(slot, next, manual: true);
+            return next;
+        }
+
+        public static string GetLeaderOutfitSlotTitle(PuppetEquipSlot slot)
+        {
+            switch (slot)
+            {
+                case PuppetEquipSlot.Headgear: return "头饰面罩";
+                case PuppetEquipSlot.BodyArmor: return "胸甲护臂";
+                case PuppetEquipSlot.LegsBoots: return "护腿战靴";
+                default: return "手持兵刃";
+            }
+        }
+
+        public static string GetLeaderSlotItemShortName(PuppetEquipSlot slot, OutfitTier tier)
+        {
+            switch (slot)
+            {
+                case PuppetEquipSlot.Headgear:
+                    return tier == OutfitTier.Armored ? "废铁黄金冠" : (tier == OutfitTier.Reinforced ? "鲜橙防风镜" : "逃难青发带");
+                case PuppetEquipSlot.BodyArmor:
+                    return tier == OutfitTier.Armored ? "路牌护胸甲" : (tier == OutfitTier.Reinforced ? "羊羔绒马甲" : "破洞蓝卫衣");
+                case PuppetEquipSlot.LegsBoots:
+                    return tier == OutfitTier.Armored ? "红白铁头靴" : (tier == OutfitTier.Reinforced ? "麦黄大黄靴" : "补丁帆布鞋");
+                default:
+                    return tier == OutfitTier.Armored ? "路牌圆锯斧" : (tier == OutfitTier.Reinforced ? "鲜红消防斧" : "绑绳手斧");
             }
         }
 
@@ -5440,6 +5500,10 @@ namespace Mori.ForestSlice
         void SyncUnlockedSkinsToHeroes(CampNode triggerNode)
         {
             OutfitTier unlockedTier = MaxUnlockedSkinTier;
+            if (!LeaderOutfitManuallyCustomized && unlockedTier > ActiveLeaderLoadout.bodyTier)
+            {
+                EquipLeaderSuit(unlockedTier, manual: false);
+            }
             bool anyUpgraded = false;
             for (int i = 0; i < Heroes.Count; i++)
             {

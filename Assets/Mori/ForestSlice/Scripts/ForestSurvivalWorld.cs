@@ -201,6 +201,10 @@ namespace Mori.ForestSlice
             public float stuckTimer;
             public string chatterText;
             public float chatterTimer;
+            public readonly List<Vector2> navPathWorld = new List<Vector2>(24);
+            public int navPathIdx;
+            public Vector2 navGoalCached = new Vector2(-999f, -999f);
+            public int navVersionCached = -1;
         }
 
         public readonly ForestSliceView View;
@@ -278,6 +282,24 @@ namespace Mori.ForestSlice
         public int PendingChopCx, PendingChopCy;
         public float PendingChopTimer;
 
+        // ---------------- 零GC 半格高精度拓扑寻路 (64x64) & 连通域可达性缓存 ----------------
+        const int NavSubDiv = 2;
+        const int NavSize = ForestMap.N * NavSubDiv; // 64
+        const int NavTotal = NavSize * NavSize;      // 4096
+        readonly bool[] _navWalkable = new bool[NavTotal];
+        readonly short[] _navCompId = new short[NavTotal];
+        readonly float[] _aStarG = new float[NavTotal];
+        readonly float[] _aStarF = new float[NavTotal];
+        readonly int[] _aStarParent = new int[NavTotal];
+        readonly int[] _aStarOpenStamp = new int[NavTotal];
+        readonly int[] _aStarClosedStamp = new int[NavTotal];
+        readonly int[] _aStarHeap = new int[NavTotal + 1];
+        readonly int[] _bfsQueue = new int[NavTotal];
+        readonly List<int> _rawCellPath = new List<int>(128);
+        int _aStarSearchId = 1;
+        int _lastTopologySig = int.MinValue;
+        int _navVersion = 1;
+
         // 推镜实景钓鱼演员
         GameObject _fishRoot;
         Transform _anglerTr;
@@ -329,13 +351,38 @@ namespace Mori.ForestSlice
             Sim.OnNodeForestUncovered += OnNodeForestUncovered;
             Sim.OnNodeHammeredComplete += OnNodeHammered;
             Sim.OnHeroSkinChanged += OnHeroSkinChanged;
+            Sim.OnLeaderOutfitChanged += OnLeaderOutfitChanged;
             Sim.OnHeroUnlocked += _ => { SyncSurvivorWalkers(); RefreshWalkerDelegationStations(); };
             Sim.OnDelegationChanged += RefreshWalkerDelegationStations;
             Sim.OnCampLevelUp += (_, __) =>
             {
-                if (Walkers.Count > 0 && Walkers[0].puppet != null)
-                    Walkers[0].puppet.SetSkinTier(Sim.MaxUnlockedSkinTier, autoFallbackToBase: true);
+                if (!Sim.LeaderOutfitManuallyCustomized && Sim.MaxUnlockedSkinTier > Sim.ActiveLeaderLoadout.bodyTier)
+                    Sim.EquipLeaderSuit(Sim.MaxUnlockedSkinTier, manual: false);
+                else
+                    SyncLeaderPuppetVisuals(playCheer: false);
             };
+        }
+
+        void OnLeaderOutfitChanged()
+        {
+            SyncLeaderPuppetVisuals(playCheer: true);
+        }
+
+        void SyncLeaderPuppetVisuals(bool playCheer)
+        {
+            if (Walkers.Count > 0 && Walkers[0].puppet != null)
+            {
+                Walkers[0].puppet.ApplyPartLoadout(Sim.ActiveLeaderLoadout, autoFallbackToBase: true);
+                if (playCheer)
+                {
+                    Walkers[0].cheerTimer = 0.85f;
+                    View.BurstChips(ForestSliceView.Iso(Walkers[0].gx, Walkers[0].gy) + new Vector3(0f, 0.45f, 0f), 14);
+                }
+            }
+            if (_fishPuppet != null)
+            {
+                _fishPuppet.ApplyPartLoadout(Sim.ActiveLeaderLoadout, autoFallbackToBase: true);
+            }
         }
 
         /// <summary>解析幸存者骨干伙伴专属 9 部件多骨骼模型档案（大锤、小棠、雷猛、林砚、铁叔、老陈头、青禾、阿飒、周博士全员使用真实骨骼，绝不回退为阿澈或单张流民静态图）。</summary>
@@ -420,7 +467,7 @@ namespace Mori.ForestSlice
             View.Map.ClearRectInstant(x0, y0, x1, y1);
             View.Map.SweepOrphanForestIslands(instant: true);
             View.Map.RebuildMask();
-            View.RefreshEdges(instant: false);
+            View.RefreshEdgesInRegion(x0 - 5, y0 - 5, x1 + 5, y1 + 5, instant: false);
             View.DecorateCleared();
         }
 
@@ -529,6 +576,14 @@ namespace Mori.ForestSlice
             int maxChunk = ForestMap.N / ForestMap.ChunkSize - 1;
             Vector2 target = new Vector2(targetGx, targetGy);
 
+            EnsureNavGridUpToDate();
+            short heroComp = 0;
+            if (Walkers.Count > 0)
+            {
+                int hc = FindNearestWalkableSubCell(ForestSliceView.Iso(Walkers[0].gx, Walkers[0].gy), 0, 8);
+                if (hc >= 0) heroComp = _navCompId[hc];
+            }
+
             for (int pass = 0; pass < 2; pass++)
             {
                 int minC = pass == 0 ? ForestSurvivalSim.MinPlayableChunk : 0;
@@ -540,6 +595,7 @@ namespace Mori.ForestSlice
                     for (int cy = minC; cy <= maxC; cy++)
                     {
                         if (!View.CanChopChunk(cx, cy)) continue;
+                        if (heroComp != 0 && !HasReachableBorderAroundChunk(cx, cy, heroComp)) continue;
                         Vector2 center = new Vector2(cx * ForestMap.ChunkSize + 1.5f, cy * ForestMap.ChunkSize + 1.5f);
                         float d2 = (center - target).sqrMagnitude;
                         if (d2 < bestDistSq)
@@ -552,6 +608,25 @@ namespace Mori.ForestSlice
                     }
                 }
                 if (bestCx >= 0) return true;
+            }
+            return false;
+        }
+
+        bool HasReachableBorderAroundChunk(int cx, int cy, short heroComp)
+        {
+            int sxMin = Mathf.Max(0, cx * ForestMap.ChunkSize * NavSubDiv - 2);
+            int sxMax = Mathf.Min(NavSize - 1, (cx + 1) * ForestMap.ChunkSize * NavSubDiv + 1);
+            int syMin = Mathf.Max(0, cy * ForestMap.ChunkSize * NavSubDiv - 2);
+            int syMax = Mathf.Min(NavSize - 1, (cy + 1) * ForestMap.ChunkSize * NavSubDiv + 1);
+            for (int sy = syMin; sy <= syMax; sy++)
+            {
+                int rowOff = sy * NavSize;
+                for (int sx = sxMin; sx <= sxMax; sx++)
+                {
+                    int idx = rowOff + sx;
+                    if (_navWalkable[idx] && _navCompId[idx] == heroComp)
+                        return true;
+                }
             }
             return false;
         }
@@ -742,8 +817,7 @@ namespace Mori.ForestSlice
                 SyncRanchPenAnimals(n);
 
             SyncSurvivorWalkers();
-            if (Walkers.Count > 0 && Walkers[0].puppet != null)
-                Walkers[0].puppet.SetSkinTier(Sim.MaxUnlockedSkinTier, autoFallbackToBase: true);
+            SyncLeaderPuppetVisuals(playCheer: false);
             RefreshWalkerDelegationStations();
             SyncCivilianVillagers();
         }
@@ -1212,7 +1286,7 @@ namespace Mori.ForestSlice
                 Vector2 sc0 = ForestSliceView.WorldToGrid(safeAcheW);
 
                 var achePuppet = new ForestHeroPuppet(_actorRoot, acheProf, "Leader_ache_0");
-                achePuppet.SetSkinTier(Sim.MaxUnlockedSkinTier, autoFallbackToBase: true);
+                achePuppet.ApplyPartLoadout(Sim.ActiveLeaderLoadout, autoFallbackToBase: true);
                 achePuppet.SetFacing(true);
                 GameObject sh0 = View.CreateShadow(sc0.x, sc0.y, 0.62f, 0.54f);
 
@@ -1456,10 +1530,13 @@ namespace Mori.ForestSlice
         public void DriveHeroByInput(Vector2 screenDir, float dt)
         {
             if (_fishingActive || InWaveDefense || Walkers.Count == 0 || screenDir.sqrMagnitude < 0.01f) return;
+            EnsureNavGridUpToDate();
             Walker w = Walkers[0];
+            CancelLeaderChopQueue();
             w.hasManualMove = false;
-            w.assignedTask = null;
             w.avoidSide = 0;
+            w.navPathWorld.Clear();
+            w.navPathIdx = 0;
 
             Vector2 curWorld = ForestSliceView.Iso(w.gx, w.gy);
             Vector2 desiredWorld = curWorld + screenDir.normalized * (3.05f * dt);
@@ -1646,7 +1723,98 @@ namespace Mori.ForestSlice
                    k == NodeKind.RelicRoadGate;
         }
 
+        int ComputeTopologySignature()
+        {
+            unchecked
+            {
+                int h = View != null && View.Map != null ? View.Map.ClearedVersion * 73856093 : 17;
+                h = (h * 397) ^ GroundPiles.Count;
+                for (int i = 0; i < GroundPiles.Count; i++)
+                {
+                    GroundPile p = GroundPiles[i];
+                    h = (h * 31) ^ Mathf.RoundToInt(p.gx * 10f) ^ (Mathf.RoundToInt(p.gy * 10f) << 8);
+                }
+                for (int i = 0; i < Sim.Nodes.Count; i++)
+                {
+                    CampNode n = Sim.Nodes[i];
+                    h = (h * 31) ^ ((int)n.state + (n.level << 4));
+                }
+                return h;
+            }
+        }
+
+        void EnsureNavGridUpToDate()
+        {
+            int sig = ComputeTopologySignature();
+            if (sig == _lastTopologySig) return;
+            _lastTopologySig = sig;
+            _navVersion++;
+
+            // 仅在地形/建筑/采集物状态改变时重算一次障碍椭圆与 64x64 寻路网格 + 连通分量！
+            RebuildObstaclesList(_tempObstacles);
+
+            for (int sy = 0; sy < NavSize; sy++)
+            {
+                float gy = (sy + 0.5f) / NavSubDiv;
+                int rowOff = sy * NavSize;
+                for (int sx = 0; sx < NavSize; sx++)
+                {
+                    float gx = (sx + 0.5f) / NavSubDiv;
+                    Vector2 wp = ForestSliceView.Iso(gx, gy);
+                    _navWalkable[rowOff + sx] = IsWalkableWorldPointRaw(wp, 0.07f, 0.045f);
+                    _navCompId[rowOff + sx] = 0;
+                }
+            }
+
+            short comp = 0;
+            for (int idx = 0; idx < NavTotal; idx++)
+            {
+                if (!_navWalkable[idx] || _navCompId[idx] != 0) continue;
+                comp++;
+                int head = 0, tail = 0;
+                _bfsQueue[tail++] = idx;
+                _navCompId[idx] = comp;
+                while (head < tail)
+                {
+                    int cur = _bfsQueue[head++];
+                    int cx = cur % NavSize;
+                    int cy = cur / NavSize;
+                    for (int dy = -1; dy <= 1; dy++)
+                    {
+                        int ny = cy + dy;
+                        if (ny < 0 || ny >= NavSize) continue;
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            if (dx == 0 && dy == 0) continue;
+                            int nx = cx + dx;
+                            if (nx < 0 || nx >= NavSize) continue;
+                            int nIdx = ny * NavSize + nx;
+                            if (!_navWalkable[nIdx] || _navCompId[nIdx] != 0) continue;
+                            if (dx != 0 && dy != 0)
+                            {
+                                // 斜向连通要求两侧正交格均可通行，防止穿林角或穿屋角
+                                if (!_navWalkable[cy * NavSize + nx] || !_navWalkable[ny * NavSize + cx])
+                                    continue;
+                            }
+                            _navCompId[nIdx] = comp;
+                            _bfsQueue[tail++] = nIdx;
+                        }
+                    }
+                }
+            }
+        }
+
         void GatherObstacles(List<ObstacleEllipse> list)
+        {
+            if (ReferenceEquals(list, _tempObstacles))
+            {
+                EnsureNavGridUpToDate();
+                return;
+            }
+            RebuildObstaclesList(list);
+        }
+
+        void RebuildObstaclesList(List<ObstacleEllipse> list)
         {
             // 仅对真实立体的实体建筑底座与采集物核心建立紧凑脚底椭圆（平铺农田、未建半透明蓝图虚影、地面装饰矮树桩一律不阻挡行走！）
             list.Clear();
@@ -1722,8 +1890,13 @@ namespace Mori.ForestSlice
 
         public bool IsWalkableWorldPoint(Vector2 worldPos, float padX = 0.08f, float padY = 0.05f)
         {
-            if (!IsInsideClearedBoundary(worldPos, 0.14f)) return false;
-            GatherObstacles(_tempObstacles);
+            EnsureNavGridUpToDate();
+            return IsWalkableWorldPointRaw(worldPos, padX, padY);
+        }
+
+        bool IsWalkableWorldPointRaw(Vector2 worldPos, float padX, float padY)
+        {
+            if (!IsInsideClearedBoundary(worldPos, 0.12f)) return false;
             for (int i = 0; i < _tempObstacles.Count; i++)
             {
                 ObstacleEllipse ob = _tempObstacles[i];
@@ -1733,6 +1906,262 @@ namespace Mori.ForestSlice
                 if (nx * nx + ny * ny < 1f) return false;
             }
             return true;
+        }
+
+        static int WorldToSubCell(Vector2 worldPos, out int sx, out int sy)
+        {
+            Vector2 g = ForestSliceView.WorldToGrid(worldPos);
+            sx = Mathf.Clamp(Mathf.FloorToInt(g.x * NavSubDiv), 0, NavSize - 1);
+            sy = Mathf.Clamp(Mathf.FloorToInt(g.y * NavSubDiv), 0, NavSize - 1);
+            return sy * NavSize + sx;
+        }
+
+        static Vector2 SubCellToWorld(int idx)
+        {
+            int sx = idx % NavSize;
+            int sy = idx / NavSize;
+            return ForestSliceView.Iso((sx + 0.5f) / NavSubDiv, (sy + 0.5f) / NavSubDiv);
+        }
+
+        int FindNearestWalkableSubCell(Vector2 worldPos, short requiredComp = 0, int maxRadius = 28)
+        {
+            EnsureNavGridUpToDate();
+            int idx0 = WorldToSubCell(worldPos, out int sx0, out int sy0);
+            if (_navWalkable[idx0] && (requiredComp == 0 || _navCompId[idx0] == requiredComp))
+                return idx0;
+
+            int bestIdx = -1;
+            float bestDist2 = float.MaxValue;
+            for (int r = 1; r <= maxRadius; r++)
+            {
+                int xMin = Mathf.Max(0, sx0 - r), xMax = Mathf.Min(NavSize - 1, sx0 + r);
+                int yMin = Mathf.Max(0, sy0 - r), yMax = Mathf.Min(NavSize - 1, sy0 + r);
+                for (int y = yMin; y <= yMax; y++)
+                {
+                    bool yEdge = (y == yMin || y == yMax);
+                    int rowOff = y * NavSize;
+                    for (int x = xMin; x <= xMax; x++)
+                    {
+                        if (!yEdge && x != xMin && x != xMax) continue;
+                        int idx = rowOff + x;
+                        if (!_navWalkable[idx]) continue;
+                        if (requiredComp != 0 && _navCompId[idx] != requiredComp) continue;
+                        Vector2 cw = SubCellToWorld(idx);
+                        float d2 = (cw - worldPos).sqrMagnitude;
+                        if (d2 < bestDist2)
+                        {
+                            bestDist2 = d2;
+                            bestIdx = idx;
+                        }
+                    }
+                }
+                if (bestIdx >= 0) return bestIdx;
+            }
+            return -1;
+        }
+
+        bool HasWalkableLineOfSight(Vector2 a, Vector2 b, float padX = 0.065f, float padY = 0.04f)
+        {
+            EnsureNavGridUpToDate();
+            float dist = Vector2.Distance(a, b);
+            if (dist < 0.04f) return true;
+            int steps = Mathf.Max(2, Mathf.CeilToInt(dist / 0.14f));
+            for (int s = 1; s <= steps; s++)
+            {
+                Vector2 p = Vector2.Lerp(a, b, s / (float)steps);
+                if (!IsWalkableWorldPointRaw(p, padX, padY)) return false;
+            }
+            return true;
+        }
+
+        bool BuildSmoothNavPath(Vector2 startW, Vector2 goalW, List<Vector2> outWaypoints)
+        {
+            outWaypoints.Clear();
+            EnsureNavGridUpToDate();
+
+            if (HasWalkableLineOfSight(startW, goalW))
+            {
+                outWaypoints.Add(goalW);
+                return true;
+            }
+
+            int startIdx = FindNearestWalkableSubCell(startW, requiredComp: 0, maxRadius: 8);
+            if (startIdx < 0)
+            {
+                outWaypoints.Add(goalW);
+                return false;
+            }
+            short heroComp = _navCompId[startIdx];
+            int goalIdx = FindNearestWalkableSubCell(goalW, requiredComp: heroComp, maxRadius: 48);
+            if (goalIdx < 0)
+            {
+                outWaypoints.Add(goalW);
+                return false;
+            }
+            if (startIdx == goalIdx)
+            {
+                Vector2 snapGoal = IsWalkableWorldPointRaw(goalW, 0.065f, 0.04f) ? goalW : SubCellToWorld(goalIdx);
+                outWaypoints.Add(snapGoal);
+                return true;
+            }
+
+            // 8 方向防穿角零GC二叉堆 A*
+            _aStarSearchId++;
+            if (_aStarSearchId >= int.MaxValue - 2)
+            {
+                System.Array.Clear(_aStarOpenStamp, 0, NavTotal);
+                System.Array.Clear(_aStarClosedStamp, 0, NavTotal);
+                _aStarSearchId = 1;
+            }
+            int sid = _aStarSearchId;
+            int gxGoal = goalIdx % NavSize, gyGoal = goalIdx / NavSize;
+
+            int heapCount = 0;
+            _aStarG[startIdx] = 0f;
+            _aStarF[startIdx] = OctileDist(startIdx % NavSize, startIdx / NavSize, gxGoal, gyGoal);
+            _aStarParent[startIdx] = -1;
+            _aStarOpenStamp[startIdx] = sid;
+            HeapPush(ref heapCount, startIdx);
+
+            bool reached = false;
+            while (heapCount > 0)
+            {
+                int cur = HeapPop(ref heapCount);
+                if (_aStarClosedStamp[cur] == sid) continue;
+                _aStarClosedStamp[cur] = sid;
+
+                if (cur == goalIdx)
+                {
+                    reached = true;
+                    break;
+                }
+
+                int cx = cur % NavSize;
+                int cy = cur / NavSize;
+                float curG = _aStarG[cur];
+
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    int ny = cy + dy;
+                    if (ny < 0 || ny >= NavSize) continue;
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0) continue;
+                        int nx = cx + dx;
+                        if (nx < 0 || nx >= NavSize) continue;
+                        int nIdx = ny * NavSize + nx;
+                        if (!_navWalkable[nIdx] || _aStarClosedStamp[nIdx] == sid) continue;
+                        if (dx != 0 && dy != 0)
+                        {
+                            if (!_navWalkable[cy * NavSize + nx] || !_navWalkable[ny * NavSize + cx])
+                                continue;
+                        }
+
+                        float stepCost = (dx != 0 && dy != 0) ? 1.4142135f : 1f;
+                        float tentG = curG + stepCost;
+                        if (_aStarOpenStamp[nIdx] != sid || tentG < _aStarG[nIdx])
+                        {
+                            _aStarG[nIdx] = tentG;
+                            _aStarF[nIdx] = tentG + OctileDist(nx, ny, gxGoal, gyGoal);
+                            _aStarParent[nIdx] = cur;
+                            _aStarOpenStamp[nIdx] = sid;
+                            HeapPush(ref heapCount, nIdx);
+                        }
+                    }
+                }
+            }
+
+            if (!reached)
+            {
+                outWaypoints.Add(SubCellToWorld(goalIdx));
+                return false;
+            }
+
+            _rawCellPath.Clear();
+            for (int p = goalIdx; p >= 0; p = _aStarParent[p])
+                _rawCellPath.Add(p);
+            _rawCellPath.Reverse();
+
+            Vector2 finalTargetW = (IsWalkableWorldPointRaw(goalW, 0.065f, 0.04f) &&
+                                    HasWalkableLineOfSight(SubCellToWorld(goalIdx), goalW))
+                ? goalW
+                : SubCellToWorld(goalIdx);
+
+            // 视线拉直平滑 (String-Pulling)：消除网格折线锯齿，让角色沿自然斜向切线顺滑绕过树墙与屋角！
+            Vector2 anchor = startW;
+            int idxCursor = 0;
+            while (idxCursor < _rawCellPath.Count - 1)
+            {
+                if (HasWalkableLineOfSight(anchor, finalTargetW))
+                {
+                    outWaypoints.Add(finalTargetW);
+                    return true;
+                }
+                int farthest = idxCursor + 1;
+                for (int probe = _rawCellPath.Count - 1; probe > idxCursor + 1; probe--)
+                {
+                    if (HasWalkableLineOfSight(anchor, SubCellToWorld(_rawCellPath[probe])))
+                    {
+                        farthest = probe;
+                        break;
+                    }
+                }
+                Vector2 wp = SubCellToWorld(_rawCellPath[farthest]);
+                outWaypoints.Add(wp);
+                anchor = wp;
+                idxCursor = farthest;
+            }
+
+            if (outWaypoints.Count == 0 || Vector2.Distance(outWaypoints[outWaypoints.Count - 1], finalTargetW) > 0.03f)
+                outWaypoints.Add(finalTargetW);
+            return true;
+        }
+
+        static float OctileDist(int x0, int y0, int x1, int y1)
+        {
+            int dx = Mathf.Abs(x1 - x0);
+            int dy = Mathf.Abs(y1 - y0);
+            return (dx + dy) + (1.4142135f - 2f) * Mathf.Min(dx, dy);
+        }
+
+        void HeapPush(ref int count, int cellIdx)
+        {
+            count++;
+            int i = count;
+            _aStarHeap[i] = cellIdx;
+            float f = _aStarF[cellIdx];
+            while (i > 1)
+            {
+                int p = i >> 1;
+                if (_aStarF[_aStarHeap[p]] <= f) break;
+                _aStarHeap[i] = _aStarHeap[p];
+                i = p;
+            }
+            _aStarHeap[i] = cellIdx;
+        }
+
+        int HeapPop(ref int count)
+        {
+            int top = _aStarHeap[1];
+            int last = _aStarHeap[count];
+            count--;
+            if (count > 0)
+            {
+                float f = _aStarF[last];
+                int i = 1;
+                while (true)
+                {
+                    int l = i << 1;
+                    if (l > count) break;
+                    int r = l + 1;
+                    int best = (r <= count && _aStarF[_aStarHeap[r]] < _aStarF[_aStarHeap[l]]) ? r : l;
+                    if (f <= _aStarF[_aStarHeap[best]]) break;
+                    _aStarHeap[i] = _aStarHeap[best];
+                    i = best;
+                }
+                _aStarHeap[i] = last;
+            }
+            return top;
         }
 
         Vector2 ClampAndSlideWorldPos(Vector2 prevWorld, Vector2 desiredWorld, float padX, float padY)
@@ -1859,70 +2288,78 @@ namespace Mori.ForestSlice
 
         Vector2 StepWalkerAroundObstacles(Walker self, Vector2 curW, Vector2 goalW, float worldSpeed, float dt)
         {
-            Vector2 toGoal = goalW - curW;
-            float dist = toGoal.magnitude;
-            if (dist < 0.001f) return curW;
+            Vector2 toFinal = goalW - curW;
+            float distFinal = toFinal.magnitude;
+            if (distFinal < 0.001f) return curW;
 
-            const float padX = 0.08f;
-            const float padY = 0.05f;
-            float stepLen = Mathf.Min(dist, worldSpeed * dt);
-            Vector2 dir = toGoal / dist;
+            const float padX = 0.075f;
+            const float padY = 0.045f;
+            float stepLen = Mathf.Min(distFinal, worldSpeed * dt);
 
-            // 1. 先测直线路径是否畅通：若前方短前瞻与本帧步长均无障碍，立即解除绕障侧记忆并直线高速奔向目标！
-            float lookDist = Mathf.Min(dist, Mathf.Max(stepLen * 1.5f, 0.34f));
-            Vector2 directStep = curW + dir * stepLen;
-            Vector2 directProbe = curW + dir * lookDist;
-            if (IsWalkableWorldPoint(directStep, padX, padY) && IsWalkableWorldPoint(directProbe, padX, padY))
+            // 1. 直线无遮挡快通：视线完全畅通时无需走航点，直接丝滑奔向终点！
+            if (HasWalkableLineOfSight(curW, goalW, padX, padY))
+            {
+                self.avoidSide = 0;
+                self.navPathWorld.Clear();
+                self.navPathIdx = 0;
+                Vector2 directDir = toFinal / distFinal;
+                return ClampAndSlideWorldPos(curW, curW + directDir * stepLen, padX, padY);
+            }
+
+            // 2. 存在树林拐角、未开垦林岛、河湾或建筑群阻挡：启用 64x64 A* + 视线拉直航点导航！
+            if (self.navVersionCached != _navVersion ||
+                Vector2.Distance(self.navGoalCached, goalW) > 0.10f ||
+                self.navPathIdx >= self.navPathWorld.Count)
+            {
+                BuildSmoothNavPath(curW, goalW, self.navPathWorld);
+                self.navPathIdx = 0;
+                self.navGoalCached = goalW;
+                self.navVersionCached = _navVersion;
+            }
+
+            // 动态前瞻捷径推进：已抵达当前航点或已能直视下一航点时立即顺滑切入下一段
+            while (self.navPathIdx < self.navPathWorld.Count - 1)
+            {
+                if (Vector2.Distance(curW, self.navPathWorld[self.navPathIdx]) < 0.16f ||
+                    HasWalkableLineOfSight(curW, self.navPathWorld[self.navPathIdx + 1], padX, padY))
+                {
+                    self.navPathIdx++;
+                }
+                else break;
+            }
+
+            Vector2 steerGoal = (self.navPathIdx < self.navPathWorld.Count)
+                ? self.navPathWorld[self.navPathIdx]
+                : goalW;
+
+            Vector2 toSteer = steerGoal - curW;
+            float steerDist = toSteer.magnitude;
+            if (steerDist < 0.001f) return curW;
+
+            Vector2 dir = toSteer / steerDist;
+            float subStep = Mathf.Min(steerDist, worldSpeed * dt);
+            Vector2 directStep = curW + dir * subStep;
+            if (IsWalkableWorldPoint(directStep, padX, padY))
             {
                 self.avoidSide = 0;
                 return ClampAndSlideWorldPos(curW, directStep, padX, padY);
             }
 
-            // 2. 前方有建筑或林缘拐角阻挡：执行多角度扇形触须探测，并锁定同一绕行侧 (avoidSide)，彻底杜绝左右摇摆死锁！
+            // 局部微触须兜底：贴屋角/林角转弯时的微米级切向过渡
             for (int a = 0; a < FanAnglesDeg.Length; a++)
             {
                 float ang = FanAnglesDeg[a];
                 int firstSign = self.avoidSide != 0 ? self.avoidSide : 1;
-
                 Vector2 dirA = RotateVec(dir, ang * firstSign);
                 Vector2 dirB = RotateVec(dir, -ang * firstSign);
-                bool okA = IsWalkableWorldPoint(curW + dirA * stepLen, padX, padY) &&
-                           IsWalkableWorldPoint(curW + dirA * Mathf.Min(0.32f, lookDist), padX, padY);
-                bool okB = IsWalkableWorldPoint(curW + dirB * stepLen, padX, padY) &&
-                           IsWalkableWorldPoint(curW + dirB * Mathf.Min(0.32f, lookDist), padX, padY);
-
-                if (self.avoidSide != 0)
+                bool okA = IsWalkableWorldPoint(curW + dirA * subStep, padX, padY);
+                bool okB = IsWalkableWorldPoint(curW + dirB * subStep, padX, padY);
+                if (okA || okB)
                 {
-                    if (okA) return ClampAndSlideWorldPos(curW, curW + dirA * stepLen, padX, padY);
-                    if (okB)
-                    {
-                        self.avoidSide = -firstSign;
-                        return ClampAndSlideWorldPos(curW, curW + dirB * stepLen, padX, padY);
-                    }
-                }
-                else if (okA || okB)
-                {
-                    int chosenSign;
-                    Vector2 chosenDir;
-                    if (okA && okB)
-                    {
-                        float dA = Vector2.Distance(curW + dirA * lookDist, goalW);
-                        float dB = Vector2.Distance(curW + dirB * lookDist, goalW);
-                        if (dA <= dB) { chosenSign = firstSign; chosenDir = dirA; }
-                        else { chosenSign = -firstSign; chosenDir = dirB; }
-                    }
-                    else if (okA)
-                    {
-                        chosenSign = firstSign;
-                        chosenDir = dirA;
-                    }
-                    else
-                    {
-                        chosenSign = -firstSign;
-                        chosenDir = dirB;
-                    }
-                    self.avoidSide = chosenSign;
-                    return ClampAndSlideWorldPos(curW, curW + chosenDir * stepLen, padX, padY);
+                    Vector2 chosen = okA ? dirA : dirB;
+                    if (okA && okB && Vector2.Distance(curW + dirB * subStep, steerGoal) < Vector2.Distance(curW + dirA * subStep, steerGoal))
+                        chosen = dirB;
+                    return ClampAndSlideWorldPos(curW, curW + chosen * subStep, padX, padY);
                 }
             }
 
@@ -1931,17 +2368,24 @@ namespace Mori.ForestSlice
 
         Vector2 GetChopStandWorldPos(Walker w, ChopTask task)
         {
+            EnsureNavGridUpToDate();
             Vector2 targetW = ForestSliceView.Iso(task.gx, task.gy);
             Vector2 curW = ForestSliceView.Iso(w.gx, w.gy);
+
+            int heroCell = FindNearestWalkableSubCell(curW, requiredComp: 0, maxRadius: 8);
+            short heroComp = heroCell >= 0 ? _navCompId[heroCell] : (short)0;
+
             if (task.isPile)
             {
-                // 站在采集点/遗迹发现物的紧邻可行走外侧挥斧或拆解
+                // 优先在采集物四周选与角色同一连通域的可达站立点，彻底杜绝隔树林或隔建筑卡死
                 Vector2[] offsets =
                 {
-                    new Vector2(-0.42f, -0.02f),
-                    new Vector2(0.42f, -0.02f),
-                    new Vector2(0f, 0.28f),
-                    new Vector2(0f, -0.28f),
+                    new Vector2(-0.38f, -0.02f),
+                    new Vector2(0.38f, -0.02f),
+                    new Vector2(0f, 0.25f),
+                    new Vector2(0f, -0.25f),
+                    new Vector2(-0.30f, 0.20f),
+                    new Vector2(0.30f, -0.20f),
                 };
                 Vector2 best = curW;
                 float bestDist = float.MaxValue;
@@ -1949,7 +2393,9 @@ namespace Mori.ForestSlice
                 for (int k = 0; k < offsets.Length; k++)
                 {
                     Vector2 cand = targetW + offsets[k];
-                    if (!IsInsideClearedBoundary(cand, 0.12f)) continue;
+                    if (!IsWalkableWorldPointRaw(cand, 0.07f, 0.045f)) continue;
+                    int cIdx = WorldToSubCell(cand, out _, out _);
+                    if (heroComp != 0 && _navCompId[cIdx] != 0 && _navCompId[cIdx] != heroComp) continue;
                     float d = Vector2.Distance(curW, cand);
                     if (d < bestDist)
                     {
@@ -1960,25 +2406,47 @@ namespace Mori.ForestSlice
                 }
                 if (found) return best;
 
-                for (int s = 1; s <= 12; s++)
-                {
-                    Vector2 cand = Vector2.Lerp(targetW, curW, s / 12f);
-                    if (IsInsideClearedBoundary(cand, 0.12f))
-                        return cand;
-                }
-                return targetW;
+                int nearPileCell = FindNearestWalkableSubCell(targetW, heroComp, 18);
+                return nearPileCell >= 0 ? SubCellToWorld(nearPileCell) : curW;
             }
             else
             {
-                // 砍伐外围树林区块：直接走到紧贴林缘树根处挥斧，不再停在老远之外！
-                for (int s = 1; s <= 16; s++)
+                // 砍伐 3x3 树林区块：直接扫描该区块外围 1~2 半格环带上【与主角连通】的所有林缘格，
+                // 即使隔着整片未砍树林半岛，也会精准锁定可绕行抵达的那一侧林缘树根，绝不隔山撞树！
+                int sxMin = Mathf.Max(0, task.chunkX * ForestMap.ChunkSize * NavSubDiv - 2);
+                int sxMax = Mathf.Min(NavSize - 1, (task.chunkX + 1) * ForestMap.ChunkSize * NavSubDiv + 1);
+                int syMin = Mathf.Max(0, task.chunkY * ForestMap.ChunkSize * NavSubDiv - 2);
+                int syMax = Mathf.Min(NavSize - 1, (task.chunkY + 1) * ForestMap.ChunkSize * NavSubDiv + 1);
+
+                Vector2 bestStand = curW;
+                float bestScore = float.MaxValue;
+                bool foundBorder = false;
+
+                for (int sy = syMin; sy <= syMax; sy++)
                 {
-                    float t = s / 16f;
-                    Vector2 cand = Vector2.Lerp(targetW, curW, t);
-                    if (IsWalkableWorldPoint(cand, 0.08f, 0.05f))
-                        return cand;
+                    int rowOff = sy * NavSize;
+                    for (int sx = sxMin; sx <= sxMax; sx++)
+                    {
+                        int idx = rowOff + sx;
+                        if (!_navWalkable[idx]) continue;
+                        if (heroComp != 0 && _navCompId[idx] != heroComp) continue;
+
+                        Vector2 cw = SubCellToWorld(idx);
+                        // 综合考量贴近目标树块边缘 + 距主角当前位置更顺路
+                        float score = Vector2.Distance(cw, targetW) * 1.6f + Vector2.Distance(cw, curW) * 0.35f;
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
+                            bestStand = cw;
+                            foundBorder = true;
+                        }
+                    }
                 }
-                return curW;
+
+                if (foundBorder) return bestStand;
+
+                int fallbackCell = FindNearestWalkableSubCell(targetW, heroComp, 24);
+                return fallbackCell >= 0 ? SubCellToWorld(fallbackCell) : curW;
             }
         }
 
@@ -2073,6 +2541,7 @@ namespace Mori.ForestSlice
                 _fishRoot.transform.SetParent(_actorRoot, false);
 
                 _fishPuppet = new ForestHeroPuppet(_fishRoot.transform, "FishingHeroPuppet");
+                _fishPuppet.ApplyPartLoadout(Sim.ActiveLeaderLoadout, autoFallbackToBase: true);
                 _fishPuppet.SetFacing(false);
                 _anglerTr = _fishPuppet.Root;
 
@@ -2614,6 +3083,7 @@ namespace Mori.ForestSlice
         // ---------------- 帧推进 ----------------
         public void Tick(float dt)
         {
+            EnsureNavGridUpToDate();
             foreach (var kv in Visuals)
             {
                 NodeVisual nv = kv.Value;
@@ -2769,9 +3239,10 @@ namespace Mori.ForestSlice
                     preTickGoals[i] = standW;
                     float distToStand = Vector2.Distance(curW, standW);
 
-                    if (distToStand > 0.14f && task.chopProgress <= 0f)
+                    if (distToStand > 0.16f && task.chopProgress <= 0f)
                     {
-                        Vector2 nextW = StepWalkerAroundObstacles(w, curW, standW, 2.65f, dt);
+                        // 奔赴砍树/采集点移速提至 3.25u/s，A* 自动绕开林湾与建筑
+                        Vector2 nextW = StepWalkerAroundObstacles(w, curW, standW, 3.25f, dt);
                         Vector2 moveDelta = nextW - curW;
                         if (Mathf.Abs(moveDelta.x) > 0.002f) w.puppet.SetFacing(moveDelta.x >= 0f);
                         Vector2 ng = ForestSliceView.WorldToGrid(nextW);
@@ -2782,36 +3253,43 @@ namespace Mori.ForestSlice
                         if (moveDelta.magnitude < 0.15f * dt)
                         {
                             w.stuckTimer += dt;
-                            if (w.stuckTimer > 0.65f) task.chopProgress = 0.001f;
+                            if (w.stuckTimer > 0.55f) task.chopProgress = 0.001f;
                         }
                         else w.stuckTimer = 0f;
                     }
                     else
                     {
-                        // 站在物品外侧安全边缘朝向目标：播放蓄力挥砍/管钳敲击动画！
+                        // 站在物品外侧安全边缘朝向目标：干脆利落蓄力挥砍（0.64s 快速落斧，连砍不拖沓！）
                         w.stuckTimer = 0f;
                         if (Mathf.Abs(taskW.x - curW.x) > 0.01f) w.puppet.SetFacing(taskW.x >= curW.x);
                         w.puppet.SetMode(HeroAnimMode.Chop);
                         task.chopProgress += dt;
 
-                        if (task.chopProgress >= 0.90f)
+                        if (task.chopProgress >= 0.64f)
                         {
                             SurvRes gotRes = FinishChopTask(task);
                             w.assignedTask = null;
-                            w.carryHomeTimer = 0.95f;
+                            w.navPathWorld.Clear();
+                            w.navPathIdx = 0;
+
+                            // 若队列中还有下一棵树/采集物，0 硬直立即奔赴下一目标，绝不往回跑打断节奏！
                             if (w.index == 0)
                             {
-                                Vector2 homeStep = Vector2.MoveTowards(new Vector2(w.gx, w.gy), new Vector2(15.8f, 18.4f), 1.35f);
-                                w.targetGx = homeStep.x;
-                                w.targetGy = homeStep.y;
+                                w.carryHomeTimer = 0f;
+                                w.puppet.SetCarrySprite(null);
+                                w.targetGx = w.gx;
+                                w.targetGy = w.gy;
+                                if (ChopQueue.Count == 0)
+                                    w.puppet.SetMode(HeroAnimMode.Idle);
                             }
                             else
                             {
+                                w.carryHomeTimer = 0.75f;
                                 w.targetGx = w.patrolA.x;
                                 w.targetGy = w.patrolA.y;
+                                w.puppet.SetCarrySprite(ForestComicUiSkin.ResIcon(gotRes));
+                                w.puppet.SetMode(HeroAnimMode.CarryRun);
                             }
-                            w.puppet.SetCarrySprite(ForestComicUiSkin.ResIcon(gotRes));
-                            w.puppet.SetMode(HeroAnimMode.CarryRun);
                         }
                     }
 
@@ -2872,7 +3350,7 @@ namespace Mori.ForestSlice
                 else
                 {
                     bool brisk = w.hasManualMove || w.carryHomeTimer > 0f;
-                    float worldSpd = brisk ? 2.55f : 0.78f;
+                    float worldSpd = brisk ? 3.10f : 0.78f;
                     Vector2 nextWorld = StepWalkerAroundObstacles(w, curWorld, goalWorld, worldSpd, dt);
                     Vector2 stepDelta = nextWorld - curWorld;
                     if (Mathf.Abs(stepDelta.x) > 0.002f) w.puppet.SetFacing(stepDelta.x >= 0f);
@@ -3158,18 +3636,40 @@ namespace Mori.ForestSlice
             return true;
         }
 
-        public void ConfirmPendingChop()
+        public void CancelLeaderChopQueue()
         {
-            if (!HasPendingChop) return;
-            int cx = PendingChopCx, cy = PendingChopCy;
             HasPendingChop = false;
+            if (Walkers.Count > 0 && Walkers[0].assignedTask != null)
+            {
+                ChopTask cur = Walkers[0].assignedTask;
+                Walkers[0].assignedTask = null;
+                if (cur.isPile && cur.pile != null) cur.pile.queued = false;
+            }
+            for (int i = ChopQueue.Count - 1; i >= 0; i--)
+            {
+                ChopTask t = ChopQueue[i];
+                if (t.claimedByWalker <= 0)
+                {
+                    if (t.isPile && t.pile != null) t.pile.queued = false;
+                    ChopQueue.RemoveAt(i);
+                }
+            }
+        }
 
-            if (!View.CanChopChunk(cx, cy)) return;
+        public bool TryEnqueueChopChunk(int cx, int cy)
+        {
+            HasPendingChop = false;
+            if (!View.CanChopChunk(cx, cy)) return false;
             for (int i = 0; i < ChopQueue.Count; i++)
+            {
                 if (!ChopQueue[i].isPile && ChopQueue[i].chunkX == cx && ChopQueue[i].chunkY == cy)
-                    return;
+                    return false;
+            }
+            int queuedForestCount = 0;
+            for (int i = 0; i < ChopQueue.Count; i++)
+                if (!ChopQueue[i].isPile) queuedForestCount++;
 
-            if (Sim.Get(SurvRes.Ration) + ChopQueue.Count < ForestSurvivalSim.ChopRationCost)
+            if (Sim.Get(SurvRes.Ration) < (queuedForestCount + 1) * ForestSurvivalSim.ChopRationCost)
             {
                 if (CountFieldKind(FieldKind.BerryBush) == 0)
                 {
@@ -3179,12 +3679,22 @@ namespace Mori.ForestSlice
                         SpawnFieldNode(FieldKind.BerryBush, 12.6f, 20.6f, 3, allowInnerMeadow: true);
                 }
                 OnCustomToast?.Invoke("口粮不足！请先采摘林边【野生浆果丛】去营地炊事房烤制口粮！", new Vector2(15.8f, 18.4f));
-                return;
+                return false;
             }
 
             float gx = (cx + 0.5f) * ForestMap.ChunkSize;
             float gy = (cy + 0.5f) * ForestMap.ChunkSize;
             ChopQueue.Add(new ChopTask { isPile = false, chunkX = cx, chunkY = cy, gx = gx, gy = gy });
+            View.BurstChips(ForestSliceView.Iso(gx, gy) + new Vector3(0f, 0.35f, 0f), 5);
+            return true;
+        }
+
+        public void ConfirmPendingChop()
+        {
+            if (!HasPendingChop) return;
+            int cx = PendingChopCx, cy = PendingChopCy;
+            HasPendingChop = false;
+            TryEnqueueChopChunk(cx, cy);
         }
 
         // ---------------- 地面 / 幸存者 / 生态采集点 / 建筑 / 防误触二次确认砍树 点击分发 ----------------
@@ -3262,7 +3772,19 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            // 5. 若点击点落在已开垦的营地空地内 -> 100% 归属玩家操控主角移动 & 收起悬浮菜单，即便点在建筑底座边或树根边也自动吸附最近可行走点！
+            // 5. 若点击点直接命中南侧前排可砍林缘树冠精灵，优先响应砍树（解决南缘树冠覆盖草地导致点树不砍的问题！）
+            if (View.TryFindFrontCanopyChopAtWorld(wp, out int frontCx, out int frontCy))
+            {
+                OnEmptyGroundClicked?.Invoke();
+                if (frontCx >= ForestSurvivalSim.MinPlayableChunk && frontCx <= ForestSurvivalSim.MaxPlayableChunk &&
+                    frontCy >= ForestSurvivalSim.MinPlayableChunk && frontCy <= ForestSurvivalSim.MaxPlayableChunk)
+                {
+                    TryEnqueueChopChunk(frontCx, frontCy);
+                    return;
+                }
+            }
+
+            // 5b. 点击已开垦的营地空地 -> 100%响应玩家点地移动（立即抢占打断旧砍树跑路，A*自动绕树绕建筑！）
             Vector2 rawGrid = ForestSliceView.WorldToGrid(wp);
             if (View.Map.IsCleared(Mathf.FloorToInt(rawGrid.x), Mathf.FloorToInt(rawGrid.y)))
             {
@@ -3270,6 +3792,7 @@ namespace Mori.ForestSlice
                 OnEmptyGroundClicked?.Invoke();
                 if (Walkers.Count > 0)
                 {
+                    CancelLeaderChopQueue();
                     Walker hero = Walkers[0];
                     Vector2 heroWorld = ForestSliceView.Iso(hero.gx, hero.gy);
                     if (TryResolveWalkDestination(heroWorld, wp, out Vector2 safeWorld))
@@ -3278,15 +3801,18 @@ namespace Mori.ForestSlice
                         hero.targetGx = clickGrid.x;
                         hero.targetGy = clickGrid.y;
                         hero.hasManualMove = true;
+                        hero.carryHomeTimer = 0f;
+                        hero.puppet.SetCarrySprite(null);
                         hero.avoidSide = 0;
                         hero.stuckTimer = 0f;
+                        hero.navVersionCached = -1; // 立即触发最新 A* 寻路
                         View.BurstChips(safeWorld, 3);
                     }
                 }
                 return;
             }
 
-            // 6. 点击外围林缘树木：首次点选弹出【砍伐扩地】确认气泡（避免划屏/点空白误砍树），再次点选或点气泡才正式派工！
+            // 6. 点击外围林缘树木：一键爽快入队派工开砍（拖拽镜头已在 Boot 层过滤，支持连续点选多片林缘排入绿勾砍伐队列！）
             OnEmptyGroundClicked?.Invoke();
             if (View.TryFindChopChunkAtScreen(screenPos, out int cx, out int cy))
             {
@@ -3299,42 +3825,14 @@ namespace Mori.ForestSlice
                     return;
                 }
 
-                for (int i = 0; i < ChopQueue.Count; i++)
-                    if (!ChopQueue[i].isPile && ChopQueue[i].chunkX == cx && ChopQueue[i].chunkY == cy)
-                        return;
-
-                if (HasPendingChop && PendingChopCx == cx && PendingChopCy == cy)
-                {
-                    ConfirmPendingChop();
-                }
-                else
-                {
-                    HasPendingChop = true;
-                    PendingChopCx = cx;
-                    PendingChopCy = cy;
-                    PendingChopTimer = 4.0f;
-                    // 点选林缘树木时同步让空闲主角跑向该处树根边缘，既满足“走到树边”的直觉，又让二次确认砍树零等待挥斧！
-                    if (Walkers.Count > 0 && Walkers[0].assignedTask == null)
-                    {
-                        Walker hero = Walkers[0];
-                        Vector2 heroWorld = ForestSliceView.Iso(hero.gx, hero.gy);
-                        if (TryResolveWalkDestination(heroWorld, wp, out Vector2 edgeStand))
-                        {
-                            Vector2 eg = ForestSliceView.WorldToGrid(edgeStand);
-                            hero.targetGx = eg.x;
-                            hero.targetGy = eg.y;
-                            hero.hasManualMove = true;
-                            hero.avoidSide = 0;
-                            hero.stuckTimer = 0f;
-                        }
-                    }
-                }
+                TryEnqueueChopChunk(cx, cy);
                 return;
             }
 
-            // 点在更外围树海或河岸边时，同样让空闲主角顺着点击方向一直跑到最近的林缘/河岸边！
-            if (Walkers.Count > 0 && Walkers[0].assignedTask == null)
+            // 点在更深处未相邻树海或河对岸时：自动解除旧砍树占用，并用连通域 A* 寻路绕行至离点击处最近的可达林缘/河岸！
+            if (Walkers.Count > 0)
             {
+                CancelLeaderChopQueue();
                 Walker hero = Walkers[0];
                 Vector2 heroWorld = ForestSliceView.Iso(hero.gx, hero.gy);
                 if (TryResolveWalkDestination(heroWorld, wp, out Vector2 edgeStand))
@@ -3343,8 +3841,11 @@ namespace Mori.ForestSlice
                     hero.targetGx = eg.x;
                     hero.targetGy = eg.y;
                     hero.hasManualMove = true;
+                    hero.carryHomeTimer = 0f;
+                    hero.puppet.SetCarrySprite(null);
                     hero.avoidSide = 0;
                     hero.stuckTimer = 0f;
+                    hero.navVersionCached = -1;
                     View.BurstChips(edgeStand, 3);
                 }
             }
@@ -3353,55 +3854,30 @@ namespace Mori.ForestSlice
 
         bool TryResolveWalkDestination(Vector2 heroWorld, Vector2 clickWorld, out Vector2 outWorld)
         {
-            const float padX = 0.08f;
-            const float padY = 0.05f;
+            EnsureNavGridUpToDate();
+            const float padX = 0.075f;
+            const float padY = 0.045f;
 
-            if (IsWalkableWorldPoint(clickWorld, padX, padY))
+            int heroCell = FindNearestWalkableSubCell(heroWorld, requiredComp: 0, maxRadius: 8);
+            short heroComp = heroCell >= 0 ? _navCompId[heroCell] : (short)0;
+
+            if (IsWalkableWorldPointRaw(clickWorld, padX, padY))
             {
-                outWorld = clickWorld;
+                int cIdx = WorldToSubCell(clickWorld, out _, out _);
+                if (heroComp == 0 || _navCompId[cIdx] == 0 || _navCompId[cIdx] == heroComp)
+                {
+                    outWorld = clickWorld;
+                    return true;
+                }
+            }
+
+            // 在 64x64 导航网格上精确搜索【与主角处于同一可行走连通域】且距点击位置最近的落点，
+            // 无论点击建筑底座、深林还是河对岸，均自动吸附到可绕路抵达的最近边缘！
+            int bestSub = FindNearestWalkableSubCell(clickWorld, requiredComp: heroComp, maxRadius: 56);
+            if (bestSub >= 0)
+            {
+                outWorld = SubCellToWorld(bestSub);
                 return true;
-            }
-
-            // 1. 若点在建筑脚底边缘或林缘树根线上，先在点击点周围小半径环内吸附最近可行走点
-            float[] radii = { 0.14f, 0.28f, 0.44f, 0.64f };
-            Vector2 toHero = (heroWorld - clickWorld);
-            float baseAng = toHero.sqrMagnitude > 0.0001f ? Mathf.Atan2(toHero.y, toHero.x) : 0f;
-            for (int rIdx = 0; rIdx < radii.Length; rIdx++)
-            {
-                float r = radii[rIdx];
-                float bestScore = float.MaxValue;
-                Vector2 bestPt = clickWorld;
-                bool found = false;
-                for (int s = 0; s < 12; s++)
-                {
-                    float ang = baseAng + s * (Mathf.PI * 2f / 12f);
-                    Vector2 cand = clickWorld + new Vector2(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r);
-                    if (!IsWalkableWorldPoint(cand, padX, padY)) continue;
-                    float d = Vector2.Distance(cand, clickWorld) + Vector2.Distance(cand, heroWorld) * 0.08f;
-                    if (d < bestScore)
-                    {
-                        bestScore = d;
-                        bestPt = cand;
-                        found = true;
-                    }
-                }
-                if (found)
-                {
-                    outWorld = bestPt;
-                    return true;
-                }
-            }
-
-            // 2. 若点在远端密林或河道内，沿【点击点 -> 主角】连线回退找到最贴近林缘/河岸的可站立落点！
-            for (int step = 1; step <= 28; step++)
-            {
-                float t = step / 28f;
-                Vector2 cand = Vector2.Lerp(clickWorld, heroWorld, t);
-                if (IsWalkableWorldPoint(cand, padX, padY))
-                {
-                    outWorld = cand;
-                    return true;
-                }
             }
 
             outWorld = heroWorld;

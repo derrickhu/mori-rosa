@@ -23,6 +23,59 @@ namespace Mori.ForestSlice
         Armored = 2,    // 木堡 Lv.3：末日重装护甲（焊接铁甲/防毒面具/强化武器）
     }
 
+    /// <summary>基于 1024x1024 九宫格定轴骨骼的四大模块化换装槽位（支持整套切换与跨阶混搭）。</summary>
+    public enum PuppetEquipSlot
+    {
+        Headgear = 0,   // 头饰/护目镜/防毒战术盔 + 飘带披风 (headOpen + headEffort + accTail)
+        BodyArmor = 1,  // 胸甲上衣 + 左右护臂手套 (torso + armNear + armFar)
+        LegsBoots = 2,  // 下装护膝 + 战靴 (legNear + legFar)
+        WeaponTool = 3, // 主手采集/近战兵刃 (tool)
+    }
+
+    [Serializable]
+    public struct PuppetPartLoadout
+    {
+        public OutfitTier headTier;
+        public OutfitTier bodyTier;
+        public OutfitTier legsTier;
+        public OutfitTier weaponTier;
+
+        public static PuppetPartLoadout Uniform(OutfitTier tier)
+        {
+            return new PuppetPartLoadout
+            {
+                headTier = tier,
+                bodyTier = tier,
+                legsTier = tier,
+                weaponTier = tier,
+            };
+        }
+
+        public bool IsUniform => headTier == bodyTier && bodyTier == legsTier && legsTier == weaponTier;
+
+        public OutfitTier GetSlot(PuppetEquipSlot slot)
+        {
+            switch (slot)
+            {
+                case PuppetEquipSlot.Headgear: return headTier;
+                case PuppetEquipSlot.BodyArmor: return bodyTier;
+                case PuppetEquipSlot.LegsBoots: return legsTier;
+                default: return weaponTier;
+            }
+        }
+
+        public void SetSlot(PuppetEquipSlot slot, OutfitTier tier)
+        {
+            switch (slot)
+            {
+                case PuppetEquipSlot.Headgear: headTier = tier; break;
+                case PuppetEquipSlot.BodyArmor: bodyTier = tier; break;
+                case PuppetEquipSlot.LegsBoots: legsTier = tier; break;
+                case PuppetEquipSlot.WeaponTool: weaponTier = tier; break;
+            }
+        }
+    }
+
     public enum ToolAnimStyle
     {
         HatchetCleave = 0, // 斧类/重劈（阿澈、大锤、雷猛）
@@ -105,8 +158,8 @@ namespace Mori.ForestSlice
                 tiers = new[]
                 {
                     new OutfitTierDef { tier = OutfitTier.Refugee, requireShelterLv = 1, tierName = "逃难初装", atlasKey = "hero_puppet_atlas", bustKey = "bust_leader" },
-                    new OutfitTierDef { tier = OutfitTier.Reinforced, requireShelterLv = 2, tierName = "加固皮衣", atlasKey = "hero_puppet_atlas_t1", bustKey = "bust_leader_t1", armorChestOverlayKey = "gear_ache_vest_t1", headgearOverlayKey = "gear_ache_hood_t1" },
-                    new OutfitTierDef { tier = OutfitTier.Armored, requireShelterLv = 3, tierName = "重装铁甲", atlasKey = "hero_puppet_atlas_t2", bustKey = "bust_leader_t2", armorChestOverlayKey = "gear_ache_armor_t2", headgearOverlayKey = "gear_ache_helm_t2" },
+                    new OutfitTierDef { tier = OutfitTier.Reinforced, requireShelterLv = 2, tierName = "羊羔绒猎装", atlasKey = "hero_puppet_atlas_t1", bustKey = "bust_leader_t1", armorChestOverlayKey = "gear_ache_vest_t1", headgearOverlayKey = "gear_ache_hood_t1" },
+                    new OutfitTierDef { tier = OutfitTier.Armored, requireShelterLv = 3, tierName = "囤货王路牌甲", atlasKey = "hero_puppet_atlas_t2", bustKey = "bust_leader_t2", armorChestOverlayKey = "gear_ache_armor_t2", headgearOverlayKey = "gear_ache_helm_t2" },
                 }
             },
             ["xiaotang"] = new PuppetRigProfile
@@ -376,25 +429,36 @@ namespace Mori.ForestSlice
 
         public static string ResolveFullBodyKey(string characterId, OutfitTier tier = OutfitTier.Refugee)
         {
+            string baseKey;
             if (string.IsNullOrEmpty(characterId) || characterId == "ache" || characterId == "leader")
-                return "fullbody_leader";
-            if (characterId == "hunter")
-                return "fullbody_leimeng";
-            return "fullbody_" + characterId;
+                baseKey = "fullbody_leader";
+            else if (characterId == "hunter")
+                baseKey = "fullbody_leimeng";
+            else
+                baseKey = "fullbody_" + characterId;
+
+            if (tier != OutfitTier.Refugee)
+            {
+                string suffix = tier == OutfitTier.Armored ? "_t2" : "_t1";
+                string tieredKey = baseKey + suffix;
+                if (Resources.Load<Texture2D>("ForestArt/" + tieredKey) != null)
+                    return tieredKey;
+            }
+            return baseKey;
         }
     }
 
     /// <summary>
     /// 60-FPS 通用多部件 2D 骨骼动画与换装控制器：
     /// 1. 统一读取 1024x1024 (3x3x320) 角色骨骼图集，驱动待机呼吸眨眼、跨步奔跑、挥砍/扳手敲击、举物搬运与跃起欢呼；
-    /// 2. 支持营地升级后一键换装（整套图集切换 SetSkinTier + 局部护胸/头盔/武器槽位覆盖 OverrideGearSlots）。
+    /// 2. 支持整套图集切换 SetSkinTier、四槽位跨阶自由混搭 ApplyPartLoadout + 局部护胸/头盔外挂槽位 OverrideGearSlots。
     /// </summary>
     public sealed class ForestHeroPuppet
     {
         const float PPU = 256f;
         const float Cell = 320f;
 
-        sealed class AtlasPack
+        public sealed class AtlasPack
         {
             public Texture2D tex;
             public Sprite headOpen, headEffort, accTail, torso, armNear, armFar, legNear, legFar, tool;
@@ -406,6 +470,7 @@ namespace Mori.ForestSlice
         public readonly PuppetRigProfile Profile;
         public readonly Transform Root;
         public OutfitTier CurrentTier { get; private set; } = OutfitTier.Refugee;
+        public PuppetPartLoadout CurrentLoadout { get; private set; } = PuppetPartLoadout.Uniform(OutfitTier.Refugee);
         public string ActiveAtlasKey { get; private set; }
         bool _usingEmergencyFallbackAtlas;
         float _atlasRetryTimer;
@@ -553,74 +618,79 @@ namespace Mori.ForestSlice
             return go.transform;
         }
 
-        // ---------------- 营地升级皮肤/护甲切换接口 ----------------
+        // ---------------- 营地升级皮肤/护甲整套切换与四槽位跨阶自由混搭接口 ----------------
+        public static AtlasPack ResolveTierAtlasPack(PuppetRigProfile profile, OutfitTier tier, out string resolvedKey, out bool isNativeTier, out bool isEmergencyFallback)
+        {
+            isNativeTier = false;
+            isEmergencyFallback = false;
+            resolvedKey = "hero_puppet_atlas";
+            if (profile == null) profile = PuppetRegistry.GetProfile("ache");
+
+            OutfitTierDef t = profile.GetTier(tier);
+            OutfitTierDef baseDef = profile.GetTier(OutfitTier.Refugee);
+
+            string targetKey = t != null ? t.atlasKey : (baseDef != null ? baseDef.atlasKey : "hero_puppet_atlas");
+            AtlasPack pack = LoadOrGetAtlas(targetKey);
+            if (pack != null)
+            {
+                resolvedKey = targetKey;
+                isNativeTier = true;
+                return pack;
+            }
+
+            if (baseDef != null)
+            {
+                pack = LoadOrGetAtlas(baseDef.atlasKey);
+                if (pack != null)
+                {
+                    resolvedKey = baseDef.atlasKey;
+                    return pack;
+                }
+            }
+
+            string fallbackKey;
+            switch (profile.characterId)
+            {
+                case "leimeng":
+                case "hunter":
+                    fallbackKey = "dachui_puppet_atlas";
+                    break;
+                case "tieshu":
+                case "zhoudr":
+                    fallbackKey = "laochentou_puppet_atlas";
+                    break;
+                case "asa":
+                    fallbackKey = "xiaotang_puppet_atlas";
+                    break;
+                case "qinghe":
+                    fallbackKey = "linyan_puppet_atlas";
+                    break;
+                default:
+                    fallbackKey = "hero_puppet_atlas";
+                    break;
+            }
+            pack = LoadOrGetAtlas(fallbackKey) ?? LoadOrGetAtlas("hero_puppet_atlas");
+            if (pack != null)
+            {
+                resolvedKey = fallbackKey;
+                isEmergencyFallback = true;
+            }
+            return pack;
+        }
+
         public bool SetSkinTier(OutfitTier tier, bool autoFallbackToBase = true)
         {
             CurrentTier = tier;
+            CurrentLoadout = PuppetPartLoadout.Uniform(tier);
             if (_singleBodySr != null)
             {
                 _singleBodySr.sprite = ForestArt.Get(Profile.singleBodySpriteKey, () => ForestPlaceholderArt.Survivor(4));
                 return true;
             }
+
+            bool native = ApplyPartLoadout(CurrentLoadout, autoFallbackToBase);
+
             OutfitTierDef t = Profile.GetTier(tier);
-            OutfitTierDef baseDef = Profile.GetTier(OutfitTier.Refugee);
-
-            string targetKey = t != null ? t.atlasKey : (baseDef != null ? baseDef.atlasKey : "hero_puppet_atlas");
-            AtlasPack pack = LoadOrGetAtlas(targetKey);
-            bool usedNativeTierAtlas = pack != null;
-            string resolvedKey = targetKey;
-
-            if (pack == null && autoFallbackToBase && baseDef != null)
-            {
-                pack = LoadOrGetAtlas(baseDef.atlasKey);
-                if (pack != null)
-                    resolvedKey = baseDef.atlasKey;
-            }
-
-            // 仅当专属骨骼图集尚未落盘（texture == null）时临时借用体型相近图集兜底，一旦落盘立即自动热切换回本尊！
-            if (pack == null)
-            {
-                string fallbackKey;
-                switch (Profile.characterId)
-                {
-                    case "leimeng":
-                    case "hunter":
-                        fallbackKey = "dachui_puppet_atlas";
-                        break;
-                    case "tieshu":
-                    case "zhoudr":
-                        fallbackKey = "laochentou_puppet_atlas";
-                        break;
-                    case "asa":
-                        fallbackKey = "xiaotang_puppet_atlas";
-                        break;
-                    case "qinghe":
-                        fallbackKey = "linyan_puppet_atlas";
-                        break;
-                    default:
-                        fallbackKey = "hero_puppet_atlas";
-                        break;
-                }
-                pack = LoadOrGetAtlas(fallbackKey) ?? LoadOrGetAtlas("hero_puppet_atlas");
-                if (pack != null)
-                {
-                    resolvedKey = fallbackKey;
-                    _usingEmergencyFallbackAtlas = true;
-                    _atlasRetryTimer = 1.5f;
-                }
-            }
-            else
-            {
-                _usingEmergencyFallbackAtlas = false;
-            }
-
-            if (pack != null)
-            {
-                ActiveAtlasKey = resolvedKey;
-                ApplyAtlasPack(pack);
-            }
-
-            // 若未来仅制作了局部护甲/头盔散件（gear_*），自动叠穿到预留槽位上！
             Sprite chestOv = (t != null && !string.IsNullOrEmpty(t.armorChestOverlayKey))
                 ? Resources.Load<Sprite>("ForestArt/" + t.armorChestOverlayKey)
                 : null;
@@ -632,7 +702,73 @@ namespace Mori.ForestSlice
                 : null;
 
             OverrideGearSlots(armorChest: chestOv, headgear: headOv, tool: toolOv);
-            return usedNativeTierAtlas || chestOv != null || headOv != null;
+            return native || chestOv != null || headOv != null;
+        }
+
+        /// <summary>
+        /// 四大定轴骨骼槽位模块化混搭换装：
+        /// 因所有 1024x1024 (3x3x320 @ PPU=256) 图集严格共享同一套颈/腰/肩/髋/握柄 UV 枢轴，
+        /// 可任意混搭不同阶数的 [头饰面罩] + [胸甲护臂] + [护腿战靴] + [手持兵刃] 而零错位！
+        /// </summary>
+        public bool ApplyPartLoadout(PuppetPartLoadout loadout, bool autoFallbackToBase = true)
+        {
+            CurrentLoadout = loadout;
+            CurrentTier = loadout.bodyTier;
+            if (_singleBodySr != null)
+            {
+                _singleBodySr.sprite = ForestArt.Get(Profile.singleBodySpriteKey, () => ForestPlaceholderArt.Survivor(4));
+                return true;
+            }
+
+            AtlasPack headPack = ResolveTierAtlasPack(Profile, loadout.headTier, out _, out bool nHead, out bool emHead);
+            AtlasPack bodyPack = ResolveTierAtlasPack(Profile, loadout.bodyTier, out string bodyKey, out bool nBody, out bool emBody);
+            AtlasPack legsPack = ResolveTierAtlasPack(Profile, loadout.legsTier, out _, out bool nLegs, out bool emLegs);
+            AtlasPack weapPack = ResolveTierAtlasPack(Profile, loadout.weaponTier, out _, out bool nWeap, out bool emWeap);
+
+            _usingEmergencyFallbackAtlas = emHead || emBody || emLegs || emWeap;
+            if (_usingEmergencyFallbackAtlas) _atlasRetryTimer = 1.5f;
+
+            if (bodyPack != null)
+            {
+                _atlas = bodyPack;
+                ActiveAtlasKey = bodyKey;
+                _torsoSr.sprite = bodyPack.torso;
+                _armNearSr.sprite = bodyPack.armNear;
+                _armFarSr.sprite = bodyPack.armFar;
+            }
+            if (headPack != null)
+            {
+                _headOpenSp = headPack.headOpen;
+                _headEffortSp = headPack.headEffort;
+                _headSr.sprite = _headOpenSp;
+                _accSr.sprite = headPack.accTail;
+                _accSr.enabled = headPack.accTail != null;
+            }
+            if (legsPack != null)
+            {
+                _legNearSr.sprite = legsPack.legNear;
+                _legFarSr.sprite = legsPack.legFar;
+            }
+            if (weapPack != null)
+            {
+                _toolSr.sprite = weapPack.tool;
+            }
+
+            // 清空叠加散件遮罩，保证整格槽位纹理清晰呈现
+            _armorChestSr.sprite = null;
+            _armorChestSr.enabled = false;
+            _headgearSr.sprite = null;
+            _headgearSr.enabled = false;
+
+            // 刀光色调随武器阶数进阶（T1 消防红斧带暖金锋芒，T2 路牌圆锯战斧带高饱和明黄电青弧光）
+            if (_slashSr != null && Profile.characterId == "ache")
+            {
+                _slashSr.color = loadout.weaponTier == OutfitTier.Armored
+                    ? new Color(1f, 0.92f, 0.24f, 1f)
+                    : (loadout.weaponTier == OutfitTier.Reinforced ? new Color(1f, 0.56f, 0.36f, 1f) : Profile.slashTint);
+            }
+
+            return nHead || nBody || nLegs || nWeap;
         }
 
         public void OverrideGearSlots(Sprite torso = null, Sprite armNear = null, Sprite armFar = null,
@@ -672,7 +808,7 @@ namespace Mori.ForestSlice
         {
             if (_atlas == null || _atlas.tex == null || _headOpenSp == null || _torsoSr.sprite == null)
             {
-                SetSkinTier(CurrentTier, autoFallbackToBase: true);
+                ApplyPartLoadout(CurrentLoadout, autoFallbackToBase: true);
             }
             else if (_usingEmergencyFallbackAtlas)
             {
@@ -682,7 +818,7 @@ namespace Mori.ForestSlice
                     _atlasRetryTimer = 1.5f;
                     OutfitTierDef baseDef = Profile.GetTier(OutfitTier.Refugee);
                     if (baseDef != null && Resources.Load<Texture2D>("ForestArt/" + baseDef.atlasKey) != null)
-                        SetSkinTier(CurrentTier, autoFallbackToBase: true);
+                        ApplyPartLoadout(CurrentLoadout, autoFallbackToBase: true);
                 }
             }
             if (_spSlashArc == null || _spShotgunBlast == null || _spGroundRing == null)

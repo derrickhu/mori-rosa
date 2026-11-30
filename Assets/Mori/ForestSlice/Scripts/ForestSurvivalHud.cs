@@ -76,6 +76,11 @@ namespace Mori.ForestSlice
         Text _lvStarTxt, _xpBarTxt, _popTxt, _coinTxt, _blueprintTxt, _storageCapTxt, _orderBadgeCntTxt;
         Image _xpFillImg;
         GameObject _leaderAlertDot;
+        Image _topLeftLeaderBustImg;
+        float _hudRedDotScanTimer;
+        bool _cachedAnyAffordableBuild;
+        bool _cachedAnyHeroGrowth;
+        bool _cachedAnyHeroUnassigned;
         RectTransform _rightOrderEntryRt;
         GameObject _orderRightDot;
         RectTransform _caravanEntryRt;
@@ -637,8 +642,14 @@ namespace Mori.ForestSlice
             Image avatarInner = ForestUiWidgets.MakeSlicedImage("AvatarBg", avatarFrame.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(-10f, -10f), false);
             avatarInner.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-            ForestUiWidgets.MakeIcon("LeaderBust", avatarInner.transform, ForestComicUiSkin.GetArt("bust_leader", ForestComicUiSkin.RedDotBadge),
+            _topLeftLeaderBustImg = ForestUiWidgets.MakeIcon("LeaderBust", avatarInner.transform,
+                ForestComicUiSkin.GetArt(_sim != null ? _sim.ActiveLeaderBustKey : "bust_leader", ForestComicUiSkin.RedDotBadge),
                 new Vector2(0f, -6f), new Vector2(82f, 82f));
+            _topLeftLeaderBustImg.preserveAspect = true;
+            if (_sim != null)
+            {
+                _sim.OnLeaderOutfitChanged += RefreshLeaderBustIcon;
+            }
             Image leaderAlert = ForestUiWidgets.MakeIcon("AlertBadge", avatarFrame.transform, ForestComicUiSkin.RedDotBadge,
                 new Vector2(31f, 31f), new Vector2(24f, 24f));
             ForestUiWidgets.MakeText("Bang", leaderAlert.transform, "!", 16, Color.white, TextAnchor.MiddleCenter,
@@ -1518,6 +1529,14 @@ namespace Mori.ForestSlice
                 AdvanceComicDialog();
         }
 
+        void RefreshLeaderBustIcon()
+        {
+            if (_topLeftLeaderBustImg != null && _sim != null)
+            {
+                _topLeftLeaderBustImg.sprite = ForestComicUiSkin.GetArt(_sim.ActiveLeaderBustKey, ForestComicUiSkin.GetArt("bust_leader", ForestComicUiSkin.RedDotBadge));
+            }
+        }
+
         void AdvanceComicDialog()
         {
             if (_dialogQueue.Count == 0)
@@ -1526,11 +1545,15 @@ namespace Mori.ForestSlice
                 return;
             }
             ComicLine line = _dialogQueue.Dequeue();
-            _cdLeftBust.sprite = ForestComicUiSkin.GetArt(line.leftBust, ForestComicUiSkin.GetArt("bust_leader"));
+            string leftKey = (line.leftBust == "bust_leader" && _sim != null) ? _sim.ActiveLeaderBustKey : line.leftBust;
+            _cdLeftBust.sprite = ForestComicUiSkin.GetArt(leftKey, ForestComicUiSkin.GetArt("bust_leader"));
             bool hasRight = !string.IsNullOrEmpty(line.rightBust);
             _cdRightBust.gameObject.SetActive(hasRight);
             if (hasRight)
-                _cdRightBust.sprite = ForestComicUiSkin.GetArt(line.rightBust, ForestComicUiSkin.GetArt("bust_leader"));
+            {
+                string rightKey = (line.rightBust == "bust_leader" && _sim != null) ? _sim.ActiveLeaderBustKey : line.rightBust;
+                _cdRightBust.sprite = ForestComicUiSkin.GetArt(rightKey, ForestComicUiSkin.GetArt("bust_leader"));
+            }
 
             _cdLeftBust.color = (hasRight && line.rightSpeaking) ? new Color(0.45f, 0.45f, 0.45f, 0.92f) : Color.white;
             _cdRightBust.color = line.rightSpeaking ? Color.white : new Color(0.45f, 0.45f, 0.45f, 0.92f);
@@ -1889,37 +1912,46 @@ namespace Mori.ForestSlice
             _dockLocks[4].gameObject.SetActive(false); // 委任抽屉
             _dockLocks[5].gameObject.SetActive(!_sim.CanLaunchCityRun); // 丧尸城
 
-            bool anyAffordableBuild = false;
-            for (int i = 0; i < _sim.Nodes.Count; i++)
+            _hudRedDotScanTimer -= dt;
+            if (_hudRedDotScanTimer <= 0f)
             {
-                CampNode n = _sim.Nodes[i];
-                if (n.state == NodeState.HiddenInForest && n.siteUncovered && !n.siteSalvageCleared && !_world.IsGridCoveredByForest(n.gx, n.gy))
-                { anyAffordableBuild = true; break; }
-                if (n.state == NodeState.HiddenInForest || _world.IsGridCoveredByForest(n.gx, n.gy)) continue;
-                if ((n.state == NodeState.Discovered || (n.state == NodeState.Active && n.level < n.maxLevel)) && _sim.CanAffordUpgradeAll(n))
-                { anyAffordableBuild = true; break; }
-            }
+                _hudRedDotScanTimer = 0.22f;
+                bool anyAffordableBuild = false;
+                for (int i = 0; i < _sim.Nodes.Count; i++)
+                {
+                    CampNode n = _sim.Nodes[i];
+                    if (n.state == NodeState.HiddenInForest && n.siteUncovered && !n.siteSalvageCleared && !_world.IsGridCoveredByForest(n.gx, n.gy))
+                    { anyAffordableBuild = true; break; }
+                    if (n.state == NodeState.HiddenInForest || _world.IsGridCoveredByForest(n.gx, n.gy)) continue;
+                    if ((n.state == NodeState.Discovered || (n.state == NodeState.Active && n.level < n.maxLevel)) && _sim.CanAffordUpgradeAll(n))
+                    { anyAffordableBuild = true; break; }
+                }
 
-            bool anyHeroGrowth = _sim.Get(SurvRes.RecruitTicket) > 0;
-            bool anyHeroUnassigned = false;
-            for (int i = 0; i < _sim.Heroes.Count; i++)
-            {
-                HeroSpec h = _sim.Heroes[i];
-                if (IsHeroUpgradeableNow(i)) anyHeroGrowth = true;
-                if (!h.unlocked) continue;
-                if (!h.assigned) anyHeroUnassigned = true;
+                bool anyHeroGrowth = _sim.Get(SurvRes.RecruitTicket) > 0;
+                bool anyHeroUnassigned = false;
+                for (int i = 0; i < _sim.Heroes.Count; i++)
+                {
+                    HeroSpec h = _sim.Heroes[i];
+                    if (IsHeroUpgradeableNow(i)) anyHeroGrowth = true;
+                    if (!h.unlocked) continue;
+                    if (!h.assigned) anyHeroUnassigned = true;
+                }
+                _cachedAnyAffordableBuild = anyAffordableBuild;
+                _cachedAnyHeroGrowth = anyHeroGrowth;
+                _cachedAnyHeroUnassigned = anyHeroUnassigned;
             }
             if (_leaderAlertDot != null)
-                _leaderAlertDot.SetActive(anyHeroUnassigned || anyHeroGrowth);
+                _leaderAlertDot.SetActive(_cachedAnyHeroUnassigned || _cachedAnyHeroGrowth);
+            RefreshLeaderBustIcon();
 
             BattleStageSpec curStageSpec = _sim.GetBattleStageSpec(_sim.CurrentBattleStage);
             _sim.GetPatrolPendingRewards(out int patExp, out _, out _, out int patMins);
             bool waveReady = _sim.CalcDeployedSquadPower() >= curStageSpec.recommendedPower || showHorde || (patMins >= 5 && patExp > 0);
             _dockRedDots[0].SetActive(waveReady);
-            _dockRedDots[1].SetActive(anyAffordableBuild);
-            _dockRedDots[2].SetActive(anyHeroGrowth);
+            _dockRedDots[1].SetActive(_cachedAnyAffordableBuild);
+            _dockRedDots[2].SetActive(_cachedAnyHeroGrowth);
             _dockRedDots[3].SetActive(_sim.CurrentMaxSingleStock >= _sim.StorageCap || _sim.Get(SurvRes.ChoiceResBox) > 0);
-            _dockRedDots[4].SetActive(anyHeroUnassigned);
+            _dockRedDots[4].SetActive(_cachedAnyHeroUnassigned);
             _dockRedDots[5].SetActive(_sim.CanLaunchCityRun);
         }
 
