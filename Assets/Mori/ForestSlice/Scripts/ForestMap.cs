@@ -121,6 +121,24 @@ namespace Mori.ForestSlice
             if (any) ClearedVersion++;
         }
 
+        /// <summary>存档加载或全档复位：一次性写入全部 N×N 林地开垦状态并重置延迟动画。</summary>
+        public void ApplyClearedGridInstant(bool[,] cleared)
+        {
+            for (int x = 0; x < N; x++)
+            {
+                for (int y = 0; y < N; y++)
+                {
+                    bool isClr = cleared != null && x < cleared.GetLength(0) && y < cleared.GetLength(1) && cleared[x, y];
+                    float v = isClr ? 0f : 1f;
+                    forest[x, y] = v;
+                    target[x, y] = v;
+                    _delay[x, y] = 0f;
+                }
+            }
+            ClearedVersion++;
+            RebuildMask();
+        }
+
         void MarkDirtyCell(int gx, int gy)
         {
             if (gx < _dirtyMinGx) _dirtyMinGx = gx;

@@ -242,27 +242,52 @@ namespace Mori.ForestSlice
         ForestSurvivalWorld _world;
         ForestSurvivalHud _hud;
         ForestGmConsole _gm;
+        ForestSaveManager _saveMgr;
         Camera _cam;
-        Vector3 _down, _camAtDown;
+        Vector3 _down, _camAtDown, _camVel, _lastDragCamPos;
         bool _drag;
         bool _downOnUi;
+        bool _pinchBlockedTap;
+        float _prevPinchDist = -1f;
+        float _targetOrtho = -1f;
+        bool _awaitingBootSync;
+        bool _shouldPlayIntroAfterLoad;
+        OfflineProgressSummary _pendingOfflineSummary;
 
         public ForestSliceView View => _view;
         public ForestSurvivalSim Sim => _sim;
         public ForestSurvivalWorld World => _world;
         public ForestSurvivalHud Hud => _hud;
         public ForestGmConsole Gm => _gm;
+        public ForestSaveManager SaveManager => _saveMgr;
 
         void Start()
         {
+            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+#if UNITY_EDITOR
+            Application.runInBackground = true;
+#endif
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || WEIXINMINIGAME || UNITY_MINIGAME)
+            try { WeChatWASM.WX.SetPreferredFramesPerSecond(60); } catch { }
+#endif
+            ForestAudioManager.Prewarm();
+
             _autoTest = Application.isEditor && System.IO.File.Exists(AutoTestFlag);
-            InitAll(null, startStage, playIntroInStage0: !_autoTest, showBootLoading: !_autoTest);
-            if (!_autoTest) Mori.Analytics.Begin();
+            bool enablePersistence = !_autoTest && startStage == 0;
+            InitAll(null, startStage, playIntroInStage0: !_autoTest, showBootLoading: !_autoTest, enablePersistence: enablePersistence);
+            if (!enablePersistence && !_autoTest) Mori.Analytics.Begin();
             if (_autoTest && startStage == 0)
                 _sim.TriggerIntroDialog();
         }
 
-        public void InitAll(Camera externalCam, int stage, bool playIntroInStage0 = false, bool showBootLoading = false)
+        void OnDestroy()
+        {
+            MoriCloudSync.Imported -= OnCloudSaveImported;
+            _saveMgr?.Detach();
+        }
+
+        public void InitAll(Camera externalCam, int stage, bool playIntroInStage0 = false, bool showBootLoading = false, bool enablePersistence = false)
         {
             if (_sim != null) return;
             _cam = externalCam != null ? externalCam : Camera.main;
@@ -273,26 +298,145 @@ namespace Mori.ForestSlice
 
             _sim = new ForestSurvivalSim();
             _world = new ForestSurvivalWorld(_view, _sim, _cam);
-            ForestScenario.Apply(_view, _sim, _world, stage);
+            _saveMgr = new ForestSaveManager();
+
+            if (!enablePersistence)
+            {
+                ForestScenario.Apply(_view, _sim, _world, stage);
+                _hud = gameObject.AddComponent<ForestSurvivalHud>();
+                _hud.Init(_cam, _sim, _world);
+                ForestAudioManager.SetBgm(GameBgm.CampDay, 0.9f);
+                ForestAudioManager.SetAmbience(GameAmbience.ForestCamp, 0.9f);
+                if (showBootLoading)
+                {
+                    _hud.StartBootLoading(1.9f, () =>
+                    {
+                        if (playIntroInStage0 && stage == 0)
+                            _sim.TriggerIntroDialog();
+                    });
+                }
+                else if (playIntroInStage0 && stage == 0)
+                {
+                    _sim.TriggerIntroDialog();
+                }
+                _hud.Tick(0.02f);
+
+                _gm = gameObject.AddComponent<ForestGmConsole>();
+                _gm.Init(_sim, _world, _hud, _saveMgr, null);
+                return;
+            }
+
+            // 正式游玩模式：先挂起全屏 Loading 并暂停 Sim，等待 WxBridge.InitSdk -> 云端登录与拉档（最多 6s）完成后再读档进营地！
+            _awaitingBootSync = true;
+            _view.Map.ClearRectInstant(12, 15, 20, 23);
+            _view.Map.RebuildMask();
+            _view.RefreshEdges(instant: true);
+            _view.FrameCamera(new Vector2(16.4f, 18.5f), 5.5f);
 
             _hud = gameObject.AddComponent<ForestSurvivalHud>();
             _hud.Init(_cam, _sim, _world);
+            ForestAudioManager.SetBgm(GameBgm.CampDay, 0.9f);
+            ForestAudioManager.SetAmbience(GameAmbience.ForestCamp, 0.9f);
+
             if (showBootLoading)
             {
-                _hud.StartBootLoading(1.9f, () =>
-                {
-                    if (playIntroInStage0 && stage == 0)
-                        _sim.TriggerIntroDialog();
-                });
-            }
-            else if (playIntroInStage0 && stage == 0)
-            {
-                _sim.TriggerIntroDialog();
+                _hud.StartBootLoading(1.6f, OnBootLoadingFinished, waitForExternalSync: true);
             }
             _hud.Tick(0.02f);
 
             _gm = gameObject.AddComponent<ForestGmConsole>();
-            _gm.Init(_sim, _world, _hud);
+            _gm.Init(_sim, _world, _hud, _saveMgr, HandleGmResetFullSave);
+
+            ForestSaveManager.EnsureCloudStoreBound();
+            WxBridge.InitSdk(() =>
+            {
+                if (this == null || _sim == null) return;
+                MoriCloudSync.Startup(() => OnStartupCloudSyncComplete(stage, playIntroInStage0, showBootLoading));
+            });
+        }
+
+        void OnStartupCloudSyncComplete(int stage, bool playIntroInStage0, bool showBootLoading)
+        {
+            if (this == null || _sim == null || _view == null || _world == null) return;
+
+            _pendingOfflineSummary = default;
+            bool loadedSave = false;
+            if (ForestSaveManager.TryLoadLocal(out MoriSaveData save))
+            {
+                _sim.ApplySaveData(save, _view.Map, settleOffline: true, out _pendingOfflineSummary);
+                _world.RebuildFromCurrentSim(spawnStarterPiles: false);
+                float ortho = _sim.CampLevel >= 6 ? 7.2f : (_sim.CampLevel >= 3 ? 6.4f : 5.5f);
+                _view.FrameCamera(new Vector2(16.2f, 18.2f), ortho);
+                loadedSave = true;
+                Debug.Log($"[ForestSliceBoot] save hydrated: Lv.{_sim.CampLevel} Coins={_sim.Coins} Quest={_sim.QuestIndex} OfflineSec={Mathf.RoundToInt(_pendingOfflineSummary.elapsedSec)}");
+            }
+            else
+            {
+                ForestScenario.Apply(_view, _sim, _world, stage);
+                Debug.Log("[ForestSliceBoot] no existing save, started fresh stage=" + stage);
+            }
+
+            _saveMgr.Attach(_view.Map, _sim, stage, enabled: true);
+            MoriCloudSync.Imported -= OnCloudSaveImported;
+            MoriCloudSync.Imported += OnCloudSaveImported;
+
+            // 若有离线结算变化，立刻回写本地并推云，保证计时锚点更新
+            if (loadedSave && _pendingOfflineSummary.elapsedSec >= 60f)
+                _saveMgr.SaveNow(immediateCloudFlush: false, reason: "offline-settled");
+
+            _shouldPlayIntroAfterLoad = playIntroInStage0 && stage == 0 && !_sim.HasStoryFlag("intro");
+            _awaitingBootSync = false;
+            _hud.Tick(0.02f);
+
+            WxBridge.HideLoadingCover();
+            if (showBootLoading)
+            {
+                _hud.NotifyBootSyncComplete();
+            }
+            else
+            {
+                OnBootLoadingFinished();
+            }
+        }
+
+        void OnBootLoadingFinished()
+        {
+            if (this == null || _sim == null || _hud == null) return;
+            if (_shouldPlayIntroAfterLoad)
+            {
+                _shouldPlayIntroAfterLoad = false;
+                _sim.TriggerIntroDialog();
+                _saveMgr?.SaveNow(immediateCloudFlush: false, reason: "intro-shown");
+            }
+            else if (_pendingOfflineSummary.HasNotableProgress)
+            {
+                string msg = _pendingOfflineSummary.BuildSummaryToast();
+                _pendingOfflineSummary = default;
+                if (!string.IsNullOrEmpty(msg))
+                    _hud.ShowCenterToast(msg);
+            }
+        }
+
+        void OnCloudSaveImported()
+        {
+            if (this == null || _sim == null || _view == null || _world == null) return;
+            if (!ForestSaveManager.TryLoadLocal(out MoriSaveData save)) return;
+            _hud?.CloseAllModals();
+            _sim.ApplySaveData(save, _view.Map, settleOffline: false, out _);
+            _world.RebuildFromCurrentSim(spawnStarterPiles: false);
+            _saveMgr?.SyncBaselineHash();
+            _hud?.Tick(0.02f);
+            _hud?.ShowCenterToast("检测到跨端新进度，已从云端同步最新存档！");
+        }
+
+        void HandleGmResetFullSave()
+        {
+            if (this == null || _sim == null || _view == null || _world == null) return;
+            _hud?.CloseAllModals();
+            _saveMgr?.ResetFreshSaveAndSyncCloud();
+            _world.RebuildFromCurrentSim(spawnStarterPiles: true);
+            _view.FrameCamera(new Vector2(16.4f, 18.5f), 5.5f);
+            _hud?.Tick(0.02f);
         }
 
         // ---- 编辑器自动实机测试 ----
@@ -335,9 +479,16 @@ namespace Mori.ForestSlice
         {
             if (_view == null) return;
             float dt = Time.deltaTime;
+            if (_awaitingBootSync)
+            {
+                _view.Tick(dt);
+                _hud.Tick(dt);
+                return;
+            }
             TickAutoTest();
 
             _sim.Tick(dt);
+            _saveMgr?.Tick(dt);
 
             bool inArena = _world != null && _world.InWaveDefense;
             bool modalBlocked = (_hud != null && _hud.IsModalOpen) || ForestGmConsole.IsGmPanelOpen || inArena;
@@ -355,16 +506,47 @@ namespace Mori.ForestSlice
             _view.Tick(dt);
             _hud.Tick(dt);
 
-            if (Input.GetMouseButtonDown(0))
+            // 两指捏合缩放 (Pinch-to-Zoom)：移动端双指缩放优先于单指拖拽与点击
+            bool twoFingers = Input.touchCount >= 2 && !modalBlocked && !ForestGmConsole.IsGmPanelOpen;
+            if (twoFingers)
+            {
+                Touch t0 = Input.GetTouch(0);
+                Touch t1 = Input.GetTouch(1);
+                if (!_downOnUi && (_hud == null || !_hud.IsPointerOverUi()))
+                {
+                    float curDist = Vector2.Distance(t0.position, t1.position);
+                    if (_prevPinchDist > 1f && curDist > 1f)
+                    {
+                        float delta = (curDist - _prevPinchDist) / Mathf.Max(1f, Screen.height);
+                        if (_targetOrtho <= 0f) _targetOrtho = _cam.orthographicSize;
+                        _targetOrtho = Mathf.Clamp(_targetOrtho - delta * 6.8f, 3.2f, 8.4f);
+                        _hud?.CancelPan();
+                    }
+                    _prevPinchDist = curDist;
+                    _pinchBlockedTap = true;
+                    _drag = false;
+                    _camVel = Vector3.zero;
+                }
+            }
+            else
+            {
+                _prevPinchDist = -1f;
+                if (Input.touchCount == 0 && !Input.GetMouseButton(0))
+                    _pinchBlockedTap = false;
+            }
+
+            if (!twoFingers && Input.GetMouseButtonDown(0))
             {
                 _down = Input.mousePosition;
                 _camAtDown = _cam.transform.position;
+                _lastDragCamPos = _camAtDown;
+                _camVel = Vector3.zero;
                 _drag = false;
                 _downOnUi = ForestGmConsole.IsGmPanelOpen || inArena || (_hud != null && _hud.IsPointerOverUi());
                 if (!_downOnUi && _hud != null) _hud.CancelPan();
             }
 
-            if (Input.GetMouseButton(0) && !_downOnUi && !modalBlocked)
+            if (!twoFingers && !_pinchBlockedTap && Input.GetMouseButton(0) && !_downOnUi && !modalBlocked)
             {
                 Vector3 d = Input.mousePosition - _down;
                 float dragThreshold = Mathf.Max(18f, Mathf.Min(Screen.width, Screen.height) * 0.024f);
@@ -372,17 +554,48 @@ namespace Mori.ForestSlice
                 if (_drag)
                 {
                     float k = _cam.orthographicSize * 2f / Mathf.Max(1, Screen.height);
-                    Vector3 next = _camAtDown - new Vector3(d.x * k, d.y * k, 0f);
-                    next.x = Mathf.Clamp(next.x, -11.5f, 11.5f);
-                    next.y = Mathf.Clamp(next.y, 0.5f, 15.5f);
-                    next.z = -20f;
-                    _cam.transform.position = next;
+                    Vector3 rawNext = _camAtDown - new Vector3(d.x * k, d.y * k, 0f);
+                    // 边界橡皮筋阻尼：超出边界后软性降敏
+                    rawNext.x = SoftClampBound(rawNext.x, -11.5f, 11.5f, 1.4f, 0.35f);
+                    rawNext.y = SoftClampBound(rawNext.y, 0.5f, 15.5f, 1.4f, 0.35f);
+                    rawNext.z = -20f;
+                    if (dt > 0.0001f)
+                    {
+                        Vector3 instVel = (rawNext - _lastDragCamPos) / dt;
+                        _camVel = Vector3.Lerp(_camVel, Vector3.ClampMagnitude(instVel, 28f), 0.55f);
+                    }
+                    _lastDragCamPos = rawNext;
+                    _cam.transform.position = rawNext;
                 }
             }
 
-            if (Input.GetMouseButtonUp(0) && !_drag && !_downOnUi && !modalBlocked)
+            if (!twoFingers && Input.GetMouseButtonUp(0))
             {
-                _world.HandleWorldClick(_cam, Input.mousePosition);
+                if (!_drag && !_pinchBlockedTap && !_downOnUi && !modalBlocked)
+                {
+                    Vector3 clickW = _cam.ScreenToWorldPoint(new Vector3(Input.mousePosition.x, Input.mousePosition.y, 0f));
+                    _view.SpawnTapRipple(clickW);
+                    _world.HandleWorldClick(_cam, Input.mousePosition);
+                }
+                _drag = false;
+                if (Input.touchCount <= 1) _pinchBlockedTap = false;
+            }
+
+            // 惯性滑行 + 边缘橡皮筋柔和回弹
+            if (!_drag && !twoFingers && !modalBlocked && (_hud == null || !_hud.IsCameraAutoPanning))
+            {
+                Vector3 pos = _cam.transform.position;
+                if (_camVel.sqrMagnitude > 0.001f)
+                {
+                    pos += _camVel * dt;
+                    _camVel *= Mathf.Exp(-6.5f * dt);
+                }
+                float clampedX = Mathf.Clamp(pos.x, -11.5f, 11.5f);
+                float clampedY = Mathf.Clamp(pos.y, 0.5f, 15.5f);
+                pos.x = Mathf.Lerp(pos.x, clampedX, Mathf.Clamp01(dt * 12f));
+                pos.y = Mathf.Lerp(pos.y, clampedY, Mathf.Clamp01(dt * 12f));
+                pos.z = -20f;
+                _cam.transform.position = pos;
             }
 
             if (!modalBlocked)
@@ -390,10 +603,24 @@ namespace Mori.ForestSlice
                 float wheel = Input.mouseScrollDelta.y;
                 if (Mathf.Abs(wheel) > 0.01f)
                 {
-                    _cam.orthographicSize = Mathf.Clamp(_cam.orthographicSize - wheel * 0.35f, 3.2f, 8.4f);
+                    if (_targetOrtho <= 0f) _targetOrtho = _cam.orthographicSize;
+                    _targetOrtho = Mathf.Clamp(_targetOrtho - wheel * 0.42f, 3.2f, 8.4f);
+                }
+                if (_targetOrtho > 0f && Mathf.Abs(_cam.orthographicSize - _targetOrtho) > 0.002f)
+                {
+                    _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, _targetOrtho, Mathf.Clamp01(dt * 14f));
                     _view.SyncCameraOverlays();
                 }
             }
+        }
+
+        static float SoftClampBound(float val, float minV, float maxV, float maxOvershoot, float resist)
+        {
+            if (val < minV)
+                return minV - Mathf.Min(maxOvershoot, (minV - val) * resist);
+            if (val > maxV)
+                return maxV + Mathf.Min(maxOvershoot, (val - maxV) * resist);
+            return val;
         }
     }
 }

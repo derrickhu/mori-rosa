@@ -32,10 +32,46 @@ namespace Mori.ForestSlice
             public float curAlpha = 1f;
             public int kind;
             public float baseScale;
+            public float wobbleTimer;
             public Transform tr;
             public SpriteRenderer sr;
             public GameObject shadowGo;
         }
+
+        sealed class AmbientMote
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Vector2 offset;
+            public float speed;
+            public float phase;
+        }
+
+        sealed class ChimneyPuff
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public Vector3 origin;
+            public float age;
+            public float life;
+            public float driftX;
+            public bool active;
+        }
+
+        sealed class BuildBeamFx
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public float age;
+            public bool active;
+        }
+
+        readonly List<AmbientMote> _ambientMotes = new List<AmbientMote>(10);
+        readonly List<ChimneyPuff> _smokePool = new List<ChimneyPuff>(12);
+        readonly List<Vector3> _smokeAnchors = new List<Vector3>(6);
+        readonly List<BuildBeamFx> _buildBeams = new List<BuildBeamFx>(4);
+        readonly List<TreeInst> _wobblingTrees = new List<TreeInst>(8);
+        float _smokeSpawnTimer;
 
         readonly Dictionary<int, List<TreeInst>> _cellTrees = new Dictionary<int, List<TreeInst>>();
         readonly List<TreeInst> _fadedTrees = new List<TreeInst>(24);
@@ -49,6 +85,15 @@ namespace Mori.ForestSlice
         readonly List<Particle> _particles = new List<Particle>();
         readonly List<Transform> _fog = new List<Transform>();
         readonly List<EdgeWildlifeInst> _edgeWildlife = new List<EdgeWildlifeInst>(4);
+
+        sealed class TapRippleFx
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public float age;
+            public bool active;
+        }
+        readonly List<TapRippleFx> _tapRipples = new List<TapRippleFx>(8);
 
         sealed class EdgeWildlifeInst
         {
@@ -458,6 +503,23 @@ namespace Mori.ForestSlice
                     _occupied.Add(Key(x, y));
         }
 
+        /// <summary>读档/云同步热重载/GM 重置时清空旧地标占位与地表贴花，准备按最新林地与建筑重建。</summary>
+        public void ResetDecorationsAndOccupied()
+        {
+            _occupied.Clear();
+            _decorated.Clear();
+            StumpWorldCenters.Clear();
+            if (_decalRoot != null)
+            {
+                for (int i = _decalRoot.childCount - 1; i >= 0; i--)
+                {
+                    var child = _decalRoot.GetChild(i).gameObject;
+                    if (Application.isPlaying) Destroy(child);
+                    else DestroyImmediate(child);
+                }
+            }
+        }
+
         public GameObject CreateShadow(float gx, float gy, float scaleX, float scaleY)
         {
             if (_treeShadow == null) return null;
@@ -656,16 +718,16 @@ namespace Mori.ForestSlice
                 _fog.Add(go.transform);
             }
 
-            var tint = new GameObject("L6_WarmTint").AddComponent<SpriteRenderer>();
-            tint.sprite = ForestPlaceholderArt.Solid(new Color(1f, 0.78f, 0.5f, 1f));
-            tint.color = new Color(1f, 1f, 1f, 0.05f);
+            var tint = new GameObject("L6_CoolDaylightTint").AddComponent<SpriteRenderer>();
+            tint.sprite = ForestPlaceholderArt.Solid(new Color(0.92f, 0.97f, 1f, 1f));
+            tint.color = new Color(1f, 1f, 1f, 0.025f);
             tint.sortingOrder = 20000;
             tint.transform.SetParent(camT, false);
             tint.transform.localPosition = new Vector3(0f, 0f, 10f);
             _tint = tint.transform;
 
             var vig = new GameObject("L6_Vignette").AddComponent<SpriteRenderer>();
-            vig.sprite = ForestPlaceholderArt.Vignette(new Color(0.08f, 0.07f, 0.04f), 0.26f);
+            vig.sprite = ForestPlaceholderArt.Vignette(new Color(0.06f, 0.09f, 0.12f), 0.18f);
             vig.sortingOrder = 20001;
             vig.transform.SetParent(camT, false);
             vig.transform.localPosition = new Vector3(0f, 0f, 10f);
@@ -815,7 +877,285 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _fog.Count; i++)
                 _fog[i].position += new Vector3(0.06f * dt * (1f + i % 3 * 0.3f), 0f, 0f);
 
+            TickTapRipples(dt);
+            TickAmbientMotes(dt);
+            TickChimneySmoke(dt);
+            TickTreeWobbleAndSway(dt);
+            TickBuildBeams(dt);
             TickEdgeWildlife(dt);
+        }
+
+        public void SetChimneySmokeAnchors(List<Vector3> worldAnchors)
+        {
+            _smokeAnchors.Clear();
+            if (worldAnchors == null) return;
+            for (int i = 0; i < worldAnchors.Count && i < 6; i++)
+                _smokeAnchors.Add(worldAnchors[i]);
+        }
+
+        public void PlayTreeHitWobble(float gx, float gy)
+        {
+            int cx = Mathf.FloorToInt(gx);
+            int cy = Mathf.FloorToInt(gy);
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                for (int dy = -1; dy <= 1; dy++)
+                {
+                    if (!_cellTrees.TryGetValue(Key(cx + dx, cy + dy), out List<TreeInst> list)) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        TreeInst t = list[i];
+                        if (t == null || t.tr == null || !t.tr.gameObject.activeSelf) continue;
+                        float d2 = (t.gx - gx) * (t.gx - gx) + (t.gy - gy) * (t.gy - gy);
+                        if (d2 <= 1.25f)
+                        {
+                            t.wobbleTimer = 0.16f;
+                            if (!_wobblingTrees.Contains(t)) _wobblingTrees.Add(t);
+                        }
+                    }
+                }
+            }
+        }
+
+        public void PlayBuildCompleteFx(float gx, float gy)
+        {
+            if (_fxRoot == null) return;
+            Vector3 worldPos = Iso(gx, gy);
+            BuildBeamFx fx = null;
+            for (int i = 0; i < _buildBeams.Count; i++)
+                if (!_buildBeams[i].active) { fx = _buildBeams[i]; break; }
+            if (fx == null)
+            {
+                var go = new GameObject("BuildGoldHalo");
+                go.transform.SetParent(_fxRoot, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                // 使用柔和径向羽化光晕替代实心纯色矩形，彻底杜绝建筑落成时一闪而过的硬边黄框！
+                sr.sprite = ForestPlaceholderArt.FogBlob();
+                sr.sortingOrder = 16200;
+                fx = new BuildBeamFx { tr = go.transform, sr = sr };
+                _buildBeams.Add(fx);
+            }
+            fx.active = true;
+            fx.age = 0f;
+            fx.tr.position = worldPos + new Vector3(0f, 0.52f, 0f);
+            fx.tr.localScale = new Vector3(0.85f, 0.65f, 1f);
+            fx.sr.color = new Color(1f, 0.93f, 0.62f, 0.52f);
+            fx.tr.gameObject.SetActive(true);
+            BurstChips(worldPos + new Vector3(0f, 0.55f, 0f), 14);
+            ForestAudioManager.Play(GameSfx.BuildComplete, 0.88f, 0.03f, 0.08f);
+        }
+
+        void TickAmbientMotes(float dt)
+        {
+            if (_fxRoot == null || _cam == null) return;
+            if (_ambientMotes.Count == 0)
+            {
+                Sprite sp = (_leafSprites != null && _leafSprites.Length > 0) ? _leafSprites[0] : (ForestComicUiSkin.WhiteSoftCircle ?? ForestPlaceholderArt.FogBlob());
+                for (int i = 0; i < 8; i++)
+                {
+                    var go = new GameObject("AmbientMote_" + i);
+                    go.transform.SetParent(_fxRoot, false);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = sp;
+                    sr.sortingOrder = 15200;
+                    bool isGlow = i % 2 == 0;
+                    sr.color = isGlow ? new Color(0.95f, 0.98f, 0.84f, 0.52f) : new Color(0.66f, 0.86f, 0.62f, 0.62f);
+                    float sc = isGlow ? 0.16f + (i % 3) * 0.04f : 0.24f + (i % 2) * 0.06f;
+                    go.transform.localScale = new Vector3(sc, sc, 1f);
+                    _ambientMotes.Add(new AmbientMote
+                    {
+                        tr = go.transform,
+                        sr = sr,
+                        offset = new Vector2(Jit(4.2f), Jit(6.4f)),
+                        speed = 0.28f + (i % 4) * 0.09f,
+                        phase = i * 1.13f,
+                    });
+                }
+            }
+            Vector3 c = _cam.transform.position;
+            float spanX = Mathf.Max(3.5f, _cam.orthographicSize * _cam.aspect * 1.15f);
+            float spanY = Mathf.Max(4.5f, _cam.orthographicSize * 1.15f);
+            for (int i = 0; i < _ambientMotes.Count; i++)
+            {
+                AmbientMote m = _ambientMotes[i];
+                if (m.tr == null) continue;
+                m.offset.x += Mathf.Sin(_t * 0.7f + m.phase) * 0.24f * dt + 0.14f * dt;
+                m.offset.y -= m.speed * dt;
+                if (m.offset.y < -spanY) m.offset.y = spanY;
+                if (m.offset.x > spanX) m.offset.x = -spanX;
+                m.tr.position = new Vector3(c.x + m.offset.x, c.y + m.offset.y, 0f);
+                m.tr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(_t * 1.5f + m.phase) * 28f);
+            }
+        }
+
+        void TickChimneySmoke(float dt)
+        {
+            if (_fxRoot == null) return;
+            if (_smokeAnchors.Count > 0)
+            {
+                _smokeSpawnTimer -= dt;
+                if (_smokeSpawnTimer <= 0f)
+                {
+                    _smokeSpawnTimer = 0.48f;
+                    Vector3 anchor = _smokeAnchors[_rng.Next(_smokeAnchors.Count)];
+                    ChimneyPuff puff = null;
+                    for (int i = 0; i < _smokePool.Count; i++)
+                        if (!_smokePool[i].active) { puff = _smokePool[i]; break; }
+                    if (puff == null && _smokePool.Count < 12)
+                    {
+                        var go = new GameObject("ChimneySmoke");
+                        go.transform.SetParent(_fxRoot, false);
+                        var sr = go.AddComponent<SpriteRenderer>();
+                        sr.sprite = ForestComicUiSkin.WhiteSoftCircle ?? ForestPlaceholderArt.FogBlob();
+                        sr.sortingOrder = 14800;
+                        puff = new ChimneyPuff { tr = go.transform, sr = sr };
+                        _smokePool.Add(puff);
+                    }
+                    if (puff != null)
+                    {
+                        puff.active = true;
+                        puff.age = 0f;
+                        puff.life = 1.65f + (float)_rng.NextDouble() * 0.45f;
+                        puff.origin = anchor + new Vector3(Jit(0.06f), 0f, 0f);
+                        puff.driftX = 0.16f + (float)_rng.NextDouble() * 0.14f;
+                        puff.tr.position = puff.origin;
+                        puff.tr.localScale = new Vector3(0.16f, 0.16f, 1f);
+                        puff.sr.color = new Color(0.95f, 0.97f, 1f, 0.56f);
+                        puff.tr.gameObject.SetActive(true);
+                    }
+                }
+            }
+            for (int i = 0; i < _smokePool.Count; i++)
+            {
+                ChimneyPuff p = _smokePool[i];
+                if (!p.active || p.tr == null) continue;
+                p.age += dt;
+                float u = Mathf.Clamp01(p.age / p.life);
+                float rise = u * 0.92f;
+                float sway = Mathf.Sin(u * 5.2f + i) * 0.08f + u * p.driftX;
+                p.tr.position = p.origin + new Vector3(sway, rise, 0f);
+                float sc = Mathf.Lerp(0.16f, 0.46f, u);
+                p.tr.localScale = new Vector3(sc, sc * 0.85f, 1f);
+                float a = u < 0.2f ? (u / 0.2f) * 0.52f : (1f - (u - 0.2f) / 0.8f) * 0.52f;
+                p.sr.color = new Color(0.96f, 0.98f, 1f, Mathf.Max(0f, a));
+                if (u >= 1f)
+                {
+                    p.active = false;
+                    p.tr.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        void TickTreeWobbleAndSway(float dt)
+        {
+            for (int i = _wobblingTrees.Count - 1; i >= 0; i--)
+            {
+                TreeInst t = _wobblingTrees[i];
+                if (t == null || t.tr == null || !t.tr.gameObject.activeSelf)
+                {
+                    _wobblingTrees.RemoveAt(i);
+                    continue;
+                }
+                t.wobbleTimer -= dt;
+                if (t.wobbleTimer <= 0f)
+                {
+                    t.wobbleTimer = 0f;
+                    t.tr.localRotation = Quaternion.identity;
+                    _wobblingTrees.RemoveAt(i);
+                }
+                else
+                {
+                    float u = t.wobbleTimer / 0.16f;
+                    float deg = Mathf.Sin((1f - u) * Mathf.PI * 3.5f) * 9.5f * u;
+                    t.tr.localRotation = Quaternion.Euler(0f, 0f, deg);
+                }
+            }
+
+            if (_cam == null) return;
+            Vector2 centerGrid = WorldToGrid(_cam.transform.position);
+            int cgx = Mathf.RoundToInt(centerGrid.x);
+            int cgy = Mathf.RoundToInt(centerGrid.y);
+            for (int dx = -7; dx <= 7; dx++)
+            {
+                for (int dy = -7; dy <= 7; dy++)
+                {
+                    if (!_cellTrees.TryGetValue(Key(cgx + dx, cgy + dy), out List<TreeInst> list)) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        TreeInst t = list[i];
+                        if (t == null || t.tr == null || t.wobbleTimer > 0f || !t.tr.gameObject.activeSelf) continue;
+                        float deg = Mathf.Sin(_t * 1.45f + t.gx * 0.7f + t.gy * 0.5f) * 1.85f;
+                        t.tr.localRotation = Quaternion.Euler(0f, 0f, deg);
+                    }
+                }
+            }
+        }
+
+        void TickBuildBeams(float dt)
+        {
+            for (int i = 0; i < _buildBeams.Count; i++)
+            {
+                BuildBeamFx fx = _buildBeams[i];
+                if (!fx.active || fx.tr == null) continue;
+                fx.age += dt;
+                float u = Mathf.Clamp01(fx.age / 0.52f);
+                float ease = 1f - (1f - u) * (1f - u);
+                float w = Mathf.Lerp(0.85f, 2.05f, ease);
+                float h = Mathf.Lerp(0.65f, 1.48f, ease);
+                fx.tr.localScale = new Vector3(w, h, 1f);
+                float fade = (1f - u) * (1f - u);
+                fx.sr.color = new Color(1f, 0.94f, 0.64f, fade * 0.48f);
+                if (u >= 1f)
+                {
+                    fx.active = false;
+                    fx.tr.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        public void SpawnTapRipple(Vector3 worldPos)
+        {
+            if (_fxRoot == null) return;
+            TapRippleFx fx = null;
+            for (int i = 0; i < _tapRipples.Count; i++)
+            {
+                if (!_tapRipples[i].active) { fx = _tapRipples[i]; break; }
+            }
+            if (fx == null)
+            {
+                var go = new GameObject("TapRipple");
+                go.transform.SetParent(_fxRoot, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = ForestComicUiSkin.WhiteSoftCircle ?? ForestPlaceholderArt.FogBlob();
+                sr.sortingOrder = 14500;
+                fx = new TapRippleFx { tr = go.transform, sr = sr };
+                _tapRipples.Add(fx);
+            }
+            fx.active = true;
+            fx.age = 0f;
+            fx.tr.position = new Vector3(worldPos.x, worldPos.y, 0f);
+            fx.tr.localScale = new Vector3(0.18f, 0.12f, 1f);
+            fx.sr.color = new Color(0.75f, 0.98f, 0.90f, 0.92f);
+            fx.tr.gameObject.SetActive(true);
+        }
+
+        void TickTapRipples(float dt)
+        {
+            for (int i = 0; i < _tapRipples.Count; i++)
+            {
+                TapRippleFx fx = _tapRipples[i];
+                if (!fx.active || fx.tr == null) continue;
+                fx.age += dt;
+                float u = Mathf.Clamp01(fx.age / 0.32f);
+                float sc = Mathf.Lerp(0.22f, 0.85f, 1f - (1f - u) * (1f - u));
+                fx.tr.localScale = new Vector3(sc, sc * 0.65f, 1f);
+                fx.sr.color = new Color(0.75f, 0.98f, 0.90f, (1f - u) * 0.88f);
+                if (u >= 1f)
+                {
+                    fx.active = false;
+                    fx.tr.gameObject.SetActive(false);
+                }
+            }
         }
 
         // ---------------- L4 林缘动态野生鹿猪巡游与啃草 ----------------

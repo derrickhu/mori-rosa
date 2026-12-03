@@ -76,6 +76,8 @@ namespace Mori.ForestSlice.EditorTools
                 if (File.Exists(AppIconPath))
                     AssetDatabase.ImportAsset(AppIconPath, ImportAssetOptions.ForceSynchronousImport);
                 EnsureWeixinTextureCompression();
+                ForestTmpFontBaker.VerifyShaderIncluded();
+                Mori.ForestSlice.Editor.ForestAtlasBuilder.RebuildAll();
 
                 // 1. 确保默认场景存在且作为唯一打包首场景
                 if (!File.Exists(ScenePath))
@@ -227,13 +229,14 @@ namespace Mori.ForestSlice.EditorTools
                 var imp = AssetImporter.GetAtPath(path) as TextureImporter;
                 if (imp == null) continue;
                 string key = Path.GetFileNameWithoutExtension(path);
+                if (ForestArtPostprocessor.IsAtlasPackedKey(key)) continue;
                 bool isAnimStrip = key.StartsWith("anim_");
                 bool isPuppetAtlas = key.Contains("_puppet_atlas");
                 bool isFullBody = key.StartsWith("fullbody_");
                 bool useUiMipmaps = isFullBody || key.StartsWith("bust_");
-                int maxSz = (key == "trees_atlas" || key == "battle_arena_bg" || key == "ww_hero_cabin_bg" || isAnimStrip)
+                int maxSz = (key == "trees_atlas" || key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg" || isAnimStrip)
                     ? 2048
-                    : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512));
+                    : ((key == "uikit_header_bag" || key == "uikit_sheet_broken_paper") ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512)));
                 bool highDetail = key == "battle_arena_bg" || key.StartsWith("ww_") || isPuppetAtlas || isAnimStrip || isFullBody || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
                 TextureImporterFormat targetFmt = highDetail ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
                 var ps = imp.GetPlatformTextureSettings("WeixinMiniGame");

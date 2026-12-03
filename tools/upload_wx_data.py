@@ -143,22 +143,52 @@ def try_refresh_via_cloudbase_cli() -> bool:
     return False
 
 
+def load_cdn_secret_cred():
+    candidates = [
+        ROOT / "tools/.cdn_secret",
+        ROOT.parent / "code_1/tools/.cdn_secret",
+        ROOT.parent / "srpg-rosa/scripts/.cdn_secret",
+    ]
+    for p in candidates:
+        if not p.is_file():
+            continue
+        env = {}
+        for line in p.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, v = s.split("=", 1)
+            env[k.strip()] = v.strip().strip('"').strip("'")
+        sid = os.environ.get("TENCENTCLOUD_SECRET_ID") or env.get("TENCENTCLOUD_SECRET_ID")
+        skey = os.environ.get("TENCENTCLOUD_SECRET_KEY") or env.get("TENCENTCLOUD_SECRET_KEY")
+        if sid and skey:
+            return {"tmpSecretId": sid, "tmpSecretKey": skey, "tmpToken": ""}
+    return None
+
+
 def load_auth():
-    if not AUTH.is_file():
-        raise SystemExit(f"未找到本机 CloudBase 登录凭证：{AUTH}")
-    data = json.loads(AUTH.read_text(encoding="utf-8"))
-    cred = data["credential"]
-    now = int(time.time() * 1000)
-    if cred.get("tmpExpired", 0) - now < 5 * 60 * 1000:
-        if try_refresh_via_cloudbase_cli():
+    if AUTH.is_file():
+        try:
             data = json.loads(AUTH.read_text(encoding="utf-8"))
-            return data["credential"]
-        cred = refresh(cred)
-        data["credential"] = cred
-        tmp = AUTH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, AUTH)
-    return cred
+            cred = data["credential"]
+            now = int(time.time() * 1000)
+            if cred.get("tmpExpired", 0) - now >= 5 * 60 * 1000:
+                return cred
+            if try_refresh_via_cloudbase_cli():
+                data = json.loads(AUTH.read_text(encoding="utf-8"))
+                return data["credential"]
+            cred = refresh(cred)
+            data["credential"] = cred
+            tmp = AUTH.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, AUTH)
+            return cred
+        except BaseException:
+            pass
+    fallback = load_cdn_secret_cred()
+    if fallback:
+        return fallback
+    raise SystemExit(f"云登录刷新失败且未找到本机 .cdn_secret：{AUTH}")
 
 
 def sign(secret_id, secret_key, method, uri, headers):
@@ -190,8 +220,9 @@ def cos(method, key, cred, body=None, content_type=None):
     uri = "/" + urllib.parse.quote(key, safe="/")
     headers = {
         "host": host,
-        "x-cos-security-token": cred["tmpToken"],
     }
+    if cred.get("tmpToken"):
+        headers["x-cos-security-token"] = cred["tmpToken"]
     data = None
     if body is not None:
         data = body
@@ -201,8 +232,9 @@ def cos(method, key, cred, body=None, content_type=None):
     req_headers = {
         "Host": host,
         "Authorization": auth,
-        "x-cos-security-token": cred["tmpToken"],
     }
+    if cred.get("tmpToken"):
+        req_headers["x-cos-security-token"] = cred["tmpToken"]
     if body is not None:
         req_headers["Content-Length"] = headers["content-length"]
         req_headers["Content-Type"] = headers["content-type"]
@@ -213,7 +245,7 @@ def cos(method, key, cred, body=None, content_type=None):
         method=method,
     )
     try:
-        with open_url(req, timeout=180) as resp:
+        with open_url(req, timeout=600) as resp:
             resp.read()
             return resp.status, resp.headers
     except urllib.error.HTTPError as err:

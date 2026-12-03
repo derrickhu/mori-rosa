@@ -3,13 +3,13 @@
 --- !u!159 &1
 EditorSettings:
   m_ObjectHideFlags: 0
-  serializedVersion: 22
+  serializedVersion: 23
   m_SerializationMode: 2
   m_LineEndingsForNewScripts: 1
   m_DefaultBehaviorMode: 1
   m_PrefabRegularEnvironment: {fileID: 0}
   m_PrefabUIEnvironment: {fileID: 0}
-  m_SpritePackerMode: 0
+  m_SpritePackerMode: 4
   m_SpritePackerCacheSize: 10
   m_SpritePackerPaddingPower: 1
   m_Bc7TextureCompressor: 0
@@ -23,6 +23,8 @@ EditorSettings:
   m_EnableTextureStreamingInPlayMode: 1
   m_EnableEditorAsyncCPUTextureLoading: 0
   m_AsyncShaderCompilation: 1
+  m_DllEncryptionRootInEditor: 
+  m_EnableDllEncryptionInEditor: 0
   m_PrefabModeAllowAutoSave: 1
   m_EnterPlayModeOptionsEnabled: 0
   m_EnterPlayModeOptions: 3
@@ -59,5 +61,6 @@ EditorSettings:
   m_StoreRuntimeSceneMode: 0
   m_AutoSyncRuntimeScene: 0
   m_AutoSyncRuntimeSceneInterval: 60
+  m_CompatibleAssetBundle: 1
   m_AstcCompressionDependency: 0
   m_NarrowingArtifactDependencies: 0

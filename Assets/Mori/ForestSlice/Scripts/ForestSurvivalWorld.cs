@@ -274,6 +274,7 @@ namespace Mori.ForestSlice
         float _berryRegrowTimer = 14f;
         float _timberRegrowTimer = 16f;
         int _chopsCount;
+        float _lastLowRationHintAt = -99f;
         bool _hordeWaveRunning;
         int _hordeRemaining;
 
@@ -447,6 +448,91 @@ namespace Mori.ForestSlice
                 if (TryPickOuterResourceEdgeCell(5.5f, out float sx, out float sy))
                     SpawnFieldNode(FieldKind.ScrapWreck, sx, sy, 6);
             }
+        }
+
+        /// <summary>
+        /// 读档、云端 409 热同步或 GM 全档重置后，彻底清理旧地面堆/任务队列/工匠/动物/游荡体并按当前 Sim + Map 重建主世界表现。
+        /// </summary>
+        public void RebuildFromCurrentSim(bool spawnStarterPiles = false)
+        {
+            ChopQueue.Clear();
+            for (int i = GroundPiles.Count - 1; i >= 0; i--)
+            {
+                GroundPile gp = GroundPiles[i];
+                if (gp.go != null) DestroyGo(gp.go);
+                if (gp.shadowGo != null) DestroyGo(gp.shadowGo);
+            }
+            GroundPiles.Clear();
+
+            for (int i = WildActors.Count - 1; i >= 0; i--)
+            {
+                WildActor wa = WildActors[i];
+                if (wa.tr != null) DestroyGo(wa.tr.gameObject);
+                if (wa.shadowTr != null) DestroyGo(wa.shadowTr.gameObject);
+            }
+            WildActors.Clear();
+
+            for (int i = Projectiles.Count - 1; i >= 0; i--)
+                if (Projectiles[i].tr != null) DestroyGo(Projectiles[i].tr.gameObject);
+            Projectiles.Clear();
+
+            for (int i = FireZones.Count - 1; i >= 0; i--)
+                if (FireZones[i].tr != null) DestroyGo(FireZones[i].tr.gameObject);
+            FireZones.Clear();
+
+            foreach (var kv in StationedWorkers)
+            {
+                if (kv.Value.go != null) DestroyGo(kv.Value.go);
+                if (kv.Value.shadowGo != null) DestroyGo(kv.Value.shadowGo);
+            }
+            StationedWorkers.Clear();
+
+            for (int i = RanchPenAnimals.Count - 1; i >= 0; i--)
+            {
+                if (RanchPenAnimals[i].go != null) DestroyGo(RanchPenAnimals[i].go);
+                if (RanchPenAnimals[i].shadowGo != null) DestroyGo(RanchPenAnimals[i].shadowGo);
+            }
+            RanchPenAnimals.Clear();
+
+            // 重置全部 Walkers（确保旧存档多出的已解锁伙伴在切回低级存档时不会残留）
+            for (int i = Walkers.Count - 1; i >= 0; i--)
+            {
+                if (Walkers[i].tr != null) DestroyGo(Walkers[i].tr.gameObject);
+                if (Walkers[i].shadowTr != null) DestroyGo(Walkers[i].shadowTr.gameObject);
+            }
+            Walkers.Clear();
+
+            // 清除旧建筑视觉与占位后重新绑定
+            foreach (var kv in Visuals)
+            {
+                ClearExtras(kv.Value);
+                if (kv.Value.go != null) DestroyGo(kv.Value.go);
+                if (kv.Value.shadowGo != null) DestroyGo(kv.Value.shadowGo);
+            }
+            Visuals.Clear();
+
+            View.ResetDecorationsAndOccupied();
+            for (int i = 0; i < Sim.Nodes.Count; i++)
+            {
+                CampNode n = Sim.Nodes[i];
+                if (n.state != NodeState.HiddenInForest || n.siteUncovered)
+                    View.OccupyCells(n.occupyX, n.occupyY, n.occupyW, n.occupyH);
+            }
+
+            View.Map.RebuildMask();
+            View.RefreshEdges(instant: true);
+            BuildInitialVisuals(spawnStarterPiles);
+            SyncCivilianVillagers();
+            SyncLeaderPuppetVisuals(playCheer: false);
+            for (int i = 1; i < Walkers.Count; i++)
+            {
+                HeroSpec hs = Sim.FindHero(Walkers[i].heroId);
+                if (hs != null && Walkers[i].puppet != null)
+                    Walkers[i].puppet.SetSkinTier(hs.skinTier, autoFallbackToBase: true);
+            }
+            RefreshWalkerDelegationStations();
+            View.DecorateCleared();
+            SpawnWildPrey();
         }
 
         void OnNodeForestUncovered(CampNode n)
@@ -696,11 +782,27 @@ namespace Mori.ForestSlice
             if (Visuals.TryGetValue(n.id, out NodeVisual nv))
             {
                 nv.bounceTimer = 0.42f;
-                View.BurstChips(ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.45f, 0f), 20);
+                View.PlayBuildCompleteFx(n.gx, n.gy);
             }
             for (int i = 0; i < Walkers.Count; i++)
                 Walkers[i].cheerTimer = 1.0f;
             SyncCivilianVillagers();
+        }
+
+        readonly List<Vector3> _smokeAnchorScratch = new List<Vector3>(6);
+
+        void SyncChimneySmokeAnchors()
+        {
+            if (View == null || Sim == null) return;
+            _smokeAnchorScratch.Clear();
+            for (int i = 0; i < Sim.Nodes.Count; i++)
+            {
+                CampNode n = Sim.Nodes[i];
+                if (n.state != NodeState.Active) continue;
+                if (n.kind == NodeKind.HeatTower || n.kind == NodeKind.Kitchen || n.kind == NodeKind.Smithy)
+                    _smokeAnchorScratch.Add(ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0.06f, 0.92f, 0f));
+            }
+            View.SetChimneySmokeAnchors(_smokeAnchorScratch);
         }
 
         public void TriggerBuildingTapBounce(CampNode n)
@@ -820,6 +922,7 @@ namespace Mori.ForestSlice
             SyncLeaderPuppetVisuals(playCheer: false);
             RefreshWalkerDelegationStations();
             SyncCivilianVillagers();
+            SyncChimneySmokeAnchors();
         }
 
         // ---------------- 建筑旁驻点劳作工匠 NPC 与畜牧栏微缩圈养动物（零碰撞体积！） ----------------
@@ -1402,6 +1505,9 @@ namespace Mori.ForestSlice
                 {
                     Vector3 hitPos = ForestSliceView.Iso(w.assignedTask.gx, w.assignedTask.gy) + new Vector3(0f, 0.35f, 0f);
                     View.BurstChips(hitPos, 9);
+                    if (!w.assignedTask.isPile)
+                        View.PlayTreeHitWobble(w.assignedTask.gx, w.assignedTask.gy);
+                    ForestAudioManager.Play(GameSfx.ChopHit, 0.72f, 0.08f, 0.08f);
                     if (w.assignedTask.isPile && w.assignedTask.pile != null && w.assignedTask.pile.go != null)
                     {
                         w.assignedTask.pile.go.transform.localPosition =
@@ -3045,12 +3151,20 @@ namespace Mori.ForestSlice
             {
                 if (View.ExecuteChopChunk(task.chunkX, task.chunkY))
                 {
+                    ForestAudioManager.Play(GameSfx.TreeFall, 0.75f, 0.06f, 0.15f);
                     _chopsCount++;
-                    if (Sim.Get(SurvRes.Ration) >= ForestSurvivalSim.ChopRationCost)
+                    // 野味炊事房建成后，若保有熟食口粮则自动消耗 1 份获得饱腹速伐加成（+1原木）；未建炊事房或无口粮时不阻断砍树！
+                    CampNode kitchenNode = Sim.Find("kitchen");
+                    bool kitchenReady = kitchenNode != null && kitchenNode.state == NodeState.Active;
+                    int extraWood = 0;
+                    if (kitchenReady && Sim.Get(SurvRes.Ration) >= ForestSurvivalSim.ChopRationCost)
+                    {
                         Sim.Add(SurvRes.Ration, -ForestSurvivalSim.ChopRationCost);
+                        extraWood = 1;
+                    }
 
                     // 砍伐树林产出原木 + 保底掉落作物种子，中后期伴生采获野生草药！
-                    Sim.Add(SurvRes.Wood, ForestSurvivalSim.ChopWoodGain, true);
+                    Sim.Add(SurvRes.Wood, ForestSurvivalSim.ChopWoodGain + extraWood, true);
                     Sim.AwardRandomWildSeed(1, notify: true);
                     if (Sim.CampLevel >= 4 && _rng.NextDouble() < 0.55)
                         Sim.Add(SurvRes.Herb, 2, true);
@@ -3665,11 +3779,11 @@ namespace Mori.ForestSlice
                 if (!ChopQueue[i].isPile && ChopQueue[i].chunkX == cx && ChopQueue[i].chunkY == cy)
                     return false;
             }
-            int queuedForestCount = 0;
-            for (int i = 0; i < ChopQueue.Count; i++)
-                if (!ChopQueue[i].isPile) queuedForestCount++;
-
-            if (Sim.Get(SurvRes.Ration) < (queuedForestCount + 1) * ForestSurvivalSim.ChopRationCost)
+            // 彻底解除“未建炊事房却因口粮不足卡死砍树指引”的死锁：
+            // 任何阶段均允许自由砍树开拓林地；仅当【野味炊事房】已建成且口粮耗尽时，低频温和提示去烤制口粮拿饱腹加成（不阻断砍树！）
+            CampNode kitchenNode = Sim.Find("kitchen");
+            bool kitchenReady = kitchenNode != null && kitchenNode.state == NodeState.Active;
+            if (kitchenReady && Sim.Get(SurvRes.Ration) < ForestSurvivalSim.ChopRationCost)
             {
                 if (CountFieldKind(FieldKind.BerryBush) == 0)
                 {
@@ -3678,8 +3792,11 @@ namespace Mori.ForestSlice
                     else
                         SpawnFieldNode(FieldKind.BerryBush, 12.6f, 20.6f, 3, allowInnerMeadow: true);
                 }
-                OnCustomToast?.Invoke("口粮不足！请先采摘林边【野生浆果丛】去营地炊事房烤制口粮！", new Vector2(15.8f, 18.4f));
-                return false;
+                if (Time.unscaledTime - _lastLowRationHintAt > 35f)
+                {
+                    _lastLowRationHintAt = Time.unscaledTime;
+                    OnCustomToast?.Invoke("提示：在【野味炊事房】烹制口粮可享砍树额外原木加成", new Vector2(15.8f, 18.4f));
+                }
             }
 
             float gx = (cx + 0.5f) * ForestMap.ChunkSize;

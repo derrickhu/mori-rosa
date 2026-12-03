@@ -1,0 +1,367 @@
+{
+  "defaults": {
+    "bitrate": "96k",
+    "prompt_influence": 0.42,
+    "mono": true,
+    "trim": true,
+    "normalize": true
+  },
+  "sfx": [
+    {
+      "name": "amb_forest_camp",
+      "text": "Gentle mountain pine forest ambience, soft breeze rustling autumn leaves, very distant subtle bird chirp and faint warm campfire wood crackle, clean calm background atmosphere, no music, no voice",
+      "duration": 10.0,
+      "loop": true,
+      "trim": false,
+      "prompt_influence": 0.35,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Ambience/amb_forest_camp.mp3",
+      "notes": "主营地松林微风与微弱篝火循环底噪"
+    },
+    {
+      "name": "amb_river_brook",
+      "text": "Peaceful shallow mountain brook stream flowing gently over smooth pebbles, clean continuous babbling river water ambience, subtle calm water ripples, no music, no voice",
+      "duration": 10.0,
+      "loop": true,
+      "trim": false,
+      "prompt_influence": 0.35,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Ambience/amb_river_brook.mp3",
+      "notes": "河畔垂钓山溪流水循环底噪"
+    },
+    {
+      "name": "amb_truck_engine",
+      "text": "Rugged off-road V8 pickup truck engine steady cruising rumble, warm throaty mechanical motor purr at medium RPM, continuous seamless vehicle loop, clean recording, no horn, no music, no voice",
+      "duration": 6.0,
+      "loop": true,
+      "trim": false,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Ambience/amb_truck_engine.mp3",
+      "notes": "丧尸城武装皮卡引擎循环（随车速与氮气调变音高）"
+    },
+
+    {
+      "name": "sfx_ui_tab",
+      "text": "Crisp light UI tab switch tick, clean bright plastic-wood snap click, sharp attack, fast decay, dry, no reverb, no music",
+      "duration": 0.16,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_ui_tab.mp3",
+      "notes": "页签切换/布阵选格/背包点选"
+    },
+    {
+      "name": "sfx_ui_error",
+      "text": "Short cartoon game UI invalid action double tone, soft muted wooden low two-note bonk descending pitch, dry, no reverb, no music, no voice",
+      "duration": 0.28,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_ui_error.mp3",
+      "notes": "资源不足/条件未满拒绝提示"
+    },
+    {
+      "name": "sfx_dialog_blip",
+      "text": "Crisp light comic book page flick pop, quick papery tap snap for dialogue advance, sharp attack, dry, no reverb, no voice",
+      "duration": 0.14,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_dialog_blip.mp3",
+      "notes": "开场漫画双人对话翻页"
+    },
+    {
+      "name": "sfx_quest_claim",
+      "text": "Bright cheerful cartoon game reward claim chime, three quick ascending marimba and bell notes with sparkling light shimmer finish, crisp, clean, no voice",
+      "duration": 0.75,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_quest_claim.mp3",
+      "notes": "主线任务领奖/每日居民宝箱开启"
+    },
+    {
+      "name": "sfx_level_up",
+      "text": "Triumphant warm stylized game level up fanfare sting, punchy rising brass and marimba major chord burst with bright sparkling chime tail, upbeat cartoon survival vibe, no voice",
+      "duration": 1.35,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_level_up.mp3",
+      "notes": "领主与营地升级欢呼"
+    },
+
+    {
+      "name": "sfx_build_hammer",
+      "text": "Crisp wooden carpentry hammer strike driving nail into timber plank, solid woody knock with brief metallic nail ring, dry, no reverb, no music",
+      "duration": 0.34,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_build_hammer.mp3",
+      "notes": "建筑施工敲锤"
+    },
+    {
+      "name": "sfx_build_complete",
+      "text": "Satisfying cartoon building construction complete sound, sturdy timber lock thump followed by a bright rising warm acoustic chime chord, crisp and celebratory, no voice",
+      "duration": 1.05,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_build_complete.mp3",
+      "notes": "建筑落成/废墟修复完工"
+    },
+    {
+      "name": "sfx_workshop_enqueue",
+      "text": "Crisp mechanical wooden gear ratchet click-clack locking into place, tactile workshop production start sound, sharp attack, dry, no reverb, no music",
+      "duration": 0.30,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_workshop_enqueue.mp3",
+      "notes": "工坊排产入队"
+    },
+    {
+      "name": "sfx_workshop_speedup",
+      "text": "Fast zippy cartoon speed boost whoosh ending in a crisp bright metallic ding, instant craft finish sound, tight, dry, no music",
+      "duration": 0.45,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_workshop_speedup.mp3",
+      "notes": "工坊与建筑施工秒完加速"
+    },
+    {
+      "name": "sfx_farm_plant",
+      "text": "Short crisp soil patting and light seed sprinkle rustle with tiny soft water splash droplet, gardening planting foley, dry, no reverb, no music",
+      "duration": 0.32,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_farm_plant.mp3",
+      "notes": "农田播种与浇水"
+    },
+    {
+      "name": "sfx_farm_harvest",
+      "text": "Playful crisp vegetable pluck pop from soil with leafy rustle and bright bouncy cartoon pop finish, harvest pickup foley, dry, no reverb",
+      "duration": 0.42,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_farm_harvest.mp3",
+      "notes": "农田收获/水井取水/牧场收取"
+    },
+    {
+      "name": "sfx_ranch_feed",
+      "text": "Dry grain feed pouring rustle into wooden trough followed by a cute brief happy farm critter chirp, light crisp foley, no music",
+      "duration": 0.45,
+      "prompt_influence": 0.42,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_ranch_feed.mp3",
+      "notes": "牧场投喂饲料"
+    },
+    {
+      "name": "sfx_order_deliver",
+      "text": "Wooden supply crate set down softly followed by bright cheerful brass shop bell double ding, friendly trade delivery sound, dry, no voice",
+      "duration": 0.55,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_order_deliver.mp3",
+      "notes": "交付居民需求订单"
+    },
+
+    {
+      "name": "sfx_fish_cast",
+      "text": "Quick fishing rod whip whoosh through air followed by a clean playful bobber plop splash into river water, crisp outdoor foley, no music",
+      "duration": 0.55,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_fish_cast.mp3",
+      "notes": "河畔钓鱼甩杆入水"
+    },
+    {
+      "name": "sfx_fish_bite",
+      "text": "Sudden energetic fish splash yank on water surface paired with a sharp bright little bobber alert chime, crisp fishing bite cue, dry, no music",
+      "duration": 0.40,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_fish_bite.mp3",
+      "notes": "鱼儿咬钩提示"
+    },
+    {
+      "name": "sfx_fish_reel",
+      "text": "Fast crisp metallic fishing reel ratchet clicks zipping tightly, short mechanical crank tick burst, sharp attack, dry, no reverb, no music",
+      "duration": 0.18,
+      "prompt_influence": 0.50,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_fish_reel.mp3",
+      "notes": "快速点击收线（按张力升调）"
+    },
+    {
+      "name": "sfx_fish_catch",
+      "text": "Big joyful water splash leap of a caught fish followed by a bright cheerful two-note marimba success jingle, crisp cartoon fishing catch, no voice",
+      "duration": 0.85,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_fish_catch.mp3",
+      "notes": "鲜鱼跃出水面钓获成功"
+    },
+
+    {
+      "name": "sfx_radio_tune",
+      "text": "Vintage shortwave field radio dial tuning static sweep with rapid morse-like electronic beeps locking onto a crisp clear signal ping, dry, no voice, no music",
+      "duration": 0.90,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_radio_tune.mp3",
+      "notes": "短波电台呼叫搜频"
+    },
+    {
+      "name": "sfx_hero_reveal",
+      "text": "Exciting stylized hero unlock reveal fanfare, dramatic rising shimmer swell bursting into a bold heroic brass and bright bell chord, celebratory cartoon gacha sting, no voice",
+      "duration": 1.60,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_hero_reveal.mp3",
+      "notes": "恭喜获得新英雄弹窗亮相"
+    },
+    {
+      "name": "sfx_equip_wear",
+      "text": "Tactile leather strap tighten and crisp heavy metal buckle clasp click-clack, gear armor equip foley, sharp attack, dry, no reverb, no music",
+      "duration": 0.36,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_equip_wear.mp3",
+      "notes": "阿澈换装/英雄穿戴装备与徽章/车库装武器"
+    },
+    {
+      "name": "sfx_hero_starup",
+      "text": "Radiant crystalline ascending arpeggio chimes swelling into a punchy bright golden star impact burst, hero promotion sound, clean, no voice",
+      "duration": 1.25,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_hero_starup.mp3",
+      "notes": "英雄升星与技能升级突破"
+    },
+
+    {
+      "name": "sfx_battle_start",
+      "text": "Punchy tactical skirmish start cue, two rapid military snare drum rolls slamming into a bold short brass horn call, energetic comic defense vibe, no voice",
+      "duration": 1.10,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_battle_start.mp3",
+      "notes": "哨卡迎击开战号角"
+    },
+    {
+      "name": "sfx_boss_warning",
+      "text": "Dramatic post-apocalyptic warning siren horn blast paired with a heavy booming giant footstep thud, tense cartoon boss arrival alert, no voice, no music",
+      "duration": 1.40,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_boss_warning.mp3",
+      "notes": "巨型Boss进场与尸潮警报"
+    },
+    {
+      "name": "sfx_atk_arrow",
+      "text": "Crisp taut crossbow bowstring twang and fast whistling arrow zip through air, sharp attack, short decay, dry, no reverb, no music",
+      "duration": 0.24,
+      "prompt_influence": 0.50,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_atk_arrow.mp3",
+      "notes": "林砚/青禾/哨塔射箭与箭雨"
+    },
+    {
+      "name": "sfx_atk_shotgun",
+      "text": "Punchy stylized cartoon double-barrel shotgun blast, tight crisp boom with metallic shell punch, short clean tail, dry, no reverb, no music",
+      "duration": 0.42,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_atk_shotgun.mp3",
+      "notes": "铁叔霰弹攻击与高爆霰弹绝技/皮卡机炮"
+    },
+    {
+      "name": "sfx_skill_shield_slam",
+      "text": "Heavy metal riot shield and fire axe slamming violently into the ground, deep seismic thump with ringing steel shockwave impact, punchy comic combat skill, no music",
+      "duration": 0.75,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_shield_slam.mp3",
+      "notes": "大锤路牌重盾震击 & 雷猛狂风破障斩"
+    },
+    {
+      "name": "sfx_skill_fire",
+      "text": "Glass Molotov bottle shattering cleanly immediately igniting a fierce roaring burst of flame whoosh, crisp fire bomb skill foley, no music, no voice",
+      "duration": 0.85,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_fire.mp3",
+      "notes": "小棠高爆燃烧瓶绝技"
+    },
+    {
+      "name": "sfx_skill_frost",
+      "text": "Crisp glass cryo canister pop followed by shimmering icy wind blast and rapid cracking freezing ice crystals forming, frost freeze skill sound, no music",
+      "duration": 0.80,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_frost.mp3",
+      "notes": "青禾霜寒捕兽夹阵 & 车载急冻"
+    },
+    {
+      "name": "sfx_skill_electric",
+      "text": "High-voltage Tesla coil electric arc discharge cracking and zapping rapidly with energetic snappy lightning sparks, comic electromagnetic storm skill, no music",
+      "duration": 0.85,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_electric.mp3",
+      "notes": "周博士超载电磁风暴 & 车载电弧"
+    },
+    {
+      "name": "sfx_skill_heal",
+      "text": "Warm soothing magical herbal heal chime, soft rising shimmering bells and gentle airy protective shield glow swell, comforting game heal skill, no voice",
+      "duration": 0.85,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_heal.mp3",
+      "notes": "老陈头战地急救热汤治疗护盾"
+    },
+    {
+      "name": "sfx_skill_grapple",
+      "text": "Mechanical winch launching metallic grappling hook with rattling steel chain zip and sharp metallic latch yank, punchy grapple hook skill, dry, no music",
+      "duration": 0.65,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_skill_grapple.mp3",
+      "notes": "阿飒飞爪夺命钩"
+    },
+    {
+      "name": "sfx_zombie_death",
+      "text": "Cartoon enemy knocked out and tumbling down, soft hollow wooden thud followed by a playful brief rattling collapse and puffy impact, crisp non-gory arcade defeat foley, dry, no voice, no music",
+      "duration": 0.42,
+      "prompt_influence": 0.42,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_zombie_death.mp3",
+      "notes": "丧尸被消灭倒地"
+    },
+    {
+      "name": "sfx_battle_victory",
+      "text": "Upbeat triumphant cartoon game stage victory fanfare, energetic acoustic guitar strum, crisp snare roll and celebratory heroic brass major chord resolution, bright and rewarding, no voice",
+      "duration": 2.10,
+      "prompt_influence": 0.42,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_battle_victory.mp3",
+      "notes": "哨卡战斗胜利结算"
+    },
+    {
+      "name": "sfx_battle_defeat",
+      "text": "Short stylized cartoon game defeat sting, muted low brass and acoustic guitar descending minor cadence resolving softly, disappointed yet playful, no voice",
+      "duration": 1.85,
+      "prompt_influence": 0.42,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_battle_defeat.mp3",
+      "notes": "哨卡战败/丧尸城紧急弹射结算"
+    },
+
+    {
+      "name": "sfx_truck_nitro",
+      "text": "Turbocharged pickup truck nitro boost ignition, rising turbine whine blasting into a fiery jet exhaust whoosh and revving engine surge, exhilarating arcade boost, no music",
+      "duration": 1.20,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_truck_nitro.mp3",
+      "notes": "皮卡氮气加速与黄金推土机开启"
+    },
+    {
+      "name": "sfx_truck_ram",
+      "text": "Heavy armored truck steel bumper smashing through wooden barricade and knocking target flying, punchy metallic crunch and woody smash impact, dry, no reverb, no music",
+      "duration": 0.36,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_truck_ram.mp3",
+      "notes": "皮卡撞飞丧尸与撞碎路障"
+    },
+    {
+      "name": "sfx_barrel_explode",
+      "text": "Punchy cartoon fuel barrel explosion, tight deep low-end kaboom blast with crisp flying debris pop and short fire crackle tail, arcade explosive impact, no music",
+      "duration": 0.95,
+      "prompt_influence": 0.48,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_barrel_explode.mp3",
+      "notes": "油桶爆炸/自爆尸/地雷引爆"
+    },
+    {
+      "name": "sfx_city_loot_fly",
+      "text": "Crisp playful cartoon loot parcel zipping rapidly into cargo bay with a bright buoyant pop-ding, addictive pickup feedback, sharp attack, dry, no reverb",
+      "duration": 0.26,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_city_loot_fly.mp3",
+      "notes": "丧尸城包裹飞入货厢（连击升调）"
+    },
+    {
+      "name": "sfx_overclock_pop",
+      "text": "Crisp sci-fi mechanical supply pod hatch unlock hiss followed by bright energetic electronic power-up chime, roguelike upgrade choice popup sound, no voice",
+      "duration": 0.65,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_overclock_pop.mp3",
+      "notes": "丧尸城超频空投三选一弹出"
+    },
+    {
+      "name": "sfx_extract_success",
+      "text": "Bold cheerful rugged truck air horn double honk followed by a bright victorious celebratory brass chime, successful loot extraction sting, no voice",
+      "duration": 1.50,
+      "prompt_influence": 0.45,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_extract_success.mp3",
+      "notes": "驶出绿色高速撤离闸口成功满载而归"
+    }
+  ]
+}

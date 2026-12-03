@@ -99,11 +99,11 @@ def main():
     opts.name_legacy = True
 
     font = TTFont(str(SRC_FONT), fontNumber=0)
+    # 必须先将可变字体实例化为静态 wght=800，再做子集裁剪，避免新版本 fontTools 先裁剪后实例化导致 Unity FreeType 无法加载字形！
+    instancer.instantiateVariableFont(font, {"wght": 800}, inplace=True, updateFontNames=False)
     subsetter = subset.Subsetter(options=opts)
     subsetter.populate(text=sorted_text)
     subsetter.subset(font)
-
-    instancer.instantiateVariableFont(font, {"wght": 700}, inplace=True, updateFontNames=False)
 
     family = "Mori Sans SC"
     style = "Bold"

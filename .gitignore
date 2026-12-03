@@ -32,6 +32,10 @@ sysinfo.txt
 .DS_Store
 node_modules/
 *.local
+.env
+.env.*
+.cdn_secret
+tools/.cdn_secret
 npm-debug.log*
 
 # 微信小游戏导出产物与转换 SDK 本地包
@@ -41,4 +45,7 @@ npm-debug.log*
 
 # 本地自检截图与临时缓存
 /Screenshots/
+/Assets/Screenshots/
+/Assets/Screenshots.meta
 /game_assets_tmp/
+__pycache__/

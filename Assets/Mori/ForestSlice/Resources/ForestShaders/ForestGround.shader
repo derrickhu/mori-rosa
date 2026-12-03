@@ -9,11 +9,13 @@ Shader "Mori/ForestGround"
         _Mask ("Forest Mask (R=edge, G=deep)", 2D) = "black" {}
         _Tiling ("World Units Per Repeat", Float) = 4
         _SunOffset ("Sun UV Offset", Vector) = (0.003, 0.013, 0, 0)
-        _BankCol ("Bank", Color) = (0.42,0.36,0.25,1)
-        _WaterCol ("Water", Color) = (0.36,0.52,0.52,1)
-        _DeepCol ("Deep Water", Color) = (0.24,0.38,0.42,1)
-        _InkCol ("Ink", Color) = (0.17,0.13,0.11,1)
-        _UnderCol ("Deep Forest Floor", Color) = (0.15,0.14,0.09,1)
+        _GroundTint ("Ground Tint", Color) = (0.86, 0.90, 0.88, 1)
+        _SatScale ("Saturation", Range(0, 1.5)) = 0.78
+        _BankCol ("Bank", Color) = (0.36, 0.38, 0.34, 1)
+        _WaterCol ("Water", Color) = (0.34, 0.58, 0.62, 1)
+        _DeepCol ("Deep Water", Color) = (0.20, 0.40, 0.48, 1)
+        _InkCol ("Ink", Color) = (0.14, 0.14, 0.16, 1)
+        _UnderCol ("Deep Forest Floor", Color) = (0.11, 0.16, 0.15, 1)
     }
     SubShader
     {
@@ -33,6 +35,8 @@ Shader "Mori/ForestGround"
             sampler2D _Mask;
             float _Tiling;
             float4 _SunOffset;
+            fixed4 _GroundTint;
+            float _SatScale;
             fixed4 _BankCol, _WaterCol, _DeepCol, _InkCol, _UnderCol;
 
             struct a2v { float4 vertex : POSITION; float2 uv : TEXCOORD0; };
@@ -65,18 +69,20 @@ Shader "Mori/ForestGround"
                 float water = smoothstep(0.50, 0.53, rr) * riverVis;
                 float ink = smoothstep(0.47, 0.50, rr) * (1.0 - smoothstep(0.53, 0.56, rr)) * riverVis;
 
-                fixed3 col = lerp(d.rgb, _BankCol.rgb * (0.85 + 0.3 * n), bank * 0.85);
+                float luma = dot(d.rgb, fixed3(0.299, 0.587, 0.114));
+                fixed3 baseCol = lerp(fixed3(luma, luma, luma), d.rgb, _SatScale) * _GroundTint.rgb;
+                fixed3 col = lerp(baseCol, _BankCol.rgb * (0.85 + 0.3 * n), bank * 0.85);
 
                 float flow = sin(i.wp.x * 5.0 - i.wp.y * 2.0 + _Time.y * 1.4 + n * 5.0);
                 fixed3 w = lerp(_WaterCol.rgb, _DeepCol.rgb, smoothstep(0.62, 0.95, r));
-                w += smoothstep(0.93, 1.0, flow) * 0.10;
+                w += smoothstep(0.90, 1.0, flow) * 0.14;
                 col = lerp(col, w, water);
                 col = lerp(col, _InkCol.rgb, ink * 0.85);
 
-                // 1) 林缘两阶赛璐璐地面投影带（树根稳稳踩在这片暖暗土地上）
+                // 1) 林缘两阶冷松林赛璐璐地面投影带（冷暖分离托起暖色建筑与英雄）
                 float rim = max(m, mSun);
                 float cel = smoothstep(0.36, 0.45, rim + (n - 0.5) * 0.08);
-                col = lerp(col, col * fixed3(0.76, 0.72, 0.60), cel * (1.0 - water * 0.65));
+                col = lerp(col, col * fixed3(0.66, 0.72, 0.74), cel * (1.0 - water * 0.65));
 
                 // 2) 深林腐殖暗底：仅从第 2 排树后方 (deep > 0.22) 渐变压暗，绝不伸到第 1 排树根前方
                 float under = smoothstep(0.22, 0.74, deep + (n - 0.5) * 0.06);

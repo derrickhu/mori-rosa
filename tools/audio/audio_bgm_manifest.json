@@ -1,0 +1,39 @@
+{
+  "defaults": {
+    "model": "lyria-3-clip-preview",
+    "bitrate": "128k",
+    "negative": "vocals, singing, lyrics, humming, choir, speech, guzheng, erhu, dizi, bamboo flute, music box, hand claps, dubstep, modern EDM drop, harsh screeching synth"
+  },
+  "tracks": [
+    {
+      "name": "bgm_camp_day",
+      "model": "lyria-3-pro-preview",
+      "text": "Playful warm cartoon survival camp builder underscore, instrumental. Plucky acoustic steel-string guitar fingerpicking, bouncy warm upright bass, gentle wooden marimba accents, soft cozy accordion chords, light brush snare and subtle shaker groove. Sunny mountain pine forest outpost mood, industrious and quirky, short intro, long steady loopable middle section, 96 BPM, F major, instrumental only.",
+      "output": "raw_bgm/bgm_camp_day.mp3"
+    },
+    {
+      "name": "bgm_camp_fishing",
+      "model": "lyria-3-clip-preview",
+      "text": "Relaxed cozy riverside fishing cartoon game underscore, instrumental. Gentle fingerpicked acoustic guitar, bright soft wooden marimba arpeggios, warm sustained cello harmony, very subtle soft woodblock pulse. Peaceful mountain stream atmosphere, calm and pleasant, steady loopable groove, 78 BPM, C major, instrumental only.",
+      "output": "raw_bgm/bgm_camp_fishing.mp3"
+    },
+    {
+      "name": "bgm_tactical_battle",
+      "model": "lyria-3-clip-preview",
+      "text": "Energetic stylized comic zombie defense battle game music, instrumental. Driving syncopated acoustic and crunchy electric guitar riffs, tight punchy snare drum march, bold electric bassline, crisp brass stabs and timpani accents. Exciting tactical skirmish energy, punchy and heroic, steady loopable groove, 124 BPM, D minor, instrumental only.",
+      "output": "raw_bgm/bgm_tactical_battle.mp3"
+    },
+    {
+      "name": "bgm_boss_crisis",
+      "model": "lyria-3-clip-preview",
+      "text": "Intense stylized comic boss fight and zombie horde siege game music, instrumental. Aggressive rhythmic electric guitar power chords, heavy pounding double kick drums and metallic percussion hits, menacing low brass swells, urgent chromatic bass ostinato. High stakes boss showdown, dramatic and driving, steady loopable groove, 136 BPM, C minor, instrumental only.",
+      "output": "raw_bgm/bgm_boss_crisis.mp3"
+    },
+    {
+      "name": "bgm_city_scavenge",
+      "model": "lyria-3-pro-preview",
+      "text": "Adrenaline post-apocalyptic road-trip comic action game music, instrumental. Swaggering blues slide electric guitar riff blended with bright acoustic strum, roaring bassline, punchy rock drum kit driving forward, cheeky brass horn hits. Wild armored pickup truck scavenging through a cartoon wasteland city, exhilarating and fun, short intro, long steady loopable middle section, 132 BPM, E mixolydian blues, instrumental only.",
+      "output": "raw_bgm/bgm_city_scavenge.mp3"
+    }
+  ]
+}

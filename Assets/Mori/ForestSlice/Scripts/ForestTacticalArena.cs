@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -330,7 +331,7 @@ namespace Mori.ForestSlice
         sealed class WorldTextPopup
         {
             public RectTransform rt;
-            public Text textComp;
+            public TextMeshProUGUI textComp;
             public Vector2 startLocal;
             public Color baseColor;
             public float baseScale;
@@ -403,9 +404,10 @@ namespace Mori.ForestSlice
         Color _savedCamBg;
         float _camShakeTimer;
         float _camShakeMag;
+        float _hitstopTimer;
         float _queuedHpSum;
 
-        // 共享程序化精灵缓存（零额外 IO，确保特效/血条/跳尸预警圈/治疗数字 100% 清晰锐利）
+        // 共享程序化与手绘漫画序列帧精灵缓存
         static Sprite _spWhiteQuad;
         static Sprite _spWhiteLeftBar;
         static Sprite _spShadowOval;
@@ -419,6 +421,8 @@ namespace Mori.ForestSlice
         static Sprite _spHookClaw;
         static Sprite _spFrostCircle;
         static Sprite _spLightningSeg;
+        static readonly Sprite[] _spComicLightnings = new Sprite[3];
+        static readonly Sprite[] _spComicSlashes = new Sprite[3];
         static readonly Dictionary<char, Sprite> _glyphSprites = new Dictionary<char, Sprite>(16);
 
         public bool IsBattleActive { get; private set; }
@@ -496,6 +500,7 @@ namespace Mori.ForestSlice
             LastResult = default;
             _camShakeTimer = 0f;
             _camShakeMag = 0f;
+            _hitstopTimer = 0f;
             _battleRng = new System.Random(10007 + clampedStage * 7919 + _sim.CalcDeployedSquadPower() * 13);
 
             RefreshBackdropAndGridDecals();
@@ -597,6 +602,14 @@ namespace Mori.ForestSlice
             if (IsResultPending)
             {
                 TickPostBattleIdle(dt);
+                LockCameraToArena(cam);
+                return;
+            }
+
+            if (_hitstopTimer > 0f)
+            {
+                _hitstopTimer = Mathf.Max(0f, _hitstopTimer - dt);
+                TickVisualOnlyPopupsAndFx(dt);
                 LockCameraToArena(cam);
                 return;
             }
@@ -1438,6 +1451,7 @@ namespace Mori.ForestSlice
             else if (h.heroId == "qinghe")
             {
                 // 青禾（射程 4 · 寒霜猎手）：发射冰青色霜冻弩矢；2★ 解锁【霜冻迟缓】减速减攻速 25% 持续 2.8s！
+                if (!_isFastSimulating) ForestAudioManager.Play(GameSfx.AtkArrow, 0.56f, 0.08f, 0.12f);
                 h.atkCooldown = 0.80f;
                 h.lungeOffset = new Vector2(h.facingRight ? -0.05f : 0.05f, 0f);
                 AddHeroRage(h, 0.16f);
@@ -1574,6 +1588,8 @@ namespace Mori.ForestSlice
 
         void FireTieShuBuckshotSpread(HeroUnit h, EnemyUnit target, bool isDoubleBarrelBonus)
         {
+            if (!_isFastSimulating)
+                ForestAudioManager.Play(GameSfx.AtkShotgun, isDoubleBarrelBonus ? 0.80f : 0.62f, 0.07f, 0.12f);
             Vector2 muzzle = h.pos + new Vector2(h.facingRight ? 0.28f : -0.28f, 0.40f);
             h.lungeOffset = new Vector2(h.facingRight ? (isDoubleBarrelBonus ? -0.14f : -0.09f) : (isDoubleBarrelBonus ? 0.14f : 0.09f), 0f);
 
@@ -1627,6 +1643,19 @@ namespace Mori.ForestSlice
             // 脚下金色大招爆发波纹
             SpawnTransientFx(_spShockRing, h.pos + new Vector2(0f, 0.08f), h.pos + new Vector2(0f, 0.08f),
                 0.35f, 1.45f, new Color(1f, 0.84f, 0.24f, 0.90f), 0.28f, sortOrder: 2350);
+
+            if (!_isFastSimulating)
+            {
+                if (h.heroId == "asa") ForestAudioManager.Play(GameSfx.SkillGrapple, 0.90f, 0.04f, 0.10f);
+                else if (h.heroId == "qinghe") ForestAudioManager.Play(GameSfx.SkillFrost, 0.88f, 0.04f, 0.10f);
+                else if (h.heroId == "zhoudr") ForestAudioManager.Play(GameSfx.SkillElectric, 0.88f, 0.05f, 0.10f);
+                else if (h.heroId == "dachui" || h.roleId == 1) ForestAudioManager.Play(GameSfx.SkillShieldSlam, 0.92f, 0.04f, 0.10f);
+                else if (h.roleId == 2 || h.heroId == "xiaotang") ForestAudioManager.Play(GameSfx.SkillFire, 0.90f, 0.04f, 0.10f);
+                else if (h.roleId == 3 || h.heroId == "linyan") ForestAudioManager.Play(GameSfx.AtkArrow, 0.92f, 0.06f, 0.08f);
+                else if (h.roleId == 4 || h.heroId == "tieshu") ForestAudioManager.Play(GameSfx.AtkShotgun, 0.92f, 0.05f, 0.10f);
+                else if (h.roleId == 5 || h.heroId == "laochentou") ForestAudioManager.Play(GameSfx.SkillHeal, 0.90f, 0.03f, 0.12f);
+                else ForestAudioManager.Play(GameSfx.SkillShieldSlam, 0.90f, 0.06f, 0.10f);
+            }
 
             if (h.heroId == "asa")
             {
@@ -2340,6 +2369,8 @@ namespace Mori.ForestSlice
         void SpawnEnemyInstance(QueuedEnemySpec q)
         {
             bool isBoss = q.kind == EnemyKind.GiantBoss;
+            if (isBoss && !_isFastSimulating)
+                ForestAudioManager.Play(GameSfx.BossWarning, 0.90f, 0.02f, 0.40f);
             float jitterY = ((float)_battleRng.NextDouble() - 0.5f) * 0.36f;
             float inwardOffset = (float)_battleRng.NextDouble() * 0.10f;
             float startX = isBoss ? 2.95f : (3.05f - inwardOffset);
@@ -3149,6 +3180,22 @@ namespace Mori.ForestSlice
             float finalDmg = Mathf.Max(1f, rawDmg * bonusMul * mit);
             z.hp = Mathf.Max(0f, z.hp - finalDmg);
             z.hitFlashTimer = 0.11f;
+            if (!_isFastSimulating)
+            {
+                if (isCrit)
+                {
+                    ForestAudioManager.Play(GameSfx.CombatCrit, 0.75f, 0.06f, 0.07f);
+                    _hitstopTimer = Mathf.Max(_hitstopTimer, 0.04f);
+                    TriggerMicroShake(0.14f, 0.08f);
+                    Sprite slashSp = _spComicSlashes[_battleRng.Next(_spComicSlashes.Length)] ?? _spCleaveWave;
+                    SpawnTransientFx(slashSp, z.pos + new Vector2(0f, 0.42f), z.pos + new Vector2(0.08f, 0.50f),
+                        0.72f, 1.18f, new Color(1f, 0.92f, 0.46f, 1f), 0.18f, 3250);
+                }
+                else
+                {
+                    ForestAudioManager.Play(GameSfx.CombatHit, 0.55f, 0.08f, 0.07f);
+                }
+            }
 
             if (knockbackX > 0.001f)
             {
@@ -3205,6 +3252,7 @@ namespace Mori.ForestSlice
 
                 if (!_isFastSimulating)
                 {
+                    ForestAudioManager.Play(GameSfx.ZombieDeath, 0.62f, 0.10f, 0.14f);
                     SpawnTransientFx(_spShockRing, z.pos + new Vector2(0f, 0.24f), z.pos + new Vector2(0f, 0.24f),
                         0.20f, z.kind == EnemyKind.GiantBoss ? 1.35f : 0.65f,
                         new Color(1f, 0.92f, 0.76f, 0.72f), 0.20f, sortOrder: 2500);
@@ -4054,20 +4102,17 @@ namespace Mori.ForestSlice
             rt.anchoredPosition = localPos * 100f;
             rt.localScale = new Vector3(scale, scale, 1f);
 
-            var txt = go.AddComponent<Text>();
-            txt.font = ForestComicUiSkin.UiFont;
+            var txt = go.AddComponent<TextMeshProUGUI>();
+            if (ForestComicUiSkin.UiTmpFont != null) txt.font = ForestComicUiSkin.UiTmpFont;
+            ForestUiWidgets.SetComicOutline(txt, true);
             txt.fontSize = 26;
-            txt.fontStyle = FontStyle.Bold;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.fontStyle = FontStyles.Bold;
+            txt.alignment = TextAlignmentOptions.Center;
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
             txt.raycastTarget = false;
             txt.text = content;
             txt.color = textColor;
-
-            var outline = go.AddComponent<Outline>();
-            outline.effectColor = new Color(0.08f, 0.06f, 0.12f, 0.96f);
-            outline.effectDistance = new Vector2(2.2f, -2.2f);
 
             _textPopups.Add(new WorldTextPopup
             {
@@ -4129,8 +4174,9 @@ namespace Mori.ForestSlice
 
         void SpawnChainLightningArcFx(Vector2 fromLocal, Vector2 toLocal)
         {
-            SpawnSegmentLineFx(_spLightningSeg, fromLocal, toLocal, new Color(0.62f, 0.38f, 1f, 0.90f), 1.38f, 0.26f, sortOrder: 2910);
-            SpawnSegmentLineFx(_spLightningSeg, fromLocal, toLocal, new Color(0.62f, 0.96f, 1f, 1f), 0.82f, 0.24f, sortOrder: 2915);
+            Sprite bolt = _spComicLightnings[_battleRng.Next(_spComicLightnings.Length)] ?? _spLightningSeg;
+            SpawnSegmentLineFx(bolt, fromLocal, toLocal, new Color(0.72f, 0.52f, 1f, 0.94f), 1.46f, 0.26f, sortOrder: 2910);
+            SpawnSegmentLineFx(bolt, fromLocal, toLocal, new Color(0.68f, 0.96f, 1f, 1f), 0.88f, 0.24f, sortOrder: 2915);
         }
 
         void SpawnSegmentLineFx(Sprite sp, Vector2 fromLocal, Vector2 toLocal, Color col, float thickness, float dur, int sortOrder)
@@ -4436,6 +4482,13 @@ namespace Mori.ForestSlice
             if (_spHookClaw == null) _spHookClaw = BuildHookClawSprite(48);
             if (_spFrostCircle == null) _spFrostCircle = BuildFrostCircleSprite(128);
             if (_spLightningSeg == null) _spLightningSeg = BuildLightningSegmentSprite(96, 28);
+            for (int k = 0; k < 3; k++)
+            {
+                if (_spComicLightnings[k] == null)
+                    _spComicLightnings[k] = ForestArt.Get("vfx_comic_lightning_" + k, () => _spLightningSeg);
+                if (_spComicSlashes[k] == null)
+                    _spComicSlashes[k] = ForestArt.Get("vfx_comic_slash_" + k, () => _spCleaveWave);
+            }
             if (_glyphSprites.Count == 0) BuildBitmapNumberGlyphs();
         }
 

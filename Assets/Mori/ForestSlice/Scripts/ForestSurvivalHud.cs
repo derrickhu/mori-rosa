@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -22,7 +23,7 @@ namespace Mori.ForestSlice
         {
             public RectTransform rt;
             public Image icon;
-            public Text text;
+            public TextMeshProUGUI text;
             public CanvasGroup cg;
             public SurvRes res;
             public float age;
@@ -41,7 +42,7 @@ namespace Mori.ForestSlice
         sealed class WorldTextToast
         {
             public RectTransform rt;
-            public Text txt;
+            public TextMeshProUGUI txt;
             public Vector2 startPos;
             public float age;
         }
@@ -52,9 +53,9 @@ namespace Mori.ForestSlice
             public Image bg;
             public Image icon;
             public Image icon2;
-            public Text label;
-            public Text subTxt1;
-            public Text subTxt2;
+            public TextMeshProUGUI label;
+            public TextMeshProUGUI subTxt1;
+            public TextMeshProUGUI subTxt2;
             public Button btn;
             public Action onClick;
         }
@@ -69,11 +70,28 @@ namespace Mori.ForestSlice
 
         GameObject _worldTrackLayer;
         GameObject _mainHudLayer;
+        Transform _fxOverlayLayer;
 
-        // 顶栏与左侧精简资源栈
+        // 顶栏与左侧精简资源栈（750 Width-First + 安全区 + 可折叠侧滑资源条）
         public static float EditorTopSafePadOverride;
         float _topSafePad;
-        Text _lvStarTxt, _xpBarTxt, _popTxt, _coinTxt, _blueprintTxt, _storageCapTxt, _orderBadgeCntTxt;
+        float _capsuleClearPad;
+        float _bottomSafePad;
+        bool _resDrawerExpanded;
+        GameObject _resDrawerContainerGo;
+        TextMeshProUGUI _resDrawerToggleTxt;
+        RectTransform _resDrawerToggleRt;
+        int _avatarTapCount;
+        float _avatarLastTapTime;
+
+        // RefreshMainHud 脏标记缓存（避免每帧重复字符串分配 GC）
+        int _cacheLv = -1, _cacheXp = -1, _cacheXpNeed = -1, _cachePop = -1, _cachePopCap = -1;
+        int _cacheCoins = -1, _cacheBp = -1, _cacheStock = -1, _cacheCap = -1, _cacheMorale = -1;
+        int _cacheReadyOrders = -1, _cacheSatToday = -1, _cacheQuestIdx = -1, _cacheQuestCur = -1, _cacheQuestMax = -1;
+        bool _cacheQuestDone;
+        readonly Dictionary<SurvRes, int> _cacheResVals = new Dictionary<SurvRes, int>();
+        int _lastHordeSec = -1;
+        TextMeshProUGUI _lvStarTxt, _xpBarTxt, _popTxt, _coinTxt, _blueprintTxt, _storageCapTxt, _orderBadgeCntTxt;
         Image _xpFillImg;
         GameObject _leaderAlertDot;
         Image _topLeftLeaderBustImg;
@@ -84,19 +102,19 @@ namespace Mori.ForestSlice
         RectTransform _rightOrderEntryRt;
         GameObject _orderRightDot;
         RectTransform _caravanEntryRt;
-        Text _caravanSubTxt;
+        TextMeshProUGUI _caravanSubTxt;
         GameObject _caravanRedDot;
         readonly Dictionary<SurvRes, RectTransform> _resPillRts = new Dictionary<SurvRes, RectTransform>();
-        readonly Dictionary<SurvRes, Text> _resPillTxts = new Dictionary<SurvRes, Text>();
+        readonly Dictionary<SurvRes, TextMeshProUGUI> _resPillTxts = new Dictionary<SurvRes, TextMeshProUGUI>();
         readonly Dictionary<SurvRes, float> _resPulseTimers = new Dictionary<SurvRes, float>();
 
         // 左侧尸潮挂件、左下任务浮窗、底部 6 宫格 Dock
         GameObject _hordeBadgeGo;
-        Text _hordeBadgeTimerTxt;
+        TextMeshProUGUI _hordeBadgeTimerTxt;
         Image _questCardBg, _questCheckImg, _questFillImg;
-        Text _questTitleTxt;
+        TextMeshProUGUI _questTitleTxt;
         GameObject _questRewardTagGo;
-        Text _questRewardTxt;
+        TextMeshProUGUI _questRewardTxt;
         float _questPulseTimer;
         readonly Button[] _dockBtns = new Button[6];
         readonly Image[] _dockLocks = new Image[6];
@@ -105,38 +123,38 @@ namespace Mori.ForestSlice
         // 建筑脚下轻气泡圆钮菜单
         CampNode _footMenuNode;
         RectTransform _footMenuRt;
-        Text _footTitleTxt, _footRateTxt;
+        TextMeshProUGUI _footTitleTxt, _footRateTxt;
         Button _footBtnPrimary, _footBtnSecondary;
         Image _footIconPrimary, _footIconSecondary;
-        Text _footLblPrimary, _footLblSecondary;
+        TextMeshProUGUI _footLblPrimary, _footLblSecondary;
 
         // 破框立体建造/升级确认卡（支持 5 行条件 + 缺料一键跳转 + 底部星级上限红字）
         GameObject _buildCardModal;
         CampNode _pendingBuildNode;
         Image _bcIllustImg, _bcBenefitIcon;
-        Text _bcTitleTxt, _bcDescTxt, _bcBenefitNameTxt, _bcBenefitFromTxt, _bcBenefitToTxt, _bcTimeTxt, _bcLvGateRedTxt, _bcBtnLbl;
+        TextMeshProUGUI _bcTitleTxt, _bcDescTxt, _bcBenefitNameTxt, _bcBenefitFromTxt, _bcBenefitToTxt, _bcTimeTxt, _bcLvGateRedTxt, _bcBtnLbl;
         Button _bcConfirmBtn;
         readonly GameObject[] _bcCostRows = new GameObject[5];
         readonly Image[] _bcCostIcons = new Image[5];
         readonly Button[] _bcCostIconBtns = new Button[5];
-        readonly Text[] _bcCostTxts = new Text[5];
+        readonly TextMeshProUGUI[] _bcCostTxts = new TextMeshProUGUI[5];
         readonly Image[] _bcCostChecks = new Image[5];
         readonly Button[] _bcJumpBtns = new Button[5];
-        readonly Text[] _bcJumpLbls = new Text[5];
+        readonly TextMeshProUGUI[] _bcJumpLbls = new TextMeshProUGUI[5];
 
         // 物品来源小浮窗 & 【获取途径】路由弹窗（叠在建造卡上方或独立打开！）
         GameObject _itemTipPopup;
         Image _itIcon;
-        Text _itNameTxt, _itOwnTxt, _itSourceTxt;
+        TextMeshProUGUI _itNameTxt, _itOwnTxt, _itSourceTxt;
         Action _itGoAction;
 
         GameObject _sourceRouteModal;
         Image _srIcon;
-        Text _srNameTxt, _srOwnTxt;
+        TextMeshProUGUI _srNameTxt, _srOwnTxt;
         readonly GameObject[] _srRows = new GameObject[3];
         readonly Image[] _srRowIcons = new Image[3];
-        readonly Text[] _srRowTitles = new Text[3];
-        readonly Text[] _srRowLockTxts = new Text[3];
+        readonly TextMeshProUGUI[] _srRowTitles = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _srRowLockTxts = new TextMeshProUGUI[3];
         readonly Button[] _srRowBtns = new Button[3];
         readonly Action[] _srRowActions = new Action[3];
 
@@ -144,169 +162,169 @@ namespace Mori.ForestSlice
         GameObject _workshopDrawer;
         CampNode _activeWorkshop;
         int _selectedRecipeIdx;
-        Text _wsTitleTxt, _wsSelNameTxt, _wsSelStockTxt, _wsTimeTxt, _wsBtnLbl;
+        TextMeshProUGUI _wsTitleTxt, _wsSelNameTxt, _wsSelStockTxt, _wsTimeTxt, _wsBtnLbl;
         Image _wsSelBigIcon, _wsReqIcon1, _wsReqIcon2, _wsReqIcon3;
-        Text _wsReqTxt1, _wsReqTxt2, _wsReqTxt3;
+        TextMeshProUGUI _wsReqTxt1, _wsReqTxt2, _wsReqTxt3;
         Button _wsReqBtn1, _wsReqBtn2, _wsReqBtn3;
         Button _wsProduceBtn, _wsUpgradeMiniBtn;
         readonly Image[] _wsQueueSlotBgs = new Image[5];
         readonly Image[] _wsQueueIcons = new Image[5];
-        readonly Text[] _wsQueueTimers = new Text[5];
+        readonly TextMeshProUGUI[] _wsQueueTimers = new TextMeshProUGUI[5];
         GameObject _wsSpeedUpPill;
         readonly GameObject[] _wsRecipeSlots = new GameObject[4];
         readonly Image[] _wsRecipeFrames = new Image[4];
         readonly Image[] _wsRecipeIcons = new Image[4];
         readonly Image[] _wsRecipeLocks = new Image[4];
-        readonly Text[] _wsRecipeSubTxts = new Text[4];
+        readonly TextMeshProUGUI[] _wsRecipeSubTxts = new TextMeshProUGUI[4];
 
         // 三槽并行【四维居民生计订单板】抽屉
         GameObject _residentDrawer;
-        Text _resMoodTxt, _resRefreshBtnLbl;
+        TextMeshProUGUI _resMoodTxt, _resRefreshBtnLbl;
         Image _resMoodFill;
         readonly Image[] _ordBusts = new Image[3];
-        readonly Text[] _ordTitles = new Text[3];
-        readonly Text[] _ordComplaints = new Text[3];
-        readonly Text[] _ordRewards = new Text[3];
+        readonly TextMeshProUGUI[] _ordTitles = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _ordComplaints = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _ordRewards = new TextMeshProUGUI[3];
         readonly Image[] _ordReqIco1 = new Image[3];
-        readonly Text[] _ordReqTxt1 = new Text[3];
+        readonly TextMeshProUGUI[] _ordReqTxt1 = new TextMeshProUGUI[3];
         readonly Button[] _ordReqBtn1 = new Button[3];
         readonly GameObject[] _ordReqBox2 = new GameObject[3];
         readonly Image[] _ordReqIco2 = new Image[3];
-        readonly Text[] _ordReqTxt2 = new Text[3];
+        readonly TextMeshProUGUI[] _ordReqTxt2 = new TextMeshProUGUI[3];
         readonly Button[] _ordReqBtn2 = new Button[3];
         readonly Button[] _ordDeliverBtns = new Button[3];
-        readonly Text[] _ordDeliverLbls = new Text[3];
+        readonly TextMeshProUGUI[] _ordDeliverLbls = new TextMeshProUGUI[3];
 
         // 【短波电台 · 山口行商驿站】大宗贸易弹窗
         GameObject _caravanModal;
-        Text _cvSubTxt;
+        TextMeshProUGUI _cvSubTxt;
         readonly Image[] _cvIcons = new Image[3];
-        readonly Text[] _cvTitles = new Text[3];
-        readonly Text[] _cvNeedTxts = new Text[3];
-        readonly Text[] _cvRewardTxts = new Text[3];
+        readonly TextMeshProUGUI[] _cvTitles = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _cvNeedTxts = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _cvRewardTxts = new TextMeshProUGUI[3];
         readonly Button[] _cvTradeBtns = new Button[3];
-        readonly Text[] _cvTradeLbls = new Text[3];
+        readonly TextMeshProUGUI[] _cvTradeLbls = new TextMeshProUGUI[3];
 
         // 全屏《尸潮来袭》漫画海报
         GameObject _crisisModal;
-        Text _crisisTimerBigTxt, _crisisTask1Txt, _crisisTask2Txt;
+        TextMeshProUGUI _crisisTimerBigTxt, _crisisTask1Txt, _crisisTask2Txt;
 
         // 等级提升解锁弹窗
         GameObject _levelUpModal;
-        Text _lvUpNumTxt;
+        TextMeshProUGUI _lvUpNumTxt;
         readonly GameObject[] _lvUpUnlockCards = new GameObject[3];
         readonly Image[] _lvUpUnlockIcons = new Image[3];
-        readonly Text[] _lvUpUnlockNames = new Text[3];
+        readonly TextMeshProUGUI[] _lvUpUnlockNames = new TextMeshProUGUI[3];
 
         // 新英雄高光与双页签【英雄委任(6大岗位多槽) / 英雄养成(升级·升星·防具换装)】面板
         GameObject _heroSpotlightModal;
         Image _heroSpotSunburst, _heroSpotBust;
-        Text _heroSpotNameTxt, _heroSpotRoleTxt, _heroSpotBuffTxt;
+        TextMeshProUGUI _heroSpotNameTxt, _heroSpotRoleTxt, _heroSpotBuffTxt;
 
         GameObject _heroAssignModal;
         int _heroActiveTab; // 0 = 英雄委任(水世界6岗位卡), 1 = 英雄养成(等级·星级·换装)
-        Text _haHeaderTitleTxt;
-        Text _haLeaderBannerTxt;
+        TextMeshProUGUI _haHeaderTitleTxt;
+        TextMeshProUGUI _haLeaderBannerTxt;
         Button _haTabBtn0, _haTabBtn1;
-        Text _haTabLbl0, _haTabLbl1;
+        TextMeshProUGUI _haTabLbl0, _haTabLbl1;
         GameObject _haDelegationPage, _haGrowthPage;
-        Text _haGrowthResTxt;
+        TextMeshProUGUI _haGrowthResTxt;
 
         // Tab 0: 6 大岗位多槽委任卡
-        readonly Text[] _delPostEffectTxts = new Text[6];
+        readonly TextMeshProUGUI[] _delPostEffectTxts = new TextMeshProUGUI[6];
         readonly GameObject[] _delPostLockedHintGos = new GameObject[6];
-        readonly Text[] _delPostLockedHintTxts = new Text[6];
+        readonly TextMeshProUGUI[] _delPostLockedHintTxts = new TextMeshProUGUI[6];
         readonly GameObject[,] _delSlotBoxes = new GameObject[6, 4];
         readonly Image[,] _delSlotFrames = new Image[6, 4];
         readonly Image[,] _delSlotBusts = new Image[6, 4];
         readonly Image[,] _delSlotLocks = new Image[6, 4];
-        readonly Text[,] _delSlotStarTags = new Text[6, 4];
-        readonly Text[,] _delSlotSubTxts = new Text[6, 4];
+        readonly TextMeshProUGUI[,] _delSlotStarTags = new TextMeshProUGUI[6, 4];
+        readonly TextMeshProUGUI[,] _delSlotSubTxts = new TextMeshProUGUI[6, 4];
 
         // Tab 1: 9 名幸存者英雄（3×3 三阵营矩阵）养成与防具换装行
         readonly GameObject[] _haRows = new GameObject[MaxHeroUiSlots];
         readonly Image[] _haRarityFrames = new Image[MaxHeroUiSlots];
         readonly Image[] _haBusts = new Image[MaxHeroUiSlots];
-        readonly Text[] _haStarBadges = new Text[MaxHeroUiSlots];
-        readonly Text[] _haNames = new Text[MaxHeroUiSlots];
-        readonly Text[] _haDescs = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _haStarBadges = new TextMeshProUGUI[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _haNames = new TextMeshProUGUI[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _haDescs = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly Button[] _haLvUpBtns = new Button[MaxHeroUiSlots];
-        readonly Text[] _haLvUpLbls = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _haLvUpLbls = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly Button[] _haStarUpBtns = new Button[MaxHeroUiSlots];
-        readonly Text[] _haStarUpLbls = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _haStarUpLbls = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly Button[,] _haSkinBtns = new Button[MaxHeroUiSlots, 3];
-        Text[,] _haSkinTexts;
+        TextMeshProUGUI[,] _haSkinTexts;
 
         // 1. 山口闯关战前海报 (_stagePosterModal / _wavePrepModal)
         GameObject _wavePrepModal;
-        Text _spStageBadgeTxt, _spStageTitleTxt, _spStageSubTxt;
+        TextMeshProUGUI _spStageBadgeTxt, _spStageTitleTxt, _spStageSubTxt;
         Image _spBossIconImg, _spThreatTag1Bg, _spThreatTag2Bg, _spPowerStatePillBg, _spMilestoneBg;
-        Text _spThreatTag1Txt, _spThreatTag2Txt, _spPowerCompareTxt, _spPowerStateTxt;
-        Text _spSquadSummaryTxt, _spSynergyStripTxt, _spMilestoneTxt;
+        TextMeshProUGUI _spThreatTag1Txt, _spThreatTag2Txt, _spPowerCompareTxt, _spPowerStateTxt;
+        TextMeshProUGUI _spSquadSummaryTxt, _spSynergyStripTxt, _spMilestoneTxt;
         readonly Image[] _spPreviewFrames = new Image[5];
         readonly Image[] _spPreviewBusts = new Image[5];
         readonly Image[] _spPreviewLocks = new Image[5];
-        readonly Text[] _spPreviewNames = new Text[5];
-        readonly Text[] _spPreviewRoles = new Text[5];
+        readonly TextMeshProUGUI[] _spPreviewNames = new TextMeshProUGUI[5];
+        readonly TextMeshProUGUI[] _spPreviewRoles = new TextMeshProUGUI[5];
         readonly Image[] _spRewardIcons = new Image[4];
-        readonly Text[] _spRewardTxts = new Text[4];
+        readonly TextMeshProUGUI[] _spRewardTxts = new TextMeshProUGUI[4];
 
         // 2. 3x3 九宫格战术布阵弹窗 (_tacticalFormationModal)
         GameObject _tacticalFormationModal;
         int _selectedFormationHeroIdx = -1;
-        Text _tfDeployCountTxt, _tfTotalPowerTxt, _tfFormationSummaryTxt, _tfRosterHintTxt;
+        TextMeshProUGUI _tfDeployCountTxt, _tfTotalPowerTxt, _tfFormationSummaryTxt, _tfRosterHintTxt;
         readonly Image[] _tfTileFrames = new Image[9];
         readonly GameObject[] _tfTileBuffGos = new GameObject[9];
         readonly Image[] _tfTileBuffBgs = new Image[9];
-        readonly Text[] _tfTileBuffTxts = new Text[9];
+        readonly TextMeshProUGUI[] _tfTileBuffTxts = new TextMeshProUGUI[9];
         readonly GameObject[] _tfTilePortraitBoxes = new GameObject[9];
         readonly Image[] _tfTileBusts = new Image[9];
-        readonly Text[] _tfTileNames = new Text[9];
-        readonly Text[] _tfTileRoles = new Text[9];
-        readonly Text[] _tfTileEmptyTxts = new Text[9];
-        readonly Text[] _tfTileLaneHints = new Text[9];
+        readonly TextMeshProUGUI[] _tfTileNames = new TextMeshProUGUI[9];
+        readonly TextMeshProUGUI[] _tfTileRoles = new TextMeshProUGUI[9];
+        readonly TextMeshProUGUI[] _tfTileEmptyTxts = new TextMeshProUGUI[9];
+        readonly TextMeshProUGUI[] _tfTileLaneHints = new TextMeshProUGUI[9];
         readonly GameObject[] _tfTileRemoveGos = new GameObject[9];
         readonly Button[] _tfFormationBtns = new Button[4];
         readonly Image[] _tfFormationBtnImgs = new Image[4];
-        readonly Text[] _tfFormationBtnLbls = new Text[4];
+        readonly TextMeshProUGUI[] _tfFormationBtnLbls = new TextMeshProUGUI[4];
         readonly Image[] _tfSynergyBgs = new Image[4];
-        readonly Text[] _tfSynergyTitles = new Text[4];
-        readonly Text[] _tfSynergyDescs = new Text[4];
+        readonly TextMeshProUGUI[] _tfSynergyTitles = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _tfSynergyDescs = new TextMeshProUGUI[4];
         readonly GameObject[] _tfRosterCards = new GameObject[MaxHeroUiSlots];
         readonly Image[] _tfRosterFrames = new Image[MaxHeroUiSlots];
         readonly Image[] _tfRosterTagBgs = new Image[MaxHeroUiSlots];
-        readonly Text[] _tfRosterTagTxts = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _tfRosterTagTxts = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly Image[] _tfRosterBusts = new Image[MaxHeroUiSlots];
-        readonly Text[] _tfRosterNames = new Text[MaxHeroUiSlots];
-        readonly Text[] _tfRosterRoles = new Text[MaxHeroUiSlots];
-        readonly Text[] _tfRosterPowers = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _tfRosterNames = new TextMeshProUGUI[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _tfRosterRoles = new TextMeshProUGUI[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _tfRosterPowers = new TextMeshProUGUI[MaxHeroUiSlots];
 
         // 3. 独立战场 HUD (_waveCombatHud — 100% 微信右上角胶囊安全区避让)
         GameObject _waveCombatHud;
-        Text _wcStageTimerTxt, _wcTeamPowerTxt, _wcTeamHpTxt, _wcEnemyTitleTxt, _wcEnemyHpTxt;
+        TextMeshProUGUI _wcStageTimerTxt, _wcTeamPowerTxt, _wcTeamHpTxt, _wcEnemyTitleTxt, _wcEnemyHpTxt;
         Image _wcTeamHpFill, _wcEnemyHpFill;
         Button _wcSkipBtn, _wcAutoBtn, _wcSpeedBtn;
         Image _wcSkipBtnImg, _wcAutoBtnImg, _wcSpeedBtnImg;
-        Text _wcSkipLbl, _wcAutoLbl, _wcSpeedLbl;
+        TextMeshProUGUI _wcSkipLbl, _wcAutoLbl, _wcSpeedLbl;
         readonly GameObject[] _wcHeroCards = new GameObject[5];
         readonly RectTransform[] _wcHeroCardRts = new RectTransform[5];
         readonly Image[] _wcHeroFrames = new Image[5];
         readonly Image[] _wcHeroBusts = new Image[5];
-        readonly Text[] _wcHeroNames = new Text[5];
+        readonly TextMeshProUGUI[] _wcHeroNames = new TextMeshProUGUI[5];
         readonly Image[] _wcHeroHpFills = new Image[5];
         readonly Image[] _wcHeroShieldFills = new Image[5];
-        readonly Text[] _wcHeroHpTxts = new Text[5];
+        readonly TextMeshProUGUI[] _wcHeroHpTxts = new TextMeshProUGUI[5];
         readonly Image[] _wcHeroRageFills = new Image[5];
-        readonly Text[] _wcHeroRageTxts = new Text[5];
+        readonly TextMeshProUGUI[] _wcHeroRageTxts = new TextMeshProUGUI[5];
         readonly Image[] _wcHeroActionBgs = new Image[5];
-        readonly Text[] _wcHeroActionTxts = new Text[5];
+        readonly TextMeshProUGUI[] _wcHeroActionTxts = new TextMeshProUGUI[5];
         readonly int[] _wcBoundHeroIdxs = new int[5];
 
         // 4. 挑战胜利 MVP / 战败复盘结算弹窗 (_arenaResultModal)
         GameObject _arenaResultModal;
         Image _arSunburst, _arRibbonImg, _arMvpBust, _arAutoChainBtnImg;
-        Text _arRibbonTxt, _arStageSubTxt, _arMvpNameTxt, _arMvpDmgTxt, _arRewardSummaryTxt;
-        Text _arAutoChainLbl, _arNextStageBtnLbl, _arDefeatAdviceTxt;
+        TextMeshProUGUI _arRibbonTxt, _arStageSubTxt, _arMvpNameTxt, _arMvpDmgTxt, _arRewardSummaryTxt;
+        TextMeshProUGUI _arAutoChainLbl, _arNextStageBtnLbl, _arDefeatAdviceTxt;
         GameObject _arVictoryRoot, _arDefeatRoot;
         bool _wasInArenaBattle;
         bool _wasArenaResultShown;
@@ -316,40 +334,40 @@ namespace Mori.ForestSlice
         GameObject _quickListModal;
         GameObject _bagInventoryModal;
         GameObject _heroDetailModal;
-        Text _qlTitleTxt, _qlSubCapTxt;
+        TextMeshProUGUI _qlTitleTxt, _qlSubCapTxt;
         Button _qlUpgradeWhBtn;
         RectTransform _qlContentRt;
         readonly List<GameObject> _qlSpawnedRows = new List<GameObject>();
 
         // 农牧自循环双半屏抽屉：生态选种农田 (_farmDrawer) + 山林畜牧栏 (_ranchDrawer) + 主界面温饱士气胶囊
-        Text _moralePillTxt;
+        TextMeshProUGUI _moralePillTxt;
         GameObject _farmDrawer;
         CropSeedKind _selectedSeedKind = CropSeedKind.Veggie;
-        Text _fmTitleTxt, _fmSynergyTxt, _fmYieldPreviewTxt, _fmAutoLbl, _fmMainBtnLbl;
+        TextMeshProUGUI _fmTitleTxt, _fmSynergyTxt, _fmYieldPreviewTxt, _fmAutoLbl, _fmMainBtnLbl;
         Button _fmMainBtn, _fmUpgradeBtn;
         readonly Image[] _fmPlotBgs = new Image[4];
         readonly Image[] _fmPlotIcons = new Image[4];
         readonly Image[] _fmPlotProgressFills = new Image[4];
-        readonly Text[] _fmPlotStateTxts = new Text[4];
+        readonly TextMeshProUGUI[] _fmPlotStateTxts = new TextMeshProUGUI[4];
         readonly Button[] _fmPlotMainBtns = new Button[4];
-        readonly Text[] _fmPlotMainLbls = new Text[4];
+        readonly TextMeshProUGUI[] _fmPlotMainLbls = new TextMeshProUGUI[4];
         readonly Button[] _fmPlotSubBtns = new Button[4];
-        readonly Text[] _fmPlotSubLbls = new Text[4];
+        readonly TextMeshProUGUI[] _fmPlotSubLbls = new TextMeshProUGUI[4];
         readonly Image[] _fmSeedFrames = new Image[4];
-        readonly Text[] _fmSeedCntTxts = new Text[4];
+        readonly TextMeshProUGUI[] _fmSeedCntTxts = new TextMeshProUGUI[4];
 
         GameObject _ranchDrawer;
         RanchAnimalKind _selectedRanchAnimal = RanchAnimalKind.SnowRabbit;
-        Text _rnTitleTxt, _rnSynergyTxt, _rnBreedPreviewTxt, _rnAutoLbl, _rnMainBtnLbl;
+        TextMeshProUGUI _rnTitleTxt, _rnSynergyTxt, _rnBreedPreviewTxt, _rnAutoLbl, _rnMainBtnLbl;
         Button _rnMainBtn, _rnUpgradeBtn;
         readonly Image[] _rnPenBgs = new Image[4];
         readonly Image[] _rnPenIcons = new Image[4];
         readonly Image[] _rnPenProgressFills = new Image[4];
-        readonly Text[] _rnPenStateTxts = new Text[4];
+        readonly TextMeshProUGUI[] _rnPenStateTxts = new TextMeshProUGUI[4];
         readonly Button[] _rnPenBtns = new Button[4];
-        readonly Text[] _rnPenBtnLbls = new Text[4];
+        readonly TextMeshProUGUI[] _rnPenBtnLbls = new TextMeshProUGUI[4];
         readonly Image[] _rnBreedFrames = new Image[3];
-        readonly Text[] _rnBreedSubTxts = new Text[3];
+        readonly TextMeshProUGUI[] _rnBreedSubTxts = new TextMeshProUGUI[3];
 
         // 丧尸城街区选择卡 + 战车车间/车长整备 + 双触控搜打撤开车 HUD (详见 ForestSurvivalHud.CityAndGarage.cs)
         GameObject _citySelectModal;
@@ -367,7 +385,7 @@ namespace Mori.ForestSlice
         bool _fishAuto;
         Vector3 _savedPreFishCamPos;
         float _savedPreFishOrtho;
-        Text _fishTaskTopTxt, _fishBtnMainLbl, _fishFastTapTag, _fishAutoLbl;
+        TextMeshProUGUI _fishTaskTopTxt, _fishBtnMainLbl, _fishFastTapTag, _fishAutoLbl;
         Image _fishBtnIcon, _fishArcFill;
         GameObject _fishArcRoot, _fishFastTapPill;
 
@@ -375,8 +393,9 @@ namespace Mori.ForestSlice
         GameObject _loadingOverlay;
         CanvasGroup _loadingCg;
         Image _loadingFillImg;
-        Text _loadingTipTxt;
+        TextMeshProUGUI _loadingTipTxt;
         bool _bootLoadingActive;
+        bool _bootWaitSyncGate;
         float _bootLoadingElapsed;
         float _bootLoadingDuration = 2.0f;
         Action _onBootLoadingDone;
@@ -384,13 +403,13 @@ namespace Mori.ForestSlice
         // 双人半身漫画对话遮罩
         GameObject _comicDialogOverlay;
         Image _cdLeftBust, _cdRightBust;
-        Text _cdSpeakerNameTxt, _cdLineBodyTxt;
+        TextMeshProUGUI _cdSpeakerNameTxt, _cdLineBodyTxt;
         readonly Queue<ComicLine> _dialogQueue = new Queue<ComicLine>();
 
         sealed class DamagePopupItem
         {
             public RectTransform rt;
-            public Text txt;
+            public TextMeshProUGUI txt;
             public Vector2 startPos;
             public float age;
         }
@@ -443,6 +462,7 @@ namespace Mori.ForestSlice
             (_citySelectModal != null && _citySelectModal.activeSelf) ||
             (_warGarageModal != null && _warGarageModal.activeSelf) ||
             (_lootSettleModal != null && _lootSettleModal.activeSelf) ||
+            (_audioSettingsModal != null && _audioSettingsModal.activeSelf) ||
             (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf) ||
             _inFishingMode ||
             (_world != null && _world.InWaveDefense) ||
@@ -453,7 +473,7 @@ namespace Mori.ForestSlice
             _cam = cam;
             _sim = sim;
             _world = world;
-            _haSkinTexts = new Text[MaxHeroUiSlots, 3];
+            _haSkinTexts = new TextMeshProUGUI[MaxHeroUiSlots, 3];
             ForestComicUiSkin.Ensure();
 
             EnsureEventSystem();
@@ -485,6 +505,7 @@ namespace Mori.ForestSlice
             BuildFishingPushInHud();
             BuildComicDialogOverlay();
             BuildItemAndSourcePopups(); // 置于顶层，可直接叠在建造确认卡之上！
+            BuildAudioSettingsModal(); // 声音与触感独立设置小窗
 
             _worldGlove = new ComicGlovePointer(_worldTrackLayer.transform, "WorldGlove");
             _uiGlove = new ComicGlovePointer(_canvasRt, "UiGlove");
@@ -498,15 +519,18 @@ namespace Mori.ForestSlice
             _sim.OnHordeCrisisTriggered += () => { if (!_sim.HordePosterShown && (_world == null || !_world.InWaveDefense)) OpenCrisisPoster(); };
             _sim.OnPlayComicDialog += EnqueueComicDialog;
 
-            _world.OnNodeClicked += HandleNodeClicked;
-            _world.OnResidentDemandClicked += OpenResidentDemandDrawer;
-            _world.OnEmptyGroundClicked += () =>
+            if (_world != null)
             {
-                _footMenuNode = null;
-                if (_footMenuRt != null) _footMenuRt.gameObject.SetActive(false);
-            };
-            _world.OnCustomToast += SpawnWorldRisingText;
-            _world.OnCombatDamageNumber += SpawnFloatingDamageNumber;
+                _world.OnNodeClicked += HandleNodeClicked;
+                _world.OnResidentDemandClicked += OpenResidentDemandDrawer;
+                _world.OnEmptyGroundClicked += () =>
+                {
+                    _footMenuNode = null;
+                    if (_footMenuRt != null) _footMenuRt.gameObject.SetActive(false);
+                };
+                _world.OnCustomToast += SpawnWorldRisingText;
+                _world.OnCombatDamageNumber += SpawnFloatingDamageNumber;
+            }
         }
 
         static void EnsureEventSystem()
@@ -535,6 +559,8 @@ namespace Mori.ForestSlice
             return _uiRaycastHits.Count > 0;
         }
 
+        public bool IsCameraAutoPanning => _panning;
+
         public void CancelPan() => _panning = false;
 
         public void SmoothFocusGrid(Vector2 gridPos, float targetOrtho = -1f)
@@ -558,8 +584,8 @@ namespace Mori.ForestSlice
 
             var scaler = cgo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(720f, 1280f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(ForestUiDesignTokens.RefWidth, ForestUiDesignTokens.RefHeight);
+            scaler.matchWidthOrHeight = 0f;
 
             _canvasRt = cgo.GetComponent<RectTransform>();
         }
@@ -568,21 +594,30 @@ namespace Mori.ForestSlice
         {
             Vector3 vp = _cam.WorldToViewportPoint(worldPos);
             Rect r = _canvasRt.rect;
-            float w = r.width > 1f ? r.width : 720f;
-            float h = r.height > 1f ? r.height : 1280f;
+            float w = r.width > 1f ? r.width : ForestUiDesignTokens.RefWidth;
+            float h = r.height > 1f ? r.height : ForestUiDesignTokens.RefHeight;
             return new Vector2((vp.x - 0.5f) * w, (vp.y - 0.5f) * h);
         }
 
         // =====================================================================
-        // 1. 世界追踪层
+        // 1. 世界追踪层（独立嵌套 Sub-Canvas，隔离每帧追踪飘字的网格重建！）
         // =====================================================================
         void BuildWorldTrackingLayer()
         {
-            _worldTrackLayer = ForestUiWidgets.Stretch("WorldTrackLayer", _canvasRt).gameObject;
+            RectTransform wtRt = ForestUiWidgets.Stretch("WorldTrackLayer", _canvasRt);
+            wtRt.gameObject.AddComponent<Canvas>();
+            wtRt.gameObject.AddComponent<GraphicRaycaster>();
+            _worldTrackLayer = wtRt.gameObject;
             for (int i = 0; i < 10; i++)
-                _checkMarks.Add(CreateTrackItem("CheckMark_" + i, new Vector2(46f, 46f), false));
+                _checkMarks.Add(CreateTrackItem("CheckMark_" + i, new Vector2(52f, 52f), false));
             for (int i = 0; i < 32; i++)
-                _worldBubbles.Add(CreateTrackItem("WorldBubble_" + i, new Vector2(150f, 54f), true));
+                _worldBubbles.Add(CreateTrackItem("WorldBubble_" + i, new Vector2(162f, 58f), true));
+
+            RectTransform fxRt = ForestUiWidgets.Stretch("FxOverlaySubCanvas", _canvasRt);
+            var fxCanvas = fxRt.gameObject.AddComponent<Canvas>();
+            fxCanvas.overrideSorting = true;
+            fxCanvas.sortingOrder = 25480;
+            _fxOverlayLayer = fxRt;
         }
 
         TrackBubble CreateTrackItem(string name, Vector2 size, bool clickable)
@@ -597,12 +632,17 @@ namespace Mori.ForestSlice
             Image ico2 = ForestUiWidgets.MakeIcon("Ico2", rt, ForestComicUiSkin.GetArt("ico_check"), new Vector2(26f, 10f), new Vector2(32f, 32f));
             ico2.gameObject.SetActive(false);
 
-            // 白色漫画气泡上统一使用无黑描边清爽深靛字 (ForestComicUiSkin.InkDark, outline: false)
-            Text lbl = ForestUiWidgets.MakeText("Txt", rt, "", 17, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 5f), new Vector2(-14f, -12f), outline: false);
-            Text sub1 = ForestUiWidgets.MakeText("Sub1", rt, "", 14, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
+            // 白色漫画气泡上统一使用无黑描边清爽深靛字 (ForestComicUiSkin.InkDark, outline: false)，单行自适应防折行顶框
+            TextMeshProUGUI lbl = ForestUiWidgets.MakeText("Txt", rt, "", 17, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(-16f, -14f), outline: false);
+            lbl.enableWordWrapping = false;
+            lbl.enableAutoSizing = true;
+            lbl.fontSizeMin = 13;
+            lbl.fontSizeMax = 18;
+            lbl.overflowMode = TextOverflowModes.Ellipsis;
+            TextMeshProUGUI sub1 = ForestUiWidgets.MakeText("Sub1", rt, "", 14, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -11f), new Vector2(64f, 20f), outline: false);
-            Text sub2 = ForestUiWidgets.MakeText("Sub2", rt, "", 14, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
+            TextMeshProUGUI sub2 = ForestUiWidgets.MakeText("Sub2", rt, "", 14, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(26f, -11f), new Vector2(60f, 20f), outline: false);
             sub1.gameObject.SetActive(false);
             sub2.gameObject.SetActive(false);
@@ -622,195 +662,256 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 2. 主营地 HUD（1:1《疯狂水世界》紧凑领主顶栏 + 左下浮动任务卡 + 底部 6 格石板漫画 Dock）
         // =====================================================================
+        void HandleAvatarOrStarSevenTapGmEgg(bool openWarGarageOnNormalTap)
+        {
+            float now = Time.unscaledTime;
+            if (now - _avatarLastTapTime > 2.2f) _avatarTapCount = 0;
+            _avatarLastTapTime = now;
+            _avatarTapCount++;
+            if (_avatarTapCount >= 7)
+            {
+                _avatarTapCount = 0;
+                CloseAllModals();
+                var gm = FindObjectOfType<ForestGmConsole>();
+                if (gm != null) gm.OpenPanel();
+                return;
+            }
+            if (openWarGarageOnNormalTap) OpenWarGarageModal(1);
+        }
+
         void BuildMainCampHud()
         {
             _mainHudLayer = ForestUiWidgets.Stretch("MainCampHud", _canvasRt).gameObject;
             Transform root = _mainHudLayer.transform;
 
-            // 适配刘海屏/灵动岛与微信右上角胶囊安全区（顶部 116px 内严格保证全部元素右沿 x <= 390f！）
-            float safeTopPx = Mathf.Max(0f, Screen.height - Screen.safeArea.yMax);
-            float topPad = Mathf.Max(EditorTopSafePadOverride, Mathf.Clamp(safeTopPx * (1280f / Mathf.Max(1f, Screen.height)), 0f, 96f));
-#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME)
-            topPad = Mathf.Max(topPad, 56f);
-#endif
+            if (EditorTopSafePadOverride > 0f)
+                ForestUiSafeArea.EditorTopSafeOverride = EditorTopSafePadOverride;
+            float topPad = ForestUiSafeArea.GetTopSafePad(_canvasRt);
             _topSafePad = topPad;
+            _capsuleClearPad = ForestUiSafeArea.GetCapsuleClearTopPad(_canvasRt);
+            _bottomSafePad = ForestUiSafeArea.GetBottomSafePad(_canvasRt);
 
-            // --- 左上角领主阿澈切角品质头像框 (78x78, 点击进入【车长阿澈养成 & 战车改装车间】!) ---
+            // --- 左上角领主阿澈切角品质头像框 (92x92, 大热区，干净舒展) ---
             Image avatarFrame = ForestUiWidgets.MakeSlicedImage("AvatarFrame", root, ForestComicUiSkin.ClippedCardBlue, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -14f - topPad), new Vector2(78f, 78f), true);
-            avatarFrame.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenWarGarageModal(1));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -14f - topPad), new Vector2(92f, 92f), true);
+            var avBtn = avatarFrame.gameObject.AddComponent<Button>();
+            avBtn.targetGraphic = avatarFrame;
+            avBtn.onClick.AddListener(() => HandleAvatarOrStarSevenTapGmEgg(openWarGarageOnNormalTap: true));
+            ForestUiWidgets.AttachButtonFeedback(avBtn, GameSfx.UiClick, true);
+
             Image avatarInner = ForestUiWidgets.MakeSlicedImage("AvatarBg", avatarFrame.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(-10f, -10f), false);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(-12f, -12f), false);
             avatarInner.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             _topLeftLeaderBustImg = ForestUiWidgets.MakeIcon("LeaderBust", avatarInner.transform,
                 ForestComicUiSkin.GetArt(_sim != null ? _sim.ActiveLeaderBustKey : "bust_leader", ForestComicUiSkin.RedDotBadge),
-                new Vector2(0f, -6f), new Vector2(82f, 82f));
+                new Vector2(0f, -6f), new Vector2(94f, 94f));
             _topLeftLeaderBustImg.preserveAspect = true;
             if (_sim != null)
             {
-                _sim.OnLeaderOutfitChanged += RefreshLeaderBustIcon;
+                _sim.OnLeaderOutfitChanged += () =>
+                {
+                    RefreshLeaderBustIcon();
+                    ForestAudioManager.Play(GameSfx.EquipWear, 0.88f, 0.04f, 0.12f);
+                };
             }
             Image leaderAlert = ForestUiWidgets.MakeIcon("AlertBadge", avatarFrame.transform, ForestComicUiSkin.RedDotBadge,
-                new Vector2(31f, 31f), new Vector2(24f, 24f));
-            ForestUiWidgets.MakeText("Bang", leaderAlert.transform, "!", 16, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(36f, 36f), new Vector2(26f, 26f));
+            ForestUiWidgets.MakeText("Bang", leaderAlert.transform, "!", 18, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
             _leaderAlertDot = leaderAlert.gameObject;
 
-            // --- Row 1 (x = 104..378, y = -14 - topPad)：水世界闪耀经验星 ww_xp_star + 深海靛蓝经验槽 + 幸存者人口胶囊 ---
+            // --- Row 1 (x = 122..468, 彻底避让微信胶囊): 大号闪耀经验星 + 舒展经验槽 + 人口胶囊 ---
             Image xpBg = ForestUiWidgets.MakeSlicedImage("XpPill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(104f, -14f - topPad), new Vector2(146f, 34f), false);
-            RectTransform xpFillMask = ForestUiWidgets.MakeRect("XpFillArea", xpBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, -8f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(124f, -16f - topPad), new Vector2(182f, 42f), true);
+            var lvTapBtn = xpBg.gameObject.AddComponent<Button>();
+            lvTapBtn.targetGraphic = xpBg;
+            lvTapBtn.onClick.AddListener(() => HandleAvatarOrStarSevenTapGmEgg(openWarGarageOnNormalTap: false));
+            RectTransform xpFillMask = ForestUiWidgets.MakeRect("XpFillArea", xpBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, -10f));
             _xpFillImg = xpFillMask.gameObject.AddComponent<Image>();
             _xpFillImg.sprite = ForestComicUiSkin.BtnOrange;
             _xpFillImg.type = Image.Type.Filled;
             _xpFillImg.fillMethod = Image.FillMethod.Horizontal;
             _xpFillImg.raycastTarget = false;
-            _xpBarTxt = ForestUiWidgets.MakeText("XpTxt", xpBg.transform, "0/70", 14, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(10f, 0f), new Vector2(-22f, 0f));
+            _xpBarTxt = ForestUiWidgets.MakeText("XpTxt", xpBg.transform, "0/70", 18, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(12f, 0f), new Vector2(-24f, 0f));
 
             Image starIcon = ForestUiWidgets.MakeIcon("LvStar", xpBg.transform, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.RedDotBadge),
-                new Vector2(-69f, 1f), new Vector2(46f, 46f));
-            _lvStarTxt = ForestUiWidgets.MakeText("LvNum", starIcon.transform, "1", 20, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(-84f, 1f), new Vector2(54f, 54f));
+            _lvStarTxt = ForestUiWidgets.MakeText("LvNum", starIcon.transform, "1", 23, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -1f), Vector2.zero);
 
             Image popBg = ForestUiWidgets.MakeSlicedImage("PopPill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(256f, -14f - topPad), new Vector2(122f, 34f), true);
-            popBg.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.PopCur, SurvRes.Wood));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(318f, -16f - topPad), new Vector2(144f, 42f), true);
+            var popBtn = popBg.gameObject.AddComponent<Button>();
+            popBtn.targetGraphic = popBg;
+            popBtn.onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.PopCur, SurvRes.Wood));
+            ForestUiWidgets.AttachButtonFeedback(popBtn, GameSfx.UiClick, true);
             ForestUiWidgets.MakeIcon("PopIco", popBg.transform, ForestComicUiSkin.GetArt("bust_cook", ForestComicUiSkin.RedDotBadge),
-                new Vector2(-41f, 1f), new Vector2(32f, 32f));
-            _popTxt = ForestUiWidgets.MakeText("PopTxt", popBg.transform, "4/8", 16, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(11f, 0f), new Vector2(-24f, 0f));
+                new Vector2(-46f, 1f), new Vector2(36f, 36f));
+            _popTxt = ForestUiWidgets.MakeText("PopTxt", popBg.transform, "4/8", 20, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-28f, 0f));
 
-            // --- Row 2 (x = 98..378, y = -56 - topPad)：紧凑三联胶囊 [铜币] + [手稿] + [仓 Cur/Cap -> 打开道具背包] ---
+            // --- Row 2 (x = 122..434): 极简干净双主币 [铜币] + [工程手稿]（去除了臃肿第3胶囊） ---
             Image coinBg = ForestUiWidgets.MakeSlicedImage("CoinPill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(98f, -56f - topPad), new Vector2(94f, 32f), true);
-            coinBg.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.Coins, SurvRes.Wood));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(124f, -66f - topPad), new Vector2(158f, 40f), true);
+            var coinBtn = coinBg.gameObject.AddComponent<Button>();
+            coinBtn.targetGraphic = coinBg;
+            coinBtn.onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.Coins, SurvRes.Wood));
+            ForestUiWidgets.AttachButtonFeedback(coinBtn, GameSfx.UiClick, true);
             ForestUiWidgets.MakeIcon("CoinIco", coinBg.transform, ForestComicUiSkin.GetArt("ico_coin", ForestComicUiSkin.RedDotBadge),
-                new Vector2(-32f, 0f), new Vector2(24f, 24f));
-            _coinTxt = ForestUiWidgets.MakeText("CoinTxt", coinBg.transform, "120", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(10f, 0f), new Vector2(-22f, 0f));
+                new Vector2(-52f, 0f), new Vector2(30f, 30f));
+            _coinTxt = ForestUiWidgets.MakeText("CoinTxt", coinBg.transform, "120", 20, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-26f, 0f));
 
             Image bpBg = ForestUiWidgets.MakeSlicedImage("BlueprintPill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(196f, -56f - topPad), new Vector2(80f, 32f), true);
-            bpBg.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.Resource, SurvRes.Blueprint));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(292f, -66f - topPad), new Vector2(150f, 40f), true);
+            var bpBtn = bpBg.gameObject.AddComponent<Button>();
+            bpBtn.targetGraphic = bpBg;
+            bpBtn.onClick.AddListener(() => OpenSourceRouteForCondition(CondKind.Resource, SurvRes.Blueprint));
+            ForestUiWidgets.AttachButtonFeedback(bpBtn, GameSfx.UiClick, true);
+            ForestUiWidgets.MakeIcon("BpGlow", bpBg.transform, ForestComicUiSkin.WhiteSoftCircle,
+                new Vector2(-46f, 0f), new Vector2(34f, 34f)).color = new Color(0.68f, 0.88f, 1f, 0.36f);
             ForestUiWidgets.MakeIcon("BpIco", bpBg.transform, ForestComicUiSkin.ResIcon(SurvRes.Blueprint),
-                new Vector2(-24f, 0f), new Vector2(22f, 22f));
-            _blueprintTxt = ForestUiWidgets.MakeText("BpTxt", bpBg.transform, "0", 15, new Color32(148, 214, 255, 255), TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(9f, 0f), new Vector2(-20f, 0f));
+                new Vector2(-46f, 0f), new Vector2(30f, 30f));
+            _blueprintTxt = ForestUiWidgets.MakeText("BpTxt", bpBg.transform, "0", 20, new Color32(148, 214, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-24f, 0f));
 
-            Image capBg = ForestUiWidgets.MakeSlicedImage("CapPill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(280f, -56f - topPad), new Vector2(98f, 32f), true);
-            capBg.gameObject.AddComponent<Button>().onClick.AddListener(OpenBagInventoryModal);
-            ForestUiWidgets.MakeIcon("CapIco", capBg.transform, ForestComicUiSkin.GetUiArt("ww_dock_bag", ForestComicUiSkin.GetArt("dock_bag")),
-                new Vector2(-34f, 0f), new Vector2(22f, 22f));
-            _storageCapTxt = ForestUiWidgets.MakeText("CapTxt", capBg.transform, "仓10/80", 13, new Color32(220, 238, 255, 255), TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(9f, 0f), new Vector2(-20f, 0f));
+            // --- 右侧清透大图标入口（无重框高明度悬浮标，避让微信胶囊 _capsuleClearPad + 14px） ---
+            float rightEntryTop = -(_capsuleClearPad + 16f);
+            Image orderEntry = ForestUiWidgets.MakeSlicedImage("RightOrderEntry", root, ForestComicUiSkin.WwDockSlate, new Color(1f, 1f, 1f, 0.92f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, rightEntryTop), new Vector2(110f, 102f), true);
+            _rightOrderEntryRt = orderEntry.rectTransform;
+            var ordBtn = orderEntry.gameObject.AddComponent<Button>();
+            ordBtn.targetGraphic = orderEntry;
+            ordBtn.onClick.AddListener(OpenResidentDemandDrawer);
+            ForestUiWidgets.AttachButtonFeedback(ordBtn, GameSfx.UiClick, true);
+            ForestUiWidgets.MakeIcon("OrdGift", orderEntry.transform, ForestComicUiSkin.GetUiArt("ww_order_gift_box", ForestComicUiSkin.GetArt("bust_cook")),
+                new Vector2(0f, 12f), new Vector2(64f, 64f));
+            _orderBadgeCntTxt = ForestUiWidgets.MakeText("OrdSub", orderEntry.transform, "需求 0/5", 18, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(-8f, -4f), outline: false);
+            _orderRightDot = ForestUiWidgets.MakeIcon("Dot", orderEntry.transform, ForestComicUiSkin.RedDotBadge, new Vector2(44f, 40f), new Vector2(24f, 24f)).gameObject;
 
-            // 头像下方紧凑温饱笑脸微章（108x30，与左侧 108x32 竖向资源栈等宽对齐，右沿 x = 122 <= 390）
+            float caravanTop = rightEntryTop - 114f;
+            Image caravanEntry = ForestUiWidgets.MakeSlicedImage("CaravanRightEntry", root, ForestComicUiSkin.WwDockSlate, new Color(1f, 1f, 1f, 0.92f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, caravanTop), new Vector2(110f, 98f), true);
+            _caravanEntryRt = caravanEntry.rectTransform;
+            var cvBtn = caravanEntry.gameObject.AddComponent<Button>();
+            cvBtn.targetGraphic = caravanEntry;
+            cvBtn.onClick.AddListener(OpenCaravanModal);
+            ForestUiWidgets.AttachButtonFeedback(cvBtn, GameSfx.UiClick, true);
+            ForestUiWidgets.MakeIcon("RadioIco", caravanEntry.transform, ForestComicUiSkin.GetUiArt("ww_dept_trade", ForestComicUiSkin.GetArt("radio_post")),
+                new Vector2(0f, 12f), new Vector2(58f, 58f));
+            _caravanSubTxt = ForestUiWidgets.MakeText("CvSub", caravanEntry.transform, "电台行商", 18, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(-8f, -4f), outline: false);
+            _caravanRedDot = ForestUiWidgets.MakeIcon("Dot", caravanEntry.transform, ForestComicUiSkin.RedDotBadge, new Vector2(44f, 38f), new Vector2(22f, 22f)).gameObject;
+            _caravanEntryRt.gameObject.SetActive(false);
+
+            // 右侧极简声音设置快捷入口（与上方 需求/招募 严格同宽 110px 纵向对齐，避让微信胶囊）
+            AttachCompactAudioButton(root, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-18f, caravanTop - 110f), new Vector2(110f, 76f), showSubLabel: true);
+
+            // --- 左侧：温饱士气 + 可折叠资源抽屉开关（默认收起，释放整个左侧营地呼吸感！） ---
             Image moraleBg = ForestUiWidgets.MakeSlicedImage("MoralePill", root, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -96f - topPad), new Vector2(108f, 30f), true);
-            moraleBg.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -118f - topPad), new Vector2(142f, 38f), true);
+            var morBtn = moraleBg.gameObject.AddComponent<Button>();
+            morBtn.targetGraphic = moraleBg;
+            morBtn.onClick.AddListener(() =>
             {
                 SpawnScreenCenterBanner($"营地状态：{_sim.MoraleStatusSummary}（炊事房存足口粮+草药坊备药可维持最高+32%全营提速！）");
             });
+            ForestUiWidgets.AttachButtonFeedback(morBtn, GameSfx.UiClick, true);
             ForestUiWidgets.MakeIcon("MoraleIco", moraleBg.transform, ForestComicUiSkin.GetUiArt("ww_smiley_morale", ForestComicUiSkin.ResIcon(SurvRes.Ration)),
-                new Vector2(-37f, 0f), new Vector2(23f, 23f));
-            _moralePillTxt = ForestUiWidgets.MakeText("MoraleTxt", moraleBg.transform, "温饱+20%", 13, ForestComicUiSkin.AccentGreen, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(11f, 0f), Vector2.zero);
+                new Vector2(-48f, 0f), new Vector2(26f, 26f));
+            _moralePillTxt = ForestUiWidgets.MakeText("MoraleTxt", moraleBg.transform, "温饱+20%", 18, ForestComicUiSkin.AccentGreen, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), Vector2.zero);
 
-            // --- 右侧常驻快捷挂件（严格置于 y <= -132 避让微信胶囊，并避让 y ~ -198..-238 的 [GM调试]！） ---
-            float gmRefTop = Mathf.Min(-112f, -16f - topPad - 56f);
-            float rightOrderTop = Mathf.Min(-132f, gmRefTop);
-            Image orderEntry = ForestUiWidgets.MakeSlicedImage("RightOrderEntry", root, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, rightOrderTop), new Vector2(138f, 60f), true);
-            _rightOrderEntryRt = orderEntry.rectTransform;
-            orderEntry.gameObject.AddComponent<Button>().onClick.AddListener(OpenResidentDemandDrawer);
-            ForestUiWidgets.MakeIcon("OrdGift", orderEntry.transform, ForestComicUiSkin.GetUiArt("ww_order_gift_box", ForestComicUiSkin.GetArt("bust_cook")),
-                new Vector2(-44f, 2f), new Vector2(48f, 48f));
-            ForestUiWidgets.MakeText("OrdTitle", orderEntry.transform, "居民需求", 16, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(22f, -6f), new Vector2(-50f, -8f));
-            _orderBadgeCntTxt = ForestUiWidgets.MakeText("OrdSub", orderEntry.transform, "0/5", 14, Color.white, TextAnchor.LowerLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(22f, 6f), new Vector2(-50f, -8f));
-            _orderRightDot = ForestUiWidgets.MakeIcon("Dot", orderEntry.transform, ForestComicUiSkin.RedDotBadge, new Vector2(58f, 22f), new Vector2(22f, 22f)).gameObject;
+            Image resToggleBg = ForestUiWidgets.MakeSlicedImage("ResDrawerToggle", root, ForestComicUiSkin.DarkPill, new Color(1f, 1f, 1f, 0.92f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -164f - topPad), new Vector2(148f, 40f), true);
+            _resDrawerToggleRt = resToggleBg.rectTransform;
+            var resTogBtn = resToggleBg.gameObject.AddComponent<Button>();
+            resTogBtn.targetGraphic = resToggleBg;
+            resTogBtn.onClick.AddListener(() =>
+            {
+                _resDrawerExpanded = !_resDrawerExpanded;
+                SyncResourceDrawerVisibility(animate: true);
+            });
+            ForestUiWidgets.AttachButtonFeedback(resTogBtn, GameSfx.UiDrawer, true);
+            ForestUiWidgets.MakeIcon("CapIco", resToggleBg.transform, ForestComicUiSkin.GetUiArt("ww_dock_bag", ForestComicUiSkin.GetArt("dock_bag")),
+                new Vector2(-50f, 0f), new Vector2(26f, 26f));
+            _storageCapTxt = ForestUiWidgets.MakeText("CapTxt", resToggleBg.transform, "仓10/80 ▶", 18, new Color32(226, 240, 255, 255), TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(20f, 0f), new Vector2(-34f, 0f));
+            _resDrawerToggleTxt = _storageCapTxt;
 
-            // 右侧【行商电台】快捷胶囊（置于 [GM调试] 下方 y <= -252，零重叠！）
-            float caravanTop = Mathf.Min(-252f, gmRefTop - 134f);
-            Image caravanEntry = ForestUiWidgets.MakeSlicedImage("CaravanRightEntry", root, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, caravanTop), new Vector2(128f, 52f), true);
-            _caravanEntryRt = caravanEntry.rectTransform;
-            caravanEntry.gameObject.AddComponent<Button>().onClick.AddListener(OpenCaravanModal);
-            ForestUiWidgets.MakeIcon("RadioIco", caravanEntry.transform, ForestComicUiSkin.GetUiArt("ww_dept_trade", ForestComicUiSkin.GetArt("radio_post")),
-                new Vector2(-40f, 1f), new Vector2(38f, 38f));
-            ForestUiWidgets.MakeText("CvTitle", caravanEntry.transform, "行商电台", 15, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(18f, -5f), new Vector2(-44f, -6f));
-            _caravanSubTxt = ForestUiWidgets.MakeText("CvSub", caravanEntry.transform, "大宗贸易", 12, new Color32(214, 228, 255, 255), TextAnchor.LowerLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(18f, 5f), new Vector2(-44f, -6f));
-            _caravanRedDot = ForestUiWidgets.MakeIcon("Dot", caravanEntry.transform, ForestComicUiSkin.RedDotBadge, new Vector2(54f, 18f), new Vector2(20f, 20f)).gameObject;
-            _caravanEntryRt.gameObject.SetActive(false);
+            RectTransform drawerContainerRt = ForestUiWidgets.MakeRect("LeftResDrawerContainer", root,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -212f - topPad), new Vector2(150f, 260f));
+            _resDrawerContainerGo = drawerContainerRt.gameObject;
 
-            // --- 左侧竖向精简核心资源微胶囊栈 (y = -132f - _topSafePad, 108x32 清透半透明) ---
             for (int i = 0; i < HudPinnedRes.Length; i++)
             {
                 SurvRes r = HudPinnedRes[i];
-                Image pill = ForestUiWidgets.MakeSlicedImage("ResPill_" + r, root, ForestComicUiSkin.DarkPill, new Color(1f, 1f, 1f, 0.90f),
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -132f - topPad - i * 35f), new Vector2(108f, 32f), false);
-                ForestUiWidgets.MakeIcon("Ico", pill.transform, ForestComicUiSkin.ResIcon(r), new Vector2(-35f, 0f), new Vector2(25f, 25f));
-                Text valTxt = ForestUiWidgets.MakeText("Val", pill.transform, "0", 16, Color.white, TextAnchor.MiddleLeft,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(17f, 0f), new Vector2(-34f, 0f));
+                Image pill = ForestUiWidgets.MakeSlicedImage("ResPill_" + r, drawerContainerRt, ForestComicUiSkin.DarkPill, new Color(1f, 1f, 1f, 0.92f),
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -i * 42f), new Vector2(142f, 38f), false);
+                ForestUiWidgets.MakeIcon("Ico", pill.transform, ForestComicUiSkin.ResIcon(r), new Vector2(-46f, 0f), new Vector2(28f, 28f));
+                TextMeshProUGUI valTxt = ForestUiWidgets.MakeText("Val", pill.transform, "0", 19, Color.white, TextAnchor.MiddleLeft,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(20f, 0f), new Vector2(-38f, 0f));
                 _resPillRts[r] = pill.rectTransform;
                 _resPillTxts[r] = valTxt;
                 _resPulseTimers[r] = 0f;
             }
+            _resDrawerExpanded = false;
+            _resDrawerContainerGo.SetActive(false);
 
             // --- 左侧尸潮来袭倒计时挂件 ---
             Image hordeBg = ForestUiWidgets.MakeSlicedImage("HordeLeftBadge", root, ForestComicUiSkin.DarkPill, new Color(1f, 0.85f, 0.85f, 1f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, -356f - topPad), new Vector2(134f, 54f), true);
-            hordeBg.gameObject.AddComponent<Button>().onClick.AddListener(OpenWavePrepModal);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -220f - topPad), new Vector2(166f, 58f), true);
+            var hBtn = hordeBg.gameObject.AddComponent<Button>();
+            hBtn.targetGraphic = hordeBg;
+            hBtn.onClick.AddListener(OpenWavePrepModal);
+            ForestUiWidgets.AttachButtonFeedback(hBtn, GameSfx.UiClick, true);
             ForestUiWidgets.MakeIcon("ZomIco", hordeBg.transform, ForestComicUiSkin.GetArt("bust_zombie_boss", ForestComicUiSkin.RedDotBadge),
-                new Vector2(-42f, 2f), new Vector2(42f, 42f));
-            ForestUiWidgets.MakeText("Title", hordeBg.transform, "尸潮将至", 15, new Color32(255, 196, 120, 255), TextAnchor.UpperLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(18f, -5f), new Vector2(-44f, -6f));
-            _hordeBadgeTimerTxt = ForestUiWidgets.MakeText("Timer", hordeBg.transform, "29:59", 16, new Color32(255, 86, 76, 255), TextAnchor.LowerLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(18f, 5f), new Vector2(-44f, -6f));
+                new Vector2(-50f, 2f), new Vector2(44f, 44f));
+            ForestUiWidgets.MakeText("Title", hordeBg.transform, "尸潮将至", 18, new Color32(255, 196, 120, 255), TextAnchor.UpperLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(28f, -4f), new Vector2(-52f, -6f));
+            _hordeBadgeTimerTxt = ForestUiWidgets.MakeText("Timer", hordeBg.transform, "29:59", 18, new Color32(255, 86, 76, 255), TextAnchor.LowerLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(28f, 4f), new Vector2(-52f, -6f));
             _hordeBadgeGo = hordeBg.gameObject;
             _hordeBadgeGo.SetActive(false);
 
-            // --- 左下角水世界悬浮漫画主线任务卡 (476x76, 左侧微倾写字板 + 底进度条 + 右上浮动 +XP 奖励角标) ---
+            // --- 左下角水世界悬浮漫画主线任务卡 (520x92，避开底部 Dock "BANG!" 破框与 HomeBar 安全区) ---
             _questCardBg = ForestUiWidgets.MakeSlicedImage("FloatingQuestCard", root, ForestComicUiSkin.QuestCard, Color.white,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 128f), new Vector2(476f, 76f), true);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(18f, 158f + _bottomSafePad), new Vector2(520f, 92f), true);
             var qBtn = _questCardBg.gameObject.AddComponent<Button>();
             qBtn.targetGraphic = _questCardBg;
             qBtn.onClick.AddListener(OnQuestCardClicked);
+            ForestUiWidgets.AttachButtonFeedback(qBtn, GameSfx.UiClick, true);
 
-            Image qTrack = ForestUiWidgets.MakeSlicedImage("QTrack", _questCardBg.transform, ForestComicUiSkin.DarkPill, new Color(0.06f, 0.09f, 0.18f, 0.72f),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(18f, 5f), new Vector2(-54f, 8f), false);
-            RectTransform qFillArea = ForestUiWidgets.Stretch("QFill", qTrack.transform, 1f, 1f, 1f, 1f);
-            _questFillImg = qFillArea.gameObject.AddComponent<Image>();
-            _questFillImg.sprite = ForestComicUiSkin.BtnGreen;
-            _questFillImg.type = Image.Type.Filled;
-            _questFillImg.fillMethod = Image.FillMethod.Horizontal;
-            _questFillImg.raycastTarget = false;
+            ForestUiWidgets.MakeRoundedProgressBar("QTrack", _questCardBg.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(22f, 9f), new Vector2(-62f, 12f),
+                new Color32(255, 168, 46, 255), out _questFillImg, innerPad: 2f);
 
             Image clipImg = ForestUiWidgets.MakeIcon("ClipIco", _questCardBg.transform, ForestComicUiSkin.GetArt("ico_clipboard", ForestComicUiSkin.RedDotBadge),
-                new Vector2(-204f, 5f), new Vector2(52f, 52f));
+                new Vector2(-222f, 4f), new Vector2(56f, 56f));
             clipImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, 8f);
             _questCheckImg = ForestUiWidgets.MakeIcon("DoneCheck", clipImg.transform, ForestComicUiSkin.GetUiArt("ww_check_green"),
-                new Vector2(14f, -12f), new Vector2(28f, 28f));
-            _questTitleTxt = ForestUiWidgets.MakeText("QuestTxt", _questCardBg.transform, "加载主线任务...", 18, Color.white, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(28f, 4f), new Vector2(-84f, -18f));
+                new Vector2(15f, -13f), new Vector2(30f, 30f));
+            _questTitleTxt = ForestUiWidgets.MakeText("QuestTxt", _questCardBg.transform, "加载主线任务...", 19, Color.white, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _questTitleTxt.rectTransform.offsetMin = new Vector2(74f, 24f);
+            _questTitleTxt.rectTransform.offsetMax = new Vector2(-16f, -10f);
+            _questTitleTxt.lineSpacing = 1.05f;
 
-            // 右上角浮动经验预览微标签 (ww_xp_star + +XP)
-            Image qRwTag = ForestUiWidgets.MakeSlicedImage("QuestRewardTag", _questCardBg.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-10f, 2f), new Vector2(96f, 26f), false);
+            Image qRwTag = ForestUiWidgets.MakeSlicedImage("QuestRewardTag", _questCardBg.transform, ForestComicUiSkin.BtnOrange, Color.white,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-10f, 10f), new Vector2(114f, 32f), false);
+            qRwTag.transform.SetAsLastSibling();
             ForestUiWidgets.MakeIcon("RwStar", qRwTag.transform, ForestComicUiSkin.GetUiArt("ww_xp_star"),
-                new Vector2(-32f, 0f), new Vector2(24f, 24f));
-            _questRewardTxt = ForestUiWidgets.MakeText("RwVal", qRwTag.transform, "+35XP", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(9f, 0f), Vector2.zero);
+                new Vector2(-38f, 0f), new Vector2(26f, 26f));
+            _questRewardTxt = ForestUiWidgets.MakeText("RwVal", qRwTag.transform, "+35XP", 17, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(12f, 0f), Vector2.zero);
             _questRewardTagGo = qRwTag.gameObject;
 
-            // --- 底部 1:1《疯狂水世界》6 槽石板漫画导航栏 (height 118px, 首尾槽破框突出！) ---
-            Image dockShelf = ForestUiWidgets.MakeSlicedImage("BottomComicDock", root, ForestComicUiSkin.WwStoneTray, new Color32(28, 34, 58, 252),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 118f), true);
+            // --- 底部 6 槽宽留白手绘石板漫画 Dock (750 宽两端各留 18px 呼吸距，适应底部安全区) ---
+            Image dockShelf = ForestUiWidgets.MakeSlicedImage("BottomComicDock", root, ForestComicUiSkin.WwHeaderShell, Color.white,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 130f + _bottomSafePad), true);
 
             string[] dockNames = { "迎击", "建造", "英雄", "道具", "委任", "丧尸城" };
             string[] dockIcons = { "ww_dock_battle", "ww_dock_build", "ww_dock_heroes", "ww_dock_bag", "ww_dock_delegate", "ww_dock_citymap" };
@@ -819,44 +920,59 @@ namespace Mori.ForestSlice
             {
                 int tabIdx = i;
                 bool isEndCap = (i == 0 || i == 5);
-                float x = -297.5f + i * 119f;
-                float slotH = isEndCap ? 112f : 106f;
-                float slotY = isEndCap ? 6f : 4f;
+                float x = -292.5f + i * 117f; // 112px 槽 + 5px 间隙，两侧留 22px 屏幕呼吸边距！
+                float slotH = isEndCap ? 120f : 114f;
+                float slotY = _bottomSafePad + (isEndCap ? 8f : 6f);
 
                 Image slot = ForestUiWidgets.MakeSlicedImage("DockTab_" + i, dockShelf.transform, ForestComicUiSkin.WwDockSlate, Color.white,
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(x, slotY), new Vector2(116f, slotH), true);
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(x, slotY), new Vector2(112f, slotH), true);
                 var btn = slot.gameObject.AddComponent<Button>();
                 btn.targetGraphic = slot;
                 btn.onClick.AddListener(() => OnBottomDockClicked(tabIdx));
+                ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
                 _dockBtns[i] = btn;
 
-                float icoSize = isEndCap ? 92f : 76f;
-                float icoY = isEndCap ? 24f : 14f;
+                float icoSize = isEndCap ? 94f : 82f;
+                float icoY = isEndCap ? 26f : 16f;
                 Sprite dockSp = ForestComicUiSkin.GetUiArt(dockIcons[i], ForestComicUiSkin.GetArt(dockFallbacks[i], ForestComicUiSkin.RedDotBadge));
                 Image artImg = ForestUiWidgets.MakeIcon("Art", slot.transform, dockSp, new Vector2(0f, icoY), new Vector2(icoSize, icoSize));
                 if (i == 0) artImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, 2f);
                 else if (i == 5) artImg.rectTransform.localEulerAngles = new Vector3(0f, 0f, -3f);
 
-                // 首槽专属《疯狂水世界》斜切漫画 "BANG!" 激战标牌（仅当 ww_dock_battle 未烘焙 BANG! 时作为程序化兜底）
                 if (i == 0 && !HasRawForestArtAsset("ww_dock_battle"))
                 {
                     Image bangTag = ForestUiWidgets.MakeSlicedImage("BangTag", slot.transform, ForestComicUiSkin.BtnRed, Color.white,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-12f, 8f), new Vector2(68f, 24f), false);
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-12f, 8f), new Vector2(72f, 26f), false);
                     bangTag.rectTransform.localEulerAngles = new Vector3(0f, 0f, 9f);
-                    ForestUiWidgets.MakeText("BangTxt", bangTag.transform, "BANG!", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                    ForestUiWidgets.MakeText("BangTxt", bangTag.transform, "BANG!", 16, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                         Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
                 }
 
-                // 石板底部清爽无脏描边深靛标签
-                ForestUiWidgets.MakeText("Name", slot.transform, dockNames[i], 16, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
+                ForestUiWidgets.MakeText("Name", slot.transform, dockNames[i], 18, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(-4f, -8f), outline: false);
 
                 Image lk = ForestUiWidgets.MakeIcon("Lock", slot.transform, ForestComicUiSkin.GetArt("ico_lock"), new Vector2(34f, -28f), new Vector2(28f, 28f));
                 _dockLocks[i] = lk;
 
                 Image dot = ForestUiWidgets.MakeIcon("RedDot", slot.transform, ForestComicUiSkin.RedDotBadge,
-                    i == 0 ? new Vector2(46f, 45f) : new Vector2(42f, 40f), new Vector2(22f, 22f));
+                    i == 0 ? new Vector2(44f, 44f) : new Vector2(40f, 38f), new Vector2(24f, 24f));
                 _dockRedDots[i] = dot.gameObject;
+            }
+        }
+
+        void SyncResourceDrawerVisibility(bool animate = false)
+        {
+            if (_resDrawerContainerGo == null) return;
+            _resDrawerContainerGo.SetActive(_resDrawerExpanded);
+            if (_resDrawerExpanded && animate)
+            {
+                var rt = _resDrawerContainerGo.GetComponent<RectTransform>();
+                ComicUiTween.AnchoredPosTo(rt, new Vector2(-16f, -212f - _topSafePad), new Vector2(18f, -212f - _topSafePad), 0.18f, ComicEase.OutCubic);
+            }
+            if (_storageCapTxt != null)
+            {
+                string arrow = _resDrawerExpanded ? "▼" : "▶";
+                _storageCapTxt.text = $"仓{_sim.CurrentMaxSingleStock}/{_sim.StorageCap} {arrow}";
             }
         }
 
@@ -877,8 +993,10 @@ namespace Mori.ForestSlice
             sr.content = contentRt;
             sr.horizontal = false;
             sr.vertical = true;
-            sr.movementType = ScrollRect.MovementType.Clamped;
-            sr.scrollSensitivity = 28f;
+            sr.movementType = ScrollRect.MovementType.Elastic;
+            sr.elasticity = 0.12f;
+            sr.decelerationRate = 0.12f;
+            sr.scrollSensitivity = 32f;
             return contentRt;
         }
 
@@ -899,7 +1017,8 @@ namespace Mori.ForestSlice
             sr.horizontal = true;
             sr.vertical = false;
             sr.movementType = ScrollRect.MovementType.Elastic;
-            sr.elasticity = 0.08f;
+            sr.elasticity = 0.12f;
+            sr.decelerationRate = 0.12f;
             sr.scrollSensitivity = 28f;
             return contentRt;
         }
@@ -909,12 +1028,12 @@ namespace Mori.ForestSlice
             Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size, bool raycast = false)
             => ForestUiWidgets.MakeSlicedImage(name, parent, sprite, color, anchorMin, anchorMax, pivot, pos, size, raycast);
 
-        static Text MakeText(string name, Transform parent, string content, int fontSize, Color color,
+        static TextMeshProUGUI MakeText(string name, Transform parent, string content, int fontSize, Color color,
             TextAnchor align, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size, bool outline = false, FontStyle style = FontStyle.Bold)
             => ForestUiWidgets.MakeText(name, parent, content, fontSize, color, align, anchorMin, anchorMax, pivot, pos, size, outline, style);
 
         static Button MakeBtn(string name, Transform parent, Sprite skin, string label, int fontSize,
-            Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out Text labelOut)
+            Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, UnityEngine.Events.UnityAction onClick, out TextMeshProUGUI labelOut)
             => ForestUiWidgets.MakeJellyButton(name, parent, skin, label, fontSize, anchor, pivot, pos, size, onClick, out labelOut);
 
         // =====================================================================
@@ -965,6 +1084,9 @@ namespace Mori.ForestSlice
             ForestUiWidgets.MakeJellyButton("BtnAutoFish", _fishingHud.transform, ForestComicUiSkin.BtnBlue, "自动垂钓", 19,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 24f), new Vector2(138f, 64f),
                 () => { _fishAuto = !_fishAuto; }, out _fishAutoLbl);
+
+            AttachCompactAudioButton(_fishingHud.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-18f, -(_capsuleClearPad + 16f)), new Vector2(58f, 54f), showSubLabel: false);
 
             _fishingHud.SetActive(false);
         }
@@ -1045,6 +1167,8 @@ namespace Mori.ForestSlice
             if (_citySelectModal != null) _citySelectModal.SetActive(false);
             if (_warGarageModal != null) _warGarageModal.SetActive(false);
             if (_cityOverclockModal != null) _cityOverclockModal.SetActive(false);
+            if (_audioSettingsModal != null) _audioSettingsModal.SetActive(false);
+            if (_audioSettingsModal != null) _audioSettingsModal.SetActive(false);
             CloseHeroAndBagSubPopups();
             CloseOrdersAndCombatSubPopups();
         }
@@ -1056,16 +1180,19 @@ namespace Mori.ForestSlice
 
             if (n.state == NodeState.ReadyToHammer)
             {
+                ForestAudioManager.Play(GameSfx.BuildHammer, 0.90f, 0.04f, 0.08f);
                 _sim.CompleteHammerNode(n);
                 return;
             }
             if (n.state == NodeState.Constructing)
             {
+                ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
                 _sim.SpeedUpNodeBuild(n);
                 return;
             }
             if (n.kind == NodeKind.RelicLoot && n.state == NodeState.Discovered)
             {
+                ForestAudioManager.Play(GameSfx.BuildHammer, 0.85f, 0.05f, 0.08f);
                 _sim.StartBuildOrUpgrade(n, out _);
                 return;
             }
@@ -1133,6 +1260,8 @@ namespace Mori.ForestSlice
             _worldTrackLayer.SetActive(false);
             _world.SetFishingStageActive(true);
             _fishingHud.SetActive(true);
+            ForestAudioManager.SetBgm(GameBgm.CampFishing, 0.75f);
+            ForestAudioManager.SetAmbience(GameAmbience.RiverBrook, 0.75f);
             SyncFishingUiState();
         }
 
@@ -1147,6 +1276,8 @@ namespace Mori.ForestSlice
 
             _cam.transform.position = _savedPreFishCamPos;
             _cam.orthographicSize = _savedPreFishOrtho;
+            ForestAudioManager.SetBgm(GameBgm.CampDay, 0.75f);
+            ForestAudioManager.SetAmbience(GameAmbience.ForestCamp, 0.75f);
         }
 
         void OnFishingMainBtnClicked()
@@ -1156,11 +1287,13 @@ namespace Mori.ForestSlice
                 _fishPhase = 1;
                 _fishWaitTimer = 1.15f;
                 _world.CastFishingBobber();
+                ForestAudioManager.Play(GameSfx.FishCast, 0.86f, 0.05f, 0.12f);
                 SyncFishingUiState();
             }
             else if (_fishPhase == 2)
             {
                 _fishTension += 0.30f;
+                ForestAudioManager.PlayPitched(GameSfx.FishReel, 0.90f + Mathf.Clamp01(_fishTension) * 0.48f, 0.80f, 0.06f);
                 if (_fishTension >= 1f)
                     CompleteOneFishCatch();
             }
@@ -1168,6 +1301,7 @@ namespace Mori.ForestSlice
 
         void CompleteOneFishCatch()
         {
+            ForestAudioManager.Play(GameSfx.FishCatch, 0.92f, 0.04f, 0.18f);
             _world.PlayCatchFishLeap();
             bool archer = _sim.FindHero("linyan")?.assigned == true;
             int fish = archer ? 4 : 2;
@@ -1198,6 +1332,7 @@ namespace Mori.ForestSlice
             {
                 if (_sim.ClaimCurrentQuestReward(out string rw))
                 {
+                    ForestAudioManager.Play(GameSfx.QuestClaim, 0.92f, 0.03f, 0.12f);
                     _questPulseTimer = 0.28f;
                     Vector2 rwPos = (_world != null && _world.IsGridCoveredByForest(q.focusGrid.x, q.focusGrid.y))
                         ? (_world.Walkers.Count > 0 ? new Vector2(_world.Walkers[0].gx, _world.Walkers[0].gy) : new Vector2(16.0f, 18.5f))
@@ -1563,6 +1698,7 @@ namespace Mori.ForestSlice
             _cdSpeakerNameTxt.text = line.speaker;
             _cdLineBodyTxt.text = line.text;
             _comicDialogOverlay.SetActive(true);
+            ForestAudioManager.Play(GameSfx.DialogBlip, 0.72f, 0.05f, 0.06f);
         }
 
         // =====================================================================
@@ -1593,39 +1729,47 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _pickupToasts.Count; i++)
                 if (_pickupToasts[i].res == res && _pickupToasts[i].age < 0.25f) return;
 
-            Image bg = ForestUiWidgets.MakeSlicedImage("PickupToast", _canvasRt, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f + _pickupToasts.Count * 40f), new Vector2(226f, 36f), false);
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Image bg = ForestUiWidgets.MakeSlicedImage("PickupToast", fxParent, ForestComicUiSkin.DarkPill, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f + _pickupToasts.Count * 44f), new Vector2(252f, 44f), false);
             var cg = bg.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
-            Image ico = ForestUiWidgets.MakeIcon("Ico", bg.transform, ForestComicUiSkin.ResIcon(res), new Vector2(-66f, 0f), new Vector2(28f, 28f));
-            Text txt = ForestUiWidgets.MakeText("Txt", bg.transform, $"{ForestSurvivalSim.ResName(res)} x{amount}", 18, Color.white, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(22f, 0f), new Vector2(-64f, 0f));
+            Image ico = ForestUiWidgets.MakeIcon("Ico", bg.transform, ForestComicUiSkin.ResIcon(res), new Vector2(-74f, 0f), new Vector2(32f, 32f));
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", bg.transform, $"{ForestSurvivalSim.ResName(res)} x{amount}", 20, Color.white, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(24f, 0f), new Vector2(-68f, 0f));
 
             _pickupToasts.Add(new PickupToastItem { rt = bg.rectTransform, icon = ico, text = txt, cg = cg, res = res, age = 0f });
+            ForestAudioManager.PlayCombo(res == SurvRes.Blueprint ? GameSfx.CoinChime : GameSfx.PickupPop, 0.72f, 0.045f, 6, 0.85f, 0.07f);
         }
 
         void SpawnFlyIconToHud(SurvRes res, Vector2 fromCanvas)
         {
-            Vector2 toCanvas = new Vector2(59.5f, -580f); // 默认飞向底部第4槽【道具】背包
+            Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
+            Vector2 toCanvas = new Vector2(58.5f, -halfSize.y + 64f + _bottomSafePad); // 默认飞向底部第4槽【道具】背包
             if (_cityArena != null && _cityArena.IsRunning)
-                toCanvas = new Vector2(0f, 540f);
+                toCanvas = new Vector2(0f, halfSize.y - 100f);
             else if (res == SurvRes.Blueprint)
-                toCanvas = new Vector2(-118f, 568f - _topSafePad);
+                toCanvas = new Vector2(-halfSize.x + 362f, halfSize.y - 86f - _topSafePad);
+            else if (!_resDrawerExpanded && _resDrawerToggleRt != null)
+                toCanvas = new Vector2(-halfSize.x + 90f, halfSize.y - 184f - _topSafePad);
             else if (_resPillRts.TryGetValue(res, out RectTransform pillRt) && pillRt.gameObject.activeSelf)
-                toCanvas = new Vector2(-360f + pillRt.anchoredPosition.x + 26f, 640f + pillRt.anchoredPosition.y - 16f);
+                toCanvas = new Vector2(-halfSize.x + 90f, halfSize.y - 232f - _topSafePad + pillRt.anchoredPosition.y);
 
-            Image fi = ForestUiWidgets.MakeIcon("FlyRes", _canvasRt, ForestComicUiSkin.ResIcon(res), fromCanvas, new Vector2(36f, 36f));
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Image fi = ForestUiWidgets.MakeIcon("FlyRes", fxParent, ForestComicUiSkin.ResIcon(res), fromCanvas, new Vector2(40f, 40f));
             _flyIcons.Add(new FlyIconItem { rt = fi.rectTransform, img = fi, from = fromCanvas, to = toCanvas, t = 0f, dur = 0.45f, targetRes = res });
         }
 
         void SpawnXpFlyStar(int xp, Vector2 worldGrid)
         {
             if (_world != null && _world.InWaveDefense) return;
+            Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
             Vector2 from = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.45f, 0f));
-            Vector2 to = new Vector2(-248f, 609f - _topSafePad);
-            Image star = ForestUiWidgets.MakeIcon("FlyXpStar", _canvasRt, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.RedDotBadge), from, new Vector2(46f, 46f));
-            ForestUiWidgets.MakeText("XpLbl", star.transform, $"+{xp}XP", 17, ForestComicUiSkin.AccentGold, TextAnchor.LowerCenter,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(90f, 24f));
+            Vector2 to = new Vector2(-halfSize.x + 132f, halfSize.y - 36f - _topSafePad);
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Image star = ForestUiWidgets.MakeIcon("FlyXpStar", fxParent, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.RedDotBadge), from, new Vector2(50f, 50f));
+            ForestUiWidgets.MakeText("XpLbl", star.transform, $"+{xp}XP", 18, ForestComicUiSkin.AccentGold, TextAnchor.LowerCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(96f, 26f));
             _flyIcons.Add(new FlyIconItem { rt = star.rectTransform, img = star, from = from, to = to, t = 0f, dur = 0.65f, targetRes = SurvRes.Wood });
         }
 
@@ -1634,13 +1778,17 @@ namespace Mori.ForestSlice
             if (string.IsNullOrEmpty(msg)) return;
             if (_world != null && _world.InWaveDefense) return;
             Vector2 cp = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.55f, 0f));
-            cp.x = Mathf.Clamp(cp.x, -220f, 220f);
-            cp.y = Mathf.Clamp(cp.y, -380f, 440f);
+            // 严格限制在 750 画布可视安全区内（宽 530px 时 x<=±95px 绝不裁切文字！）
+            cp.x = Mathf.Clamp(cp.x, -95f, 95f);
+            cp.y = Mathf.Clamp(cp.y, -320f, 360f);
 
-            Image pill = ForestUiWidgets.MakeSlicedImage("WorldToast", _canvasRt, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(460f, 40f), false);
-            Text txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 16, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f));
+            float pillH = msg.Length > 24 ? 68f : 50f;
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Image pill = ForestUiWidgets.MakeSlicedImage("WorldToast", fxParent, ForestComicUiSkin.SlimDarkPill, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(530f, pillH), false);
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 18, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-32f, -10f));
+            txt.lineSpacing = 1.12f;
             _worldToasts.Add(new WorldTextToast { rt = pill.rectTransform, txt = txt, startPos = cp, age = 0f });
         }
 
@@ -1648,22 +1796,41 @@ namespace Mori.ForestSlice
         {
             if (string.IsNullOrEmpty(msg)) return;
             Vector2 cp = new Vector2(0f, 180f);
-            Image pill = ForestUiWidgets.MakeSlicedImage("CenterToast", _canvasRt, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(480f, 42f), false);
-            Text txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 16, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f));
+            float pillH = msg.Length > 25 ? 68f : 52f;
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Image pill = ForestUiWidgets.MakeSlicedImage("CenterToast", fxParent, ForestComicUiSkin.SlimDarkPill, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(556f, pillH), false);
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 18, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-32f, -10f));
+            txt.lineSpacing = 1.12f;
             _worldToasts.Add(new WorldTextToast { rt = pill.rectTransform, txt = txt, startPos = cp, age = 0f });
         }
 
+        readonly int[] _dmgBucketSlots = new int[28];
+
         void SpawnFloatingDamageNumber(Vector3 worldPos, int dmg, bool isCrit)
         {
-            if (_dmgPopups.Count > 28) return;
-            Vector2 cp = WorldToCanvas(worldPos) + new Vector2(UnityEngine.Random.Range(-16f, 16f), UnityEngine.Random.Range(-6f, 10f));
-            RectTransform rt = ForestUiWidgets.MakeRect("DmgNum", _canvasRt,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(140f, 36f));
-            Color col = isCrit ? new Color32(255, 208, 64, 255) : new Color32(255, 246, 232, 255);
-            Text txt = ForestUiWidgets.MakeText("Val", rt, isCrit ? $"暴击 -{dmg}" : $"-{dmg}", isCrit ? 22 : 18, col, TextAnchor.MiddleCenter,
+            if (_dmgPopups.Count > 26) return;
+            Vector2 baseCp = WorldToCanvas(worldPos);
+            // 按屏幕网格分桶并扇形错开，彻底杜绝多段暴击数字重叠遮挡！
+            int nearbyCount = 0;
+            for (int i = 0; i < _dmgPopups.Count; i++)
+            {
+                if (_dmgPopups[i].age < 0.45f && Vector2.Distance(_dmgPopups[i].startPos, baseCp) < 120f)
+                    nearbyCount++;
+            }
+            float xOff = ((nearbyCount % 3) - 1) * 68f + (isCrit ? 12f : 0f);
+            float yOff = (nearbyCount % 5) * 34f + (isCrit ? 22f : 4f);
+            Vector2 cp = baseCp + new Vector2(xOff, yOff);
+
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            RectTransform rt = ForestUiWidgets.MakeRect("DmgNum", fxParent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(180f, 44f));
+            Color col = isCrit ? new Color32(255, 214, 62, 255) : new Color32(255, 248, 236, 255);
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, isCrit ? $"暴击 -{dmg}" : $"-{dmg}", isCrit ? 28 : 22, col, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
             txt.raycastTarget = false;
             _dmgPopups.Add(new DamagePopupItem { rt = rt, txt = txt, startPos = cp, age = 0f });
         }
@@ -1786,31 +1953,67 @@ namespace Mori.ForestSlice
 
         void RefreshMainHud(float dt)
         {
-            _lvStarTxt.text = _sim.CampLevel.ToString();
+            ForestAudioManager.SetModalAmbienceDuck(IsModalOpen);
             bool isMaxLv = _sim.CampLevel >= ForestSurvivalSim.MaxCampLevel;
             int xpNeed = Mathf.Max(1, ForestSurvivalSim.GetXpNeed(_sim.CampLevel));
-            _xpFillImg.fillAmount = isMaxLv ? 1f : Mathf.Clamp01(_sim.CampXp / (float)xpNeed);
-            _xpBarTxt.text = isMaxLv ? "MAX" : $"{_sim.CampXp}/{xpNeed}";
-            _popTxt.text = $"{_sim.CurrentPop}/{_sim.PopCap}";
-            _coinTxt.text = _sim.Coins.ToString();
-            _blueprintTxt.text = _sim.Get(SurvRes.Blueprint).ToString();
-            _storageCapTxt.text = $"仓{_sim.CurrentMaxSingleStock}/{_sim.StorageCap}";
-            if (_moralePillTxt != null)
+            if (_cacheLv != _sim.CampLevel)
             {
-                int mt = _sim.MoraleTier;
-                _moralePillTxt.text = mt == 2 ? "沸腾+32%" : (mt == 1 ? "温饱+20%" : "士气+0%");
-                _moralePillTxt.color = mt == 2 ? (Color)ForestComicUiSkin.AccentGold : (mt == 1 ? (Color)ForestComicUiSkin.AccentGreen : (Color)ForestComicUiSkin.InkHeaderLight);
+                _cacheLv = _sim.CampLevel;
+                _lvStarTxt.text = _cacheLv.ToString();
+            }
+            if (_cacheXp != _sim.CampXp || _cacheXpNeed != xpNeed)
+            {
+                _cacheXp = _sim.CampXp;
+                _cacheXpNeed = xpNeed;
+                _xpFillImg.fillAmount = isMaxLv ? 1f : Mathf.Clamp01(_sim.CampXp / (float)xpNeed);
+                _xpBarTxt.text = isMaxLv ? "MAX" : $"{_sim.CampXp}/{xpNeed}";
+            }
+            if (_cachePop != _sim.CurrentPop || _cachePopCap != _sim.PopCap)
+            {
+                _cachePop = _sim.CurrentPop;
+                _cachePopCap = _sim.PopCap;
+                _popTxt.text = $"{_cachePop}/{_cachePopCap}";
+            }
+            if (_cacheCoins != _sim.Coins)
+            {
+                _cacheCoins = _sim.Coins;
+                _coinTxt.text = _cacheCoins.ToString();
+            }
+            int curBp = _sim.Get(SurvRes.Blueprint);
+            if (_cacheBp != curBp)
+            {
+                _cacheBp = curBp;
+                _blueprintTxt.text = _cacheBp.ToString();
+            }
+            int curStock = _sim.CurrentMaxSingleStock;
+            if (_cacheStock != curStock || _cacheCap != _sim.StorageCap)
+            {
+                _cacheStock = curStock;
+                _cacheCap = _sim.StorageCap;
+                string arrow = _resDrawerExpanded ? "▼" : "▶";
+                _storageCapTxt.text = $"仓{_cacheStock}/{_cacheCap} {arrow}";
+            }
+            if (_moralePillTxt != null && _cacheMorale != _sim.MoraleTier)
+            {
+                _cacheMorale = _sim.MoraleTier;
+                _moralePillTxt.text = _cacheMorale == 2 ? "沸腾+32%" : (_cacheMorale == 1 ? "温饱+20%" : "士气+0%");
+                _moralePillTxt.color = _cacheMorale == 2 ? (Color)ForestComicUiSkin.AccentGold : (_cacheMorale == 1 ? (Color)ForestComicUiSkin.AccentGreen : (Color)ForestComicUiSkin.InkHeaderLight);
             }
 
             int readyOrders = 0;
             for (int i = 0; i < _sim.ActiveOrders.Count; i++)
                 if (_sim.CanSatisfyOrder(i)) readyOrders++;
             bool chestReady = _sim.SatisfiedToday >= ForestSurvivalSim.SatisfiedGoal;
-            _orderBadgeCntTxt.text = chestReady
-                ? $"{_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal} 领宝箱"
-                : (readyOrders > 0 ? $"可交({readyOrders}) {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}" : $"{_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}");
-            _orderBadgeCntTxt.color = (chestReady || readyOrders > 0) ? (Color)ForestComicUiSkin.AccentGreen : Color.white;
-            _orderRightDot.SetActive(readyOrders > 0 || chestReady);
+            if (_cacheReadyOrders != readyOrders || _cacheSatToday != _sim.SatisfiedToday)
+            {
+                _cacheReadyOrders = readyOrders;
+                _cacheSatToday = _sim.SatisfiedToday;
+                _orderBadgeCntTxt.text = chestReady
+                    ? $"宝箱 {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}"
+                    : (readyOrders > 0 ? $"可交({readyOrders}) {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}" : $"需求 {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}");
+                _orderBadgeCntTxt.color = (chestReady || readyOrders > 0) ? (Color)ForestComicUiSkin.AccentGreen : Color.white;
+                _orderRightDot.SetActive(readyOrders > 0 || chestReady);
+            }
 
             int slot = 0;
             for (int i = 0; i < HudPinnedRes.Length; i++)
@@ -1818,15 +2021,19 @@ namespace Mori.ForestSlice
                 SurvRes r = HudPinnedRes[i];
                 RectTransform rt = _resPillRts[r];
                 bool vis = _sim.IsResRevealed(r);
-                rt.gameObject.SetActive(vis);
+                if (rt.gameObject.activeSelf != vis) rt.gameObject.SetActive(vis);
                 if (!vis) continue;
 
-                rt.anchoredPosition = new Vector2(14f, -132f - _topSafePad - slot * 35f);
+                rt.anchoredPosition = new Vector2(0f, -slot * 42f);
                 int val = _sim.Get(r);
-                _resPillTxts[r].text = val.ToString();
-                _resPillTxts[r].color = (ForestSurvivalSim.IsWarehouseCapped(r) && val >= _sim.StorageCap)
-                    ? (Color)ForestComicUiSkin.AccentRed
-                    : Color.white;
+                if (!_cacheResVals.TryGetValue(r, out int prevVal) || prevVal != val)
+                {
+                    _cacheResVals[r] = val;
+                    _resPillTxts[r].text = val.ToString();
+                    _resPillTxts[r].color = (ForestSurvivalSim.IsWarehouseCapped(r) && val >= _sim.StorageCap)
+                        ? (Color)ForestComicUiSkin.AccentRed
+                        : Color.white;
+                }
 
                 float pt = _resPulseTimers[r];
                 if (pt > 0f)
@@ -1836,33 +2043,45 @@ namespace Mori.ForestSlice
                     float s = 1f + Mathf.Sin((1f - pt / 0.28f) * Mathf.PI) * 0.24f;
                     rt.localScale = new Vector3(s, s, 1f);
                 }
-                else rt.localScale = Vector3.one;
+                else if (rt.localScale != Vector3.one) rt.localScale = Vector3.one;
                 slot++;
             }
 
             bool showHorde = _sim.HordeWarningTriggered && !_sim.HordeRepelled;
-            _hordeBadgeGo.SetActive(showHorde);
+            if (_hordeBadgeGo.activeSelf != showHorde) _hordeBadgeGo.SetActive(showHorde);
             if (showHorde)
             {
-                _hordeBadgeGo.GetComponent<RectTransform>().anchoredPosition = new Vector2(14f, -136f - _topSafePad - slot * 35f);
+                float drawerOffset = _resDrawerExpanded ? (slot * 42f + 12f) : 0f;
+                _hordeBadgeGo.GetComponent<RectTransform>().anchoredPosition = new Vector2(18f, -214f - _topSafePad - drawerOffset);
                 int sec = Mathf.CeilToInt(_sim.HordeTimerSec);
-                _hordeBadgeTimerTxt.text = $"{sec / 60:00}:{sec % 60:00}";
+                if (_lastHordeSec != sec)
+                {
+                    _lastHordeSec = sec;
+                    _hordeBadgeTimerTxt.text = $"{sec / 60:00}:{sec % 60:00}";
+                }
             }
 
             var q = _sim.GetCurrentQuest();
-            _questCardBg.sprite = q.done ? ForestComicUiSkin.QuestCardDone : ForestComicUiSkin.QuestCard;
-            _questFillImg.sprite = q.done ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnOrange;
-            _questCheckImg.gameObject.SetActive(q.done);
-            string qDisplay = q.done ? $"✓ {q.text} [点击领奖]" : q.text;
-            _questTitleTxt.fontSize = qDisplay != null && qDisplay.Length > 21 ? 16 : 18;
-            _questTitleTxt.text = qDisplay;
-            _questFillImg.fillAmount = q.max > 0 ? Mathf.Clamp01(q.cur / (float)q.max) : 1f;
-            if (_questRewardTagGo != null)
+            if (_cacheQuestIdx != _sim.QuestIndex || _cacheQuestCur != q.cur || _cacheQuestMax != q.max || _cacheQuestDone != q.done)
             {
-                bool showRwTag = _sim.QuestIndex < 22;
-                _questRewardTagGo.SetActive(showRwTag);
-                if (showRwTag && _questRewardTxt != null)
-                    _questRewardTxt.text = $"+{GetQuestXpPreview(_sim.QuestIndex)}XP";
+                _cacheQuestIdx = _sim.QuestIndex;
+                _cacheQuestCur = q.cur;
+                _cacheQuestMax = q.max;
+                _cacheQuestDone = q.done;
+                _questCardBg.sprite = q.done ? ForestComicUiSkin.QuestCardDone : ForestComicUiSkin.QuestCard;
+                _questFillImg.color = q.done ? new Color32(62, 224, 110, 255) : new Color32(255, 168, 46, 255);
+                _questCheckImg.gameObject.SetActive(q.done);
+                string qDisplay = q.done ? $"✓ {q.text} [点击领奖]" : q.text;
+                _questTitleTxt.fontSize = qDisplay != null && qDisplay.Length > 20 ? 17 : 19;
+                _questTitleTxt.text = qDisplay;
+                _questFillImg.fillAmount = q.max > 0 ? Mathf.Clamp01(q.cur / (float)q.max) : 1f;
+                if (_questRewardTagGo != null)
+                {
+                    bool showRwTag = _sim.QuestIndex < 22;
+                    _questRewardTagGo.SetActive(showRwTag);
+                    if (showRwTag && _questRewardTxt != null)
+                        _questRewardTxt.text = $"+{GetQuestXpPreview(_sim.QuestIndex)}XP";
+                }
             }
             if (_questPulseTimer > 0f)
             {
@@ -2014,14 +2233,22 @@ namespace Mori.ForestSlice
                     CampNode cap = n;
                     float bob = Mathf.Sin(Time.time * 6.5f) * 7f;
                     TryBindBubble(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.75f, 0f), new Vector2(0f, bob),
-                        new Vector2(78f, 78f), false, ForestComicUiSkin.GetArt("ico_hammer"), "", Color.white, () => _sim.CompleteHammerNode(cap), zoomScale);
+                        new Vector2(78f, 78f), false, ForestComicUiSkin.GetArt("ico_hammer"), "", Color.white, () =>
+                        {
+                            ForestAudioManager.Play(GameSfx.BuildHammer, 0.90f, 0.04f, 0.08f);
+                            _sim.CompleteHammerNode(cap);
+                        }, zoomScale);
                 }
                 else if (n.state == NodeState.Constructing)
                 {
                     CampNode cap = n;
                     int rem = Mathf.CeilToInt(Mathf.Max(0.1f, n.buildDuration - n.buildTimer));
                     TryBindBubble(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.65f, 0f), Vector2.zero,
-                        new Vector2(142f, 44f), true, null, $"施工 {rem}秒 [秒完]", ForestComicUiSkin.AccentGreen, () => _sim.SpeedUpNodeBuild(cap), zoomScale);
+                        new Vector2(188f, 50f), true, null, $"施工 {rem}秒 · 秒完", ForestComicUiSkin.AccentGreen, () =>
+                        {
+                            ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
+                            _sim.SpeedUpNodeBuild(cap);
+                        }, zoomScale);
                 }
                 else if (n.state == NodeState.Discovered && n.kind == NodeKind.RelicLoot)
                 {
@@ -2205,10 +2432,13 @@ namespace Mori.ForestSlice
         {
             if (d == null || used >= _worldBubbles.Count) return false;
             Vector2 cp = WorldToCanvas(worldPos);
-            if (cp.x < -345f || cp.x > 345f || cp.y < -490f || cp.y > 515f) return false;
+            float halfH = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt).y * 0.5f;
+            float topCut = halfH - (cp.x < -40f ? 258f : 210f) - _topSafePad;
+            float botCut = -halfH + 260f + _bottomSafePad;
+            if (cp.x < -345f || cp.x > 345f || cp.y < botCut || cp.y > topCut) return false;
 
             bool hasTwo = d.amt2 > 0;
-            Vector2 size = hasTwo ? new Vector2(126f, 68f) : new Vector2(78f, 68f);
+            Vector2 size = hasTwo ? new Vector2(128f, 74f) : new Vector2(82f, 74f);
             int have1 = _sim.Get(d.res1);
             string s1 = $"{have1}/{d.amt1}";
             Color c1 = have1 >= d.amt1 ? (Color)ForestComicUiSkin.InkDark : (Color)ForestComicUiSkin.AccentRed;
@@ -2241,26 +2471,26 @@ namespace Mori.ForestSlice
                 string s2 = $"{have2}/{d.amt2}";
                 Color c2 = have2 >= d.amt2 ? (Color)ForestComicUiSkin.InkDark : (Color)ForestComicUiSkin.AccentRed;
 
-                tb.icon.rectTransform.anchoredPosition = new Vector2(-27f, 11f);
+                tb.icon.rectTransform.anchoredPosition = new Vector2(-27f, 14f);
                 tb.icon.rectTransform.sizeDelta = new Vector2(32f, 32f);
-                tb.subTxt1.rectTransform.anchoredPosition = new Vector2(-27f, -12f);
+                tb.subTxt1.rectTransform.anchoredPosition = new Vector2(-27f, -10f);
 
                 tb.icon2.gameObject.SetActive(true);
                 tb.icon2.sprite = ForestComicUiSkin.ResIcon(d.res2);
-                tb.icon2.rectTransform.anchoredPosition = new Vector2(27f, 11f);
+                tb.icon2.rectTransform.anchoredPosition = new Vector2(27f, 14f);
                 tb.icon2.rectTransform.sizeDelta = new Vector2(32f, 32f);
 
                 tb.subTxt2.gameObject.SetActive(true);
                 tb.subTxt2.text = s2;
                 tb.subTxt2.color = c2;
-                tb.subTxt2.rectTransform.anchoredPosition = new Vector2(27f, -12f);
+                tb.subTxt2.rectTransform.anchoredPosition = new Vector2(27f, -10f);
                 tb.label.text = $"{s1} {s2}";
             }
             else
             {
-                tb.icon.rectTransform.anchoredPosition = new Vector2(0f, 11f);
-                tb.icon.rectTransform.sizeDelta = new Vector2(34f, 34f);
-                tb.subTxt1.rectTransform.anchoredPosition = new Vector2(0f, -12f);
+                tb.icon.rectTransform.anchoredPosition = new Vector2(0f, 14f);
+                tb.icon.rectTransform.sizeDelta = new Vector2(32f, 32f);
+                tb.subTxt1.rectTransform.anchoredPosition = new Vector2(0f, -10f);
                 tb.icon2.gameObject.SetActive(false);
                 tb.subTxt2.gameObject.SetActive(false);
                 tb.label.text = s1;
@@ -2272,12 +2502,22 @@ namespace Mori.ForestSlice
         {
             if (used >= _worldBubbles.Count) return false;
             Vector2 cp = WorldToCanvas(worldPos) + extraOffset;
+            float halfH = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt).y * 0.5f;
+            float topCut = halfH - (cp.x < -40f ? 258f : 210f) - _topSafePad;
+            float botCut = -halfH + 266f + _bottomSafePad;
             if (clampInsideHud)
             {
                 cp.x = Mathf.Clamp(cp.x, -260f, 260f);
-                cp.y = Mathf.Clamp(cp.y, -420f, 430f);
+                cp.y = Mathf.Clamp(cp.y, botCut, topCut);
             }
-            else if (cp.x < -345f || cp.x > 345f || cp.y < -490f || cp.y > 515f) return false;
+            else if (cp.x < -345f || cp.x > 345f || cp.y < botCut - 40f || cp.y > topCut) return false;
+
+            if (showPaperBubble && !string.IsNullOrEmpty(text))
+            {
+                float minW = 28f + text.Length * 18f + (ico != null ? 38f : 0f);
+                size.x = Mathf.Max(size.x, Mathf.Min(264f, minW));
+                size.y = Mathf.Max(size.y, 48f);
+            }
 
             TrackBubble tb = _worldBubbles[used++];
             tb.rt.gameObject.SetActive(true);
@@ -2345,6 +2585,7 @@ namespace Mori.ForestSlice
                     _fishPhase = 2;
                     _fishTension = 0.34f;
                     _world.SetFishBitingState(true);
+                    ForestAudioManager.Play(GameSfx.FishBite, 0.90f, 0.04f, 0.20f);
                     SyncFishingUiState();
                 }
             }
@@ -2435,8 +2676,8 @@ namespace Mori.ForestSlice
                 _worldGlove.Hide();
                 if (_sim.CampLevel <= 5)
                 {
-                    if (_activeWorkshop.queue.Count > 0 && _sim.CampLevel <= 2)
-                        _uiGlove.ShowAt(new Vector2(-236f, -120f), dt);
+                    if (_activeWorkshop.queue.Count > 0 && _sim.CampLevel <= 2 && _wsSpeedUpPill != null && _wsSpeedUpPill.activeSelf)
+                        _uiGlove.ShowAt(GetUiGloveTarget(_wsSpeedUpPill.GetComponent<RectTransform>(), new Vector2(-192f, -120f)), dt);
                     else if (_wsProduceBtn != null)
                         _uiGlove.ShowAt(GetUiGloveTarget(_wsProduceBtn.GetComponent<RectTransform>(), new Vector2(20f, -565f)), dt);
                     else
@@ -2854,7 +3095,7 @@ namespace Mori.ForestSlice
             const string healthyFullText =
                 "抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。\n" +
                 "适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。";
-            Text body = ForestUiWidgets.MakeText("HealthyBody", footerBg.transform, healthyFullText, 15, new Color32(226, 218, 206, 255),
+            TextMeshProUGUI body = ForestUiWidgets.MakeText("HealthyBody", footerBg.transform, healthyFullText, 15, new Color32(226, 218, 206, 255),
                 TextAnchor.UpperCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 22f), new Vector2(-20f, 64f));
             body.lineSpacing = 1.22f;
@@ -2862,20 +3103,33 @@ namespace Mori.ForestSlice
             _loadingOverlay.SetActive(false);
         }
 
-        public void StartBootLoading(float duration = 2.0f, Action onComplete = null)
+        public void ShowCenterToast(string msg)
+        {
+            if (!string.IsNullOrEmpty(msg))
+                SpawnScreenCenterBanner(msg);
+        }
+
+        public void StartBootLoading(float duration = 2.0f, Action onComplete = null, bool waitForExternalSync = false)
         {
             _bootLoadingDuration = Mathf.Max(0.5f, duration);
             _bootLoadingElapsed = 0f;
             _onBootLoadingDone = onComplete;
+            _bootWaitSyncGate = waitForExternalSync;
             _bootLoadingActive = true;
             _loadingCg.alpha = 1f;
             _loadingOverlay.SetActive(true);
             ApplyLoadingProgressVisual(0.05f);
         }
 
+        public void NotifyBootSyncComplete()
+        {
+            _bootWaitSyncGate = false;
+        }
+
         public void ShowBootLoadingPreview(float progress = 0.72f)
         {
             _bootLoadingActive = false;
+            _bootWaitSyncGate = false;
             _loadingCg.alpha = 1f;
             _loadingOverlay.SetActive(true);
             ApplyLoadingProgressVisual(Mathf.Clamp01(progress));
@@ -2885,7 +3139,8 @@ namespace Mori.ForestSlice
         {
             _loadingFillImg.fillAmount = p;
             int pct = Mathf.RoundToInt(p * 100f);
-            string phase = p < 0.42f ? "正在发动破皮卡下山进货..."
+            string phase = _bootWaitSyncGate && p >= 0.72f ? "正在同步微信云端营地存档..."
+                         : p < 0.42f ? "正在发动破皮卡下山进货..."
                          : p < 0.85f ? "正在把整条街物资搬回山寨..."
                          : "满载归营，准备升火开张...";
             _loadingTipTxt.text = $"{phase} {pct}%";
@@ -2893,9 +3148,22 @@ namespace Mori.ForestSlice
 
         void TickBootLoading(float dt)
         {
-            _bootLoadingElapsed += Mathf.Min(0.1f, Mathf.Max(dt, Time.unscaledDeltaTime));
+            float step = Mathf.Min(0.1f, Mathf.Max(dt, Time.unscaledDeltaTime));
             float loadPortion = _bootLoadingDuration;
             float fadePortion = 0.32f;
+
+            if (_bootWaitSyncGate)
+            {
+                // 等待云端拉档期间，进度条平滑推进至 82% 并保持等待（最长受 CloudConfig.StartupTimeout 6s 兜底）
+                float holdLimit = loadPortion * 0.78f;
+                _bootLoadingElapsed = Mathf.Min(holdLimit, _bootLoadingElapsed + step);
+                float u = Mathf.Clamp01(_bootLoadingElapsed / loadPortion);
+                float smooth = Mathf.Min(0.84f, 1f - Mathf.Pow(1f - u, 1.8f));
+                ApplyLoadingProgressVisual(smooth);
+                return;
+            }
+
+            _bootLoadingElapsed += step;
             if (_bootLoadingElapsed <= loadPortion)
             {
                 float u = Mathf.Clamp01(_bootLoadingElapsed / loadPortion);

@@ -1,0 +1,71 @@
+{
+  "defaults": {
+    "bitrate": "96k",
+    "prompt_influence": 0.45,
+    "mono": true,
+    "trim": true,
+    "normalize": true
+  },
+  "sfx": [
+    {
+      "name": "sfx_ui_click",
+      "text": "Crisp snappy bright cartoon UI button press click, clean tactile plastic-wood pop tick, immediate sharp attack, dry, no reverb, no music",
+      "duration": 0.6,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/sfx_ui_click.mp3"
+    },
+    {
+      "name": "sfx_ui_back",
+      "text": "Clean soft cartoon UI cancel back button pop, gentle descending woody tap click, immediate attack, dry, no reverb, no music",
+      "duration": 0.6,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/sfx_ui_back.mp3"
+    },
+    {
+      "name": "sfx_chop_hit",
+      "text": "Solid crisp woodcutter steel axe chopping hard into thick pine tree trunk, punchy resonant woody thwack crack, immediate impact, dry, no reverb, no music",
+      "duration": 0.65,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/sfx_chop_hit.mp3"
+    },
+    {
+      "name": "sfx_coin_chime",
+      "text": "Bright crisp metallic gold coin chime clink ringing cleanly, cheerful sparkling game currency pickup sound, immediate attack, dry, no voice",
+      "duration": 0.65,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/sfx_coin_chime.mp3"
+    },
+    {
+      "name": "sfx_combat_hit",
+      "text": "Punchy comic action melee weapon strike impact, crisp heavy thump and snappy slap smack, immediate sharp attack, dry, no reverb, no music",
+      "duration": 0.6,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/sfx_combat_hit.mp3"
+    },
+    {
+      "name": "sfx_ui_tab",
+      "text": "Bright light crisp UI tab switch snap click, clean tactile light wooden-plastic flick tick, immediate attack, dry, no reverb, no music",
+      "duration": 0.6,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_ui_tab.mp3"
+    },
+    {
+      "name": "sfx_ui_error",
+      "text": "Clear cartoon game UI denied buzzer double knock, low pitched playful muted wooden boing-bonk descending two-note tone, dry, no reverb, no music",
+      "duration": 0.65,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_ui_error.mp3"
+    },
+    {
+      "name": "sfx_farm_plant",
+      "text": "Crisp loud gardening seed planting sound, tactile soil scoop pat and rustling leafy drop with bright little droplet plop, dry foley, no music",
+      "duration": 0.7,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_farm_plant.mp3"
+    },
+    {
+      "name": "sfx_fish_cast",
+      "text": "Clear loud fishing rod swift whip whoosh cutting through air immediately followed by a crisp splashy water plop, outdoor foley, no music",
+      "duration": 0.85,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_fish_cast.mp3"
+    },
+    {
+      "name": "sfx_zombie_death",
+      "text": "Punchy cartoon arcade enemy knock-out splat-pop and quick comic tumbling thud collapse, clear playful defeat impact, dry, no voice, no music",
+      "duration": 0.7,
+      "output": "../../Assets/Mori/ForestSlice/Resources/Audio/Sfx/sfx_zombie_death.mp3"
+    }
+  ]
+}

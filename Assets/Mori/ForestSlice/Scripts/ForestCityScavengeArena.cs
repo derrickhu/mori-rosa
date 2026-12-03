@@ -534,6 +534,7 @@ namespace Mori.ForestSlice
             NitroActiveTimer = 2.15f;
             NitroCooldown = NitroMaxCooldown;
             _shakeTimer = 0.24f;
+            ForestAudioManager.Play(GameSfx.TruckNitro, 0.92f, 0.04f, 0.15f);
             SpawnHitSparks(_truckPos - _truckFacing * 0.5f, new Color(1f, 0.72f, 0.24f, 1f), 6);
             OnCityToast?.Invoke("【氮气狂飙】霸体加速！撞碎沿途路障与尸潮！");
             return true;
@@ -550,6 +551,7 @@ namespace Mori.ForestSlice
             {
                 case LeaderActiveSkillId.ThermobaricGrenade:
                 {
+                    ForestAudioManager.Play(GameSfx.BarrelExplode, 0.94f, 0.05f, 0.15f);
                     _shakeTimer = 0.34f;
                     Vector2 baseCenter = _truckPos + _truckFacing.normalized * 2.6f;
                     if (_zombies.Count > 0)
@@ -577,6 +579,7 @@ namespace Mori.ForestSlice
                 }
                 case LeaderActiveSkillId.NanoRepairWrench:
                 {
+                    ForestAudioManager.Play(GameSfx.SkillHeal, 0.90f, 0.03f, 0.15f);
                     float heal = MaxTruckHp * Mathf.Clamp(0.32f + (_sim.LeaderGearTiers[(int)LeaderGearSlot.TacticalBelt] * 0.05f), 0.32f, 0.58f);
                     TruckHp = Mathf.Min(MaxTruckHp, TruckHp + heal);
                     ShieldImmuneTimer = 2.0f;
@@ -588,6 +591,7 @@ namespace Mori.ForestSlice
                 }
                 default:
                 {
+                    ForestAudioManager.Play(GameSfx.BattleStart, 0.88f, 0.04f, 0.15f);
                     SalvoOverdriveTimer = 6.2f;
                     _shakeTimer = 0.22f;
                     SpawnHitSparks(_truckPos + new Vector2(0f, 0.52f), new Color(1f, 0.88f, 0.28f, 1f), 8);
@@ -604,6 +608,7 @@ namespace Mori.ForestSlice
             PendingOverclockChoices = RunMods.RollThreeChoices(_rng);
             IsPausedForOverclock = true;
             _autoOverclockPickDelay = 0.75f;
+            ForestAudioManager.Play(GameSfx.OverclockPop, 0.90f, 0.02f, 0.20f);
             OnOverclockChoicesReady?.Invoke(PendingOverclockChoices);
         }
 
@@ -685,6 +690,8 @@ namespace Mori.ForestSlice
             IsPausedForOverclock = false;
             LastExtractSuccess = true;
             SettlementHeadline = "完美撤离 · 100% 满载入库";
+            ForestAudioManager.SetTruckEngineState(0f, false);
+            ForestAudioManager.Play(GameSfx.ExtractSuccess, 0.94f, 0.02f, 0.25f);
             if (SessionGains.Count == 0 && CurrentSite != null)
             {
                 RecordGain(CurrentSite.mainRes, 6);
@@ -702,6 +709,8 @@ namespace Mori.ForestSlice
             IsPausedForOverclock = false;
             LastExtractSuccess = false;
             SettlementHeadline = "紧急烟雾撤离 · 遗失稀有蓝图";
+            ForestAudioManager.SetTruckEngineState(0f, false);
+            ForestAudioManager.Play(GameSfx.BattleDefeat, 0.90f, 0.02f, 0.25f);
 
             var keys = new List<SurvRes>(SessionGains.Keys);
             for (int i = 0; i < keys.Count; i++)
@@ -1579,6 +1588,7 @@ namespace Mori.ForestSlice
             float accelLerp = InOilSlickNow ? 2.4f : (nitroOn ? 12.0f : 8.5f);
             Vector2 prevVel = _truckVel;
             _truckVel = Vector2.Lerp(_truckVel, desiredDir * maxSpeed, dt * accelLerp);
+            ForestAudioManager.SetTruckEngineState(_truckVel.magnitude / Mathf.Max(0.1f, _sim.TruckMaxMoveSpeed), nitroOn);
             if (_truckVel.sqrMagnitude > 0.09f)
                 _truckFacing = Vector2.Lerp(_truckFacing, _truckVel.normalized, dt * 11f).normalized;
 
@@ -2000,6 +2010,7 @@ namespace Mori.ForestSlice
                             _turretFireCd = RunMods.superGatlingEvolved ? 0.16f : 0.23f;
                             float dmg = (24f + tLv * 9f) * dmgMul * critMul;
                             int shots = 1 + RunMods.bonusTurretProjectiles;
+                            ForestAudioManager.Play(GameSfx.AtkArrow, 0.45f, 0.10f, 0.14f);
                             for (int s = 0; s < shots; s++)
                                 SpawnCityProjectile("proj_arrow", from + new Vector3((s - (shots - 1) * 0.5f) * 0.14f, 0f, 0f), to, target, hitBarrel, dmg, 0f, false, isCrit, cryoProc);
                             break;
@@ -2008,6 +2019,7 @@ namespace Mori.ForestSlice
                         {
                             _turretFireCd = RunMods.superGatlingEvolved ? 0.52f : 0.68f;
                             float dmg = (60f + tLv * 22f) * dmgMul * critMul;
+                            ForestAudioManager.Play(GameSfx.AtkShotgun, 0.62f, 0.08f, 0.16f);
                             SpawnCityProjectile("city_barrel_boom", from, to, target, hitBarrel, dmg, 2.35f, true, isCrit, cryoProc);
                             break;
                         }
@@ -2015,6 +2027,7 @@ namespace Mori.ForestSlice
                         {
                             _turretFireCd = 0.52f;
                             float dmg = (38f + tLv * 15f) * dmgMul * critMul;
+                            ForestAudioManager.Play(GameSfx.SkillElectric, 0.56f, 0.08f, 0.18f);
                             ChainTeslaArc(from, 3 + tLv / 2 + RunMods.twinArcChainLevel, dmg, isCrit);
                             break;
                         }
@@ -3265,6 +3278,7 @@ namespace Mori.ForestSlice
         void SpawnElectricHitBurst(Vector3 pos, float scale)
         {
             if (_arenaRoot == null || _flipbooks.Count > 32) return;
+            ForestAudioManager.Play(GameSfx.SkillElectric, 0.50f, 0.10f, 0.18f);
             Sprite sp = ForestArt.Get("vfx_hit_electric", () => _muzzleStarSprite);
             var go = new GameObject("ElectricHitSpark");
             go.transform.SetParent(_arenaRoot.transform, false);
@@ -3383,6 +3397,8 @@ namespace Mori.ForestSlice
         void SpawnExplosionBurst(Vector2 pos, Color tint, float scale)
         {
             if (_arenaRoot == null) return;
+            ForestAudioManager.Play(scale < 0.72f ? GameSfx.TruckRam : GameSfx.BarrelExplode,
+                Mathf.Clamp(0.55f + scale * 0.28f, 0.55f, 0.92f), 0.08f, 0.14f);
             bool isBio = tint.g > tint.r + 0.15f;
 
             // 1. 贴地手绘美漫焦黑弹坑（毒爆留毒绿蚀痕）—— 0 扩散圆圈！

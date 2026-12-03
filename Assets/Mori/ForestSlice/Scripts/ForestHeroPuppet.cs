@@ -518,7 +518,15 @@ namespace Mori.ForestSlice
         float _blinkHold;
         float _accAngle;
         float _accVel;
+        float _headSpringAng;
+        float _headSpringVel;
+        float _toolSpringAng = -80f;
+        float _toolSpringVel;
+        float _squashX = 1f;
+        float _squashY = 1f;
+        float _hitstopTimer;
         float _slashAlpha;
+        Color _activeSlashTint;
 
         public event Action OnChopImpact;
         public event Action OnFootstep;
@@ -582,7 +590,9 @@ namespace Mori.ForestSlice
             _slashSr = _slashTr.gameObject.AddComponent<SpriteRenderer>();
             _slashSr.sprite = isShotgun ? _spShotgunBlast : _spSlashArc;
             _slashSr.sortingOrder = 13;
-            _slashSr.color = new Color(Profile.slashTint.r, Profile.slashTint.g, Profile.slashTint.b, 0f);
+            _activeSlashTint = Profile.slashTint;
+            _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, 0f);
+            _slashSr.enabled = false;
 
             if (!string.IsNullOrEmpty(Profile.singleBodySpriteKey))
             {
@@ -760,12 +770,14 @@ namespace Mori.ForestSlice
             _headgearSr.sprite = null;
             _headgearSr.enabled = false;
 
-            // 刀光色调随武器阶数进阶（T1 消防红斧带暖金锋芒，T2 路牌圆锯战斧带高饱和明黄电青弧光）
+            // 刀光色调随武器阶数进阶（仅更新色调并严格保留当前 _slashAlpha，待机态绝不常亮显露！）
             if (_slashSr != null && Profile.characterId == "ache")
             {
-                _slashSr.color = loadout.weaponTier == OutfitTier.Armored
+                _activeSlashTint = loadout.weaponTier == OutfitTier.Armored
                     ? new Color(1f, 0.92f, 0.24f, 1f)
                     : (loadout.weaponTier == OutfitTier.Reinforced ? new Color(1f, 0.56f, 0.36f, 1f) : Profile.slashTint);
+                _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                _slashSr.enabled = _slashAlpha > 0.01f;
             }
 
             return nHead || nBody || nLegs || nWeap;
@@ -909,6 +921,11 @@ namespace Mori.ForestSlice
                     {
                         _chopHitFiredThisSwing = true;
                         _slashAlpha = 0.85f;
+                        if (_slashSr != null)
+                        {
+                            _slashSr.enabled = true;
+                            _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                        }
                         OnChopImpact?.Invoke();
                     }
                     float recoil = _chopCycle >= 0.42f && _chopCycle <= 0.65f ? -0.05f : 0f;
@@ -931,24 +948,47 @@ namespace Mori.ForestSlice
                 if (_slashAlpha > 0f)
                 {
                     _slashAlpha = Mathf.Max(0f, _slashAlpha - dt * 5.8f);
-                    _slashSr.color = new Color(Profile.slashTint.r, Profile.slashTint.g, Profile.slashTint.b, _slashAlpha);
+                    _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                    _slashSr.enabled = _slashAlpha > 0.01f;
+                }
+                else if (_slashSr != null && _slashSr.enabled)
+                {
+                    _slashSr.enabled = false;
                 }
                 return;
             }
 
             EnsureAtlasAlive(dt);
+
+            if (_slashAlpha > 0f)
+            {
+                _slashAlpha = Mathf.Max(0f, _slashAlpha - dt * 5.8f);
+                _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                _slashSr.enabled = _slashAlpha > 0.01f;
+            }
+            else if (_slashSr != null && _slashSr.enabled)
+            {
+                _slashSr.enabled = false;
+            }
+
+            // 命中顿帧 (0.04s 弹性定格 + 微震)，放大挥斧/叩击瞬间的漫画打击感！
+            if (_hitstopTimer > 0f)
+            {
+                _hitstopTimer = Mathf.Max(0f, _hitstopTimer - dt);
+                float jx = Mathf.Sin(Time.unscaledTime * 190f) * 0.014f;
+                _pelvis.localPosition = Profile.pelvisBase + new Vector3(jx, -0.024f, 0f);
+                _pelvis.localScale = new Vector3(_squashX, _squashY, 1f);
+                return;
+            }
+
             _phase += dt;
+            _squashX = Mathf.Lerp(_squashX, 1f, Mathf.Clamp01(dt * 16f));
+            _squashY = Mathf.Lerp(_squashY, 1f, Mathf.Clamp01(dt * 16f));
 
             if (_ringSr != null && _ringSr.gameObject.activeSelf)
             {
                 float rp = 0.56f + Mathf.Sin(_phase * 3.5f) * 0.035f;
                 _ringSr.transform.localScale = new Vector3(rp, rp * 0.52f, 1f);
-            }
-
-            if (_slashAlpha > 0f)
-            {
-                _slashAlpha = Mathf.Max(0f, _slashAlpha - dt * 5.8f);
-                _slashSr.color = new Color(Profile.slashTint.r, Profile.slashTint.g, Profile.slashTint.b, _slashAlpha);
             }
 
             _blinkTimer -= dt;
@@ -960,6 +1000,8 @@ namespace Mori.ForestSlice
             if (_blinkHold > 0f) _blinkHold = Mathf.Max(0f, _blinkHold - dt);
 
             float targetAcc = 0f;
+            float targetHeadAng = 0f;
+            float targetToolAng = -80f;
 
             switch (Mode)
             {
@@ -967,10 +1009,10 @@ namespace Mori.ForestSlice
                 {
                     float b = Mathf.Sin(_phase * 3.0f);
                     _pelvis.localPosition = Profile.pelvisBase + new Vector3(0f, b * 0.010f, 0f);
-                    _pelvis.localScale = new Vector3(1f - b * 0.008f, 1f + b * 0.012f, 1f);
+                    _pelvis.localScale = new Vector3((1f - b * 0.008f) * _squashX, (1f + b * 0.012f) * _squashY, 1f);
 
                     _torso.localRotation = Quaternion.Euler(0f, 0f, b * 1.6f);
-                    _head.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(_phase * 1.7f) * 3.0f);
+                    targetHeadAng = Mathf.Sin(_phase * 1.7f) * 3.0f;
                     _headSr.sprite = _blinkHold > 0f ? _headEffortSp : _headOpenSp;
 
                     _legNear.localPosition = Profile.legNearBase;
@@ -983,14 +1025,14 @@ namespace Mori.ForestSlice
                         _armNear.localRotation = Quaternion.Euler(0f, 0f, 24f + b * 3.0f);
                         _armFar.localRotation = Quaternion.Euler(0f, 0f, 44f + b * 2.5f);
                         _toolSr.enabled = true;
-                        _tool.localRotation = Quaternion.Euler(0f, 0f, -92f + b * 2.0f);
+                        targetToolAng = -92f + b * 2.0f;
                     }
                     else
                     {
                         _armNear.localRotation = Quaternion.Euler(0f, 0f, 10f + b * 4.0f);
                         _armFar.localRotation = Quaternion.Euler(0f, 0f, -4f - b * 3.0f);
                         _toolSr.enabled = true;
-                        _tool.localRotation = Quaternion.Euler(0f, 0f, -80f + b * 2.5f);
+                        targetToolAng = -80f + b * 2.5f;
                     }
 
                     targetAcc = Mathf.Sin(_phase * 4.2f) * 7f;
@@ -1022,14 +1064,14 @@ namespace Mori.ForestSlice
                         if (!isWalk) OnFootstep?.Invoke();
                     }
 
-                    // 真实倒立摆重心曲线：单腿支撑经过中点(|s|=0)时重心微升，迈步落地(|s|=1)时微沉贴地
+                    // 真实倒立摆重心曲线 + 落地 0.95/1.05 弹性挤压拉伸
                     float bob = (1f - Mathf.Abs(s)) * bobAmp - Mathf.Abs(s) * 0.008f;
-                    float squash = isWalk ? 1f : (1f - Mathf.Abs(s) * 0.022f);
+                    float landSq = isWalk ? 1f : (1f - Mathf.Abs(s) * 0.036f);
                     _pelvis.localPosition = Profile.pelvisBase + new Vector3(0f, bob, 0f);
-                    _pelvis.localScale = new Vector3(2f - squash, squash, 1f);
+                    _pelvis.localScale = new Vector3((2f - landSq) * _squashX, landSq * _squashY, 1f);
 
                     _torso.localRotation = Quaternion.Euler(0f, 0f, leanDeg + c * 1.4f);
-                    _head.localRotation = Quaternion.Euler(0f, 0f, -leanDeg * 0.65f - c * 1.6f);
+                    targetHeadAng = -leanDeg * 0.65f - c * 1.6f;
                     _headSr.sprite = _blinkHold > 0f ? _headEffortSp : _headOpenSp;
 
                     // 向前摆动的脚略微抬起避免拖地，支撑蹬地的脚保持贴地
@@ -1052,14 +1094,14 @@ namespace Mori.ForestSlice
                         _armNear.localRotation = Quaternion.Euler(0f, 0f, 28f - s * (armAmp * 0.35f));
                         _armFar.localRotation = Quaternion.Euler(0f, 0f, 48f - s * (armAmp * 0.30f));
                         _toolSr.enabled = true;
-                        _tool.localRotation = Quaternion.Euler(0f, 0f, -96f + s * (isWalk ? 3.5f : 5.5f));
+                        targetToolAng = -96f + s * (isWalk ? 3.5f : 5.5f);
                     }
                     else
                     {
                         _armNear.localRotation = Quaternion.Euler(0f, 0f, -s * armAmp + 6f);
                         _armFar.localRotation = Quaternion.Euler(0f, 0f, s * armAmp);
                         _toolSr.enabled = true;
-                        _tool.localRotation = Quaternion.Euler(0f, 0f, -78f + s * (isWalk ? 6f : 10f));
+                        targetToolAng = -78f + s * (isWalk ? 6f : 10f);
                     }
 
                     targetAcc = (isWalk ? 10f : 18f) + Mathf.Sin(w * 1.5f) * (isWalk ? 6f : 10f);
@@ -1105,6 +1147,14 @@ namespace Mori.ForestSlice
                                 _slashTr.localPosition = new Vector3(0.46f, 0.50f, 0f);
                                 _slashTr.localScale = new Vector3(0.88f, 0.76f, 1f);
                                 _slashAlpha = 1.0f;
+                                if (_slashSr != null)
+                                {
+                                    _slashSr.enabled = true;
+                                    _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                                }
+                                _hitstopTimer = 0.04f;
+                                _squashX = 1.08f;
+                                _squashY = 0.92f;
                                 OnChopImpact?.Invoke();
                             }
 
@@ -1162,6 +1212,14 @@ namespace Mori.ForestSlice
                             _slashTr.localPosition = new Vector3(0.28f, 0.44f, 0f);
                             _slashTr.localScale = new Vector3(0.95f, 0.95f, 1f);
                             _slashAlpha = 0.95f;
+                            if (_slashSr != null)
+                            {
+                                _slashSr.enabled = true;
+                                _slashSr.color = new Color(_activeSlashTint.r, _activeSlashTint.g, _activeSlashTint.b, _slashAlpha);
+                            }
+                            _hitstopTimer = 0.04f;
+                            _squashX = 1.08f;
+                            _squashY = 0.92f;
                             OnChopImpact?.Invoke();
                         }
                     }
@@ -1188,13 +1246,14 @@ namespace Mori.ForestSlice
                     }
 
                     _pelvis.localPosition = Profile.pelvisBase + new Vector3(pelvisX, pelvisY, 0f);
-                    _pelvis.localScale = Vector3.one;
+                    float chopSq = u < 0.46f ? 1.04f : (u < 0.62f ? 0.94f : 1f);
+                    _pelvis.localScale = new Vector3((2f - chopSq) * _squashX, chopSq * _squashY, 1f);
                     _torso.localRotation = Quaternion.Euler(0f, 0f, torsoAng);
-                    _head.localRotation = Quaternion.Euler(0f, 0f, -torsoAng * 0.35f);
+                    targetHeadAng = -torsoAng * 0.35f;
                     _headSr.sprite = fierceFace ? _headEffortSp : _headOpenSp;
                     _armNear.localRotation = Quaternion.Euler(0f, 0f, armNearAng);
                     _armFar.localRotation = Quaternion.Euler(0f, 0f, armFarAng);
-                    _tool.localRotation = Quaternion.Euler(0f, 0f, toolAng);
+                    targetToolAng = toolAng;
                     _legNear.localPosition = Profile.legNearBase;
                     _legFar.localPosition = Profile.legFarBase;
                     _legNear.localRotation = Quaternion.Euler(0f, 0f, legNearAng);
@@ -1208,6 +1267,7 @@ namespace Mori.ForestSlice
                 {
                     float j = Mathf.Abs(Mathf.Sin(_phase * 9f));
                     _pelvis.localPosition = Profile.pelvisBase + new Vector3(0f, j * 0.14f, 0f);
+                    _pelvis.localScale = new Vector3(_squashX, _squashY, 1f);
                     _torso.localRotation = Quaternion.Euler(0f, 0f, 6f);
                     _headSr.sprite = _headEffortSp;
                     _armNear.localRotation = Quaternion.Euler(0f, 0f, 150f);
@@ -1215,14 +1275,28 @@ namespace Mori.ForestSlice
                     _legNear.localRotation = Quaternion.Euler(0f, 0f, -22f * j);
                     _legFar.localRotation = Quaternion.Euler(0f, 0f, 22f * j);
                     targetAcc = -20f;
+                    targetHeadAng = 5f * Mathf.Sin(_phase * 9f);
+                    targetToolAng = -90f;
                     break;
                 }
             }
 
+            // 二阶弹簧次级物理滞后：围巾/帽子/武器跟随躯干惯性产生漫画感弹性回弹
+            float stepDt = Mathf.Min(dt, 0.033f);
             float force = (targetAcc - _accAngle) * 85f - _accVel * 9f;
-            _accVel += force * dt;
-            _accAngle += _accVel * dt;
+            _accVel += force * stepDt;
+            _accAngle += _accVel * stepDt;
             _accTail.localRotation = Quaternion.Euler(0f, 0f, _accAngle);
+
+            float headF = (targetHeadAng - _headSpringAng) * 140f - _headSpringVel * 14f;
+            _headSpringVel += headF * stepDt;
+            _headSpringAng += _headSpringVel * stepDt;
+            _head.localRotation = Quaternion.Euler(0f, 0f, _headSpringAng);
+
+            float toolF = (targetToolAng - _toolSpringAng) * 185f - _toolSpringVel * 16f;
+            _toolSpringVel += toolF * stepDt;
+            _toolSpringAng += _toolSpringVel * stepDt;
+            _tool.localRotation = Quaternion.Euler(0f, 0f, _toolSpringAng);
         }
 
         static float Smooth01(float x)

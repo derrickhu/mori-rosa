@@ -5,21 +5,22 @@ using UnityEngine;
 namespace Mori
 {
     /// <summary>
-    /// 微信小游戏平台桥接：反射安全调用（编辑器无 Wx 程序集也可编译）、
-    /// 胶囊安全区（全0不缓存）、原生字体获取、首帧转发注册、多实例 multiton 激励视频缓存。
+    /// 微信小游戏平台桥接：统一真机/编辑器宏判定、InitSDK、wx.login、wx.onHide、
+    /// 胶囊安全区（全0不缓存）、原生字体获取与首帧转发注册。
     /// </summary>
     public static class WxBridge
     {
         static Font _cachedFont;
         static float _cachedSafeTop = -1f;
+        static bool _sdkInited;
         static readonly Dictionary<string, object> AdInstances = new Dictionary<string, object>();
 
         public static bool IsMiniGame
         {
             get
             {
-#if UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN
-                return !Application.isEditor;
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+                return true;
 #else
                 return false;
 #endif
@@ -35,6 +36,85 @@ namespace Mori
                 string platform = ReadString(info, "platform");
                 return string.Equals(platform, "devtools", StringComparison.OrdinalIgnoreCase);
             }
+        }
+
+        public static void InitSdk(Action ready)
+        {
+            if (_sdkInited || !IsMiniGame)
+            {
+                _sdkInited = true;
+                ready?.Invoke();
+                return;
+            }
+            bool fired = false;
+            void Complete()
+            {
+                if (fired) return;
+                fired = true;
+                _sdkInited = true;
+                ready?.Invoke();
+            }
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try
+            {
+                WeChatWASM.WX.InitSDK(_ => Complete());
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WxBridge] InitSDK fallback: " + e.Message);
+                Complete();
+            }
+#else
+            Complete();
+#endif
+        }
+
+        public static void HideLoadingCover()
+        {
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try { WeChatWASM.WX.HideLoadingPage(); }
+            catch (Exception e) { Debug.LogWarning("[WxBridge] HideLoadingPage: " + e.Message); }
+#endif
+        }
+
+        /// <summary>微信原生 wx.login 获取一次性 code，交由服务端换取 openid。</summary>
+        public static void Login(Action<string> ok, Action<string> fail)
+        {
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try
+            {
+                WeChatWASM.WX.Login(new WeChatWASM.LoginOption
+                {
+                    success = r => ok?.Invoke(r != null ? r.code : ""),
+                    fail = e => fail?.Invoke(e != null ? e.errMsg : "wx.login fail"),
+                });
+            }
+            catch (Exception e)
+            {
+                fail?.Invoke("wx.login exception: " + e.Message);
+            }
+#else
+            fail?.Invoke("not minigame");
+#endif
+        }
+
+        /// <summary>注册微信切后台回调（锁屏、回桌面、切换聊天）。非微信宿主返回 false 交由 OnApplicationPause 兜底。</summary>
+        public static bool OnHide(Action hide)
+        {
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try
+            {
+                WeChatWASM.WX.OnHide(_ => hide?.Invoke());
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WxBridge] OnHide register failed: " + e.Message);
+                return false;
+            }
+#else
+            return false;
+#endif
         }
 
         public static Font GetUiFont()
@@ -81,7 +161,6 @@ namespace Mori
         {
             Type wx = WxType();
             if (wx == null || !IsMiniGame) return;
-            // 首帧后开启转发菜单，防止胶囊菜单置灰
             wx.GetMethod("ShowShareMenu")?.Invoke(null, new object[] { null });
         }
 

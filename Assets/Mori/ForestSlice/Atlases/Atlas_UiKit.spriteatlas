@@ -1,0 +1,158 @@
+%YAML 1.1
+%TAG !u! tag:yousandi.cn,2023:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Atlas_UiKit
+  serializedVersion: 3
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 3
+      anisoLevel: 0
+      compressionQuality: 0
+      maxTextureSize: 0
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      webStreaming: 0
+      sRGB: 1
+    platformSettings:
+    - serializedVersion: 3
+      m_BuildTarget: WebGL
+      m_MaxTextureSize: 2048
+      m_MaxPlaceholderSize: 32
+      m_ResizeAlgorithm: 0
+      m_TextureFormat: 48
+      m_TextureCompression: 1
+      m_CompressionQuality: 50
+      m_CrunchedCompression: 0
+      m_AllowsAlphaSplitting: 0
+      m_Overridden: 1
+      m_IgnorePlatformSupport: 0
+      m_AndroidETC2FallbackOverride: 0
+      m_ForceMaximumCompressionQuality_BC6H_BC7: 0
+    - serializedVersion: 3
+      m_BuildTarget: WeixinMiniGame
+      m_MaxTextureSize: 2048
+      m_MaxPlaceholderSize: 32
+      m_ResizeAlgorithm: 0
+      m_TextureFormat: 48
+      m_TextureCompression: 1
+      m_CompressionQuality: 50
+      m_CrunchedCompression: 0
+      m_AllowsAlphaSplitting: 0
+      m_Overridden: 1
+      m_IgnorePlatformSupport: 0
+      m_AndroidETC2FallbackOverride: 0
+      m_ForceMaximumCompressionQuality_BC6H_BC7: 0
+    packingSettings:
+      serializedVersion: 3
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 0
+      powerOfTwo: 1
+      atlasScale: 1
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: 84417bde0687c47aa80cc671da314269, type: 3}
+    - {fileID: 21300000, guid: 5cff83ea19a0944c78eef99f4022dfeb, type: 3}
+    - {fileID: 21300000, guid: 336c1419aa5f74cd99b81f456f2a5818, type: 3}
+    - {fileID: 21300000, guid: 12e1ac9a6a8e448118bcec408aee6de3, type: 3}
+    - {fileID: 21300000, guid: 5c430e4e3b72a4543987d4f3d358c6c9, type: 3}
+    - {fileID: 21300000, guid: 1e7c07716c79f44f3bea1890fde4bee2, type: 3}
+    - {fileID: 21300000, guid: 54d16c06d222a4b2c8af0a2e06699c97, type: 3}
+    - {fileID: 21300000, guid: f38f533116bd0474c8a8dcfa3a4a15a4, type: 3}
+    - {fileID: 21300000, guid: c71ac38555a8041d6be5b7b69de77a24, type: 3}
+    - {fileID: 21300000, guid: 165b83d597cc44113beb68bbbb7cb433, type: 3}
+    - {fileID: 21300000, guid: 47e29dad5380f4f2686eee3124c511a9, type: 3}
+    - {fileID: 21300000, guid: 1a4fc4988212a4e6ca3bea3b602604a0, type: 3}
+    - {fileID: 21300000, guid: 684f1c42a9ef84c62a1d47db2f0472a9, type: 3}
+    - {fileID: 21300000, guid: b592b9e5dfc264a70ac2b1a7728142b2, type: 3}
+    - {fileID: 21300000, guid: 3fe78a7b9f8574535b69d5091d3a1463, type: 3}
+    - {fileID: 21300000, guid: 53dbb4f6816084ddbb75fc01bbd33b2f, type: 3}
+    - {fileID: 21300000, guid: 70bae903727ea48b687e634e9a35ec03, type: 3}
+    - {fileID: 21300000, guid: 85f97e4a0dc154b49a9a02f478094713, type: 3}
+    - {fileID: 21300000, guid: c6e7172a36f0f4a719af2cabb377177b, type: 3}
+    - {fileID: 21300000, guid: 4bab11b315f474af7ad94c034545511a, type: 3}
+    bindAsDefault: 1
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - f38f533116bd0474c8a8dcfa3a4a15a4: 21300000
+    - 1e7c07716c79f44f3bea1890fde4bee2: 21300000
+    - 684f1c42a9ef84c62a1d47db2f0472a9: 21300000
+    - 70bae903727ea48b687e634e9a35ec03: 21300000
+    - 4bab11b315f474af7ad94c034545511a: 21300000
+    - c71ac38555a8041d6be5b7b69de77a24: 21300000
+    - 165b83d597cc44113beb68bbbb7cb433: 21300000
+    - b592b9e5dfc264a70ac2b1a7728142b2: 21300000
+    - 54d16c06d222a4b2c8af0a2e06699c97: 21300000
+    - 53dbb4f6816084ddbb75fc01bbd33b2f: 21300000
+    - 1a4fc4988212a4e6ca3bea3b602604a0: 21300000
+    - 336c1419aa5f74cd99b81f456f2a5818: 21300000
+    - c6e7172a36f0f4a719af2cabb377177b: 21300000
+    - 85f97e4a0dc154b49a9a02f478094713: 21300000
+    - 12e1ac9a6a8e448118bcec408aee6de3: 21300000
+    - 5cff83ea19a0944c78eef99f4022dfeb: 21300000
+    - 3fe78a7b9f8574535b69d5091d3a1463: 21300000
+    - 47e29dad5380f4f2686eee3124c511a9: 21300000
+    - 5c430e4e3b72a4543987d4f3d358c6c9: 21300000
+    - 84417bde0687c47aa80cc671da314269: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: f38f533116bd0474c8a8dcfa3a4a15a4, type: 3}
+  - {fileID: 21300000, guid: 1e7c07716c79f44f3bea1890fde4bee2, type: 3}
+  - {fileID: 21300000, guid: 684f1c42a9ef84c62a1d47db2f0472a9, type: 3}
+  - {fileID: 21300000, guid: 70bae903727ea48b687e634e9a35ec03, type: 3}
+  - {fileID: 21300000, guid: 4bab11b315f474af7ad94c034545511a, type: 3}
+  - {fileID: 21300000, guid: c71ac38555a8041d6be5b7b69de77a24, type: 3}
+  - {fileID: 21300000, guid: 165b83d597cc44113beb68bbbb7cb433, type: 3}
+  - {fileID: 21300000, guid: b592b9e5dfc264a70ac2b1a7728142b2, type: 3}
+  - {fileID: 21300000, guid: 54d16c06d222a4b2c8af0a2e06699c97, type: 3}
+  - {fileID: 21300000, guid: 53dbb4f6816084ddbb75fc01bbd33b2f, type: 3}
+  - {fileID: 21300000, guid: 1a4fc4988212a4e6ca3bea3b602604a0, type: 3}
+  - {fileID: 21300000, guid: 336c1419aa5f74cd99b81f456f2a5818, type: 3}
+  - {fileID: 21300000, guid: c6e7172a36f0f4a719af2cabb377177b, type: 3}
+  - {fileID: 21300000, guid: 85f97e4a0dc154b49a9a02f478094713, type: 3}
+  - {fileID: 21300000, guid: 12e1ac9a6a8e448118bcec408aee6de3, type: 3}
+  - {fileID: 21300000, guid: 5cff83ea19a0944c78eef99f4022dfeb, type: 3}
+  - {fileID: 21300000, guid: 3fe78a7b9f8574535b69d5091d3a1463, type: 3}
+  - {fileID: 21300000, guid: 47e29dad5380f4f2686eee3124c511a9, type: 3}
+  - {fileID: 21300000, guid: 5c430e4e3b72a4543987d4f3d358c6c9, type: 3}
+  - {fileID: 21300000, guid: 84417bde0687c47aa80cc671da314269, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - uikit_clipped_card_grey
+  - uikit_clipped_card_blue
+  - uikit_panel_cream
+  - uikit_sheet_broken_paper
+  - uikit_tab_idle
+  - uikit_clipped_card_orange
+  - uikit_clipped_card_purple
+  - uikit_panel_navy
+  - uikit_clipped_card_green
+  - uikit_pill_dark
+  - uikit_header_bag
+  - uikit_btn_grey
+  - uikit_tab_active
+  - uikit_stone_tray
+  - uikit_btn_orange
+  - uikit_btn_green
+  - uikit_panel_sub
+  - uikit_clipped_card_red
+  - uikit_btn_red
+  - uikit_btn_blue
+  m_RenderDataMap: {}
+  m_Tag: Atlas_UiKit
+  m_IsVariant: 0
+  m_IsPlaceholder: 0
+  m_ASABName: 

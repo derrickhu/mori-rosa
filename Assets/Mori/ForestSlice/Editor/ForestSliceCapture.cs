@@ -652,10 +652,11 @@ namespace Mori.ForestSlice.EditorTools
             // 1. 静态数值表与 Lv.1 -> Lv.15 全链路零死锁 DAG 仿真校验
             // =================================================================
             var dagSim = new ForestSurvivalSim();
-            if (ForestSurvivalSim.MaxCampLevel != 15)
+            int maxCampLv = ForestSurvivalSim.MaxCampLevel;
+            if (maxCampLv != 15)
             {
                 allPassed = false;
-                report.AppendLine($"FAIL: MaxCampLevel={ForestSurvivalSim.MaxCampLevel} (expected 15)");
+                report.AppendLine($"FAIL: MaxCampLevel={maxCampLv} (expected 15)");
             }
 
             // 检查所有建筑初始解锁等级与各级升阶解锁等级均在 Lv.1 ~ Lv.15 之间
@@ -962,7 +963,7 @@ namespace Mori.ForestSlice.EditorTools
                 bool gloveOnLogPile = nearestPile != null && worldGlove.Root.gameObject.activeSelf && !uiGlove.Root.gameObject.activeSelf && gloveErr < 2.5f;
 
                 int pickBubbleCount = 0;
-                var allTexts = boot.Hud.GetComponentsInChildren<UnityEngine.UI.Text>(true);
+                var allTexts = boot.Hud.GetComponentsInChildren<TMPro.TMP_Text>(true);
                 for (int i = 0; i < allTexts.Length; i++)
                 {
                     if (allTexts[i].gameObject.activeInHierarchy && allTexts[i].text == "捡原木")
@@ -1547,7 +1548,7 @@ namespace Mori.ForestSlice.EditorTools
                     object tbObj = wbList[i];
                     var rt = (RectTransform)tbObj.GetType().GetField("rt").GetValue(tbObj);
                     if (rt == null || !rt.gameObject.activeInHierarchy) continue;
-                    var lbl = (UnityEngine.UI.Text)tbObj.GetType().GetField("label").GetValue(tbObj);
+                    var lbl = (TMPro.TMP_Text)tbObj.GetType().GetField("label").GetValue(tbObj);
                     string txt = lbl != null ? (lbl.text ?? "") : "";
                     if (txt == "砍伐扩地") continue; // Explicit border chop confirmation bubble on border trees
 
@@ -1754,7 +1755,7 @@ namespace Mori.ForestSlice.EditorTools
                     bool questSub2Ok = qSub2.Contains("收集整合新空地发现的") && qSub2.Contains(wellRef.salvageLabel);
 
                     bool collectBubbleVisible = false;
-                    var allTxts = boot.Hud.GetComponentsInChildren<UnityEngine.UI.Text>(false);
+                    var allTxts = boot.Hud.GetComponentsInChildren<TMPro.TMP_Text>(false);
                     for (int i = 0; i < allTxts.Length; i++)
                     {
                         if (allTxts[i].text != null && allTxts[i].text.StartsWith("收集:"))
@@ -1949,8 +1950,8 @@ namespace Mori.ForestSlice.EditorTools
                     var fNames = typeof(ForestSurvivalHud).GetField("_haNames", BF);
                     var fBusts = typeof(ForestSurvivalHud).GetField("_haBusts", BF);
                     float padVal = (float)fTopPad.GetValue(boot.Hud);
-                    var bannerTxt = (UnityEngine.UI.Text)fBanner.GetValue(boot.Hud);
-                    var nameTxts = (UnityEngine.UI.Text[])fNames.GetValue(boot.Hud);
+                    var bannerTxt = (TMPro.TMP_Text)fBanner.GetValue(boot.Hud);
+                    var nameTxts = (TMPro.TMP_Text[])fNames.GetValue(boot.Hud);
                     var bustImgs = (UnityEngine.UI.Image[])fBusts.GetValue(boot.Hud);
 
                     bool bannerOk = bannerTxt != null && bannerTxt.gameObject.activeInHierarchy &&

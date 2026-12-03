@@ -1,0 +1,68 @@
+{
+  "defaults": {
+    "bitrate": "64k",
+    "prompt_influence": 0.45
+  },
+  "sfx": [
+    {
+      "name": "sfx_ui_click",
+      "text": "short crisp tactile cartoon UI button pop click, bright glassy polymer tap, clean transient, dry, no reverb",
+      "duration": 0.16,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_ui_click.mp3"
+    },
+    {
+      "name": "sfx_ui_back",
+      "text": "short light cartoon UI downward swoosh pop, soft back button tap, clean and dry, no reverb",
+      "duration": 0.20,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_ui_back.mp3"
+    },
+    {
+      "name": "sfx_ui_drawer",
+      "text": "smooth light comic card whoosh slide in, brisk paper drawer open sound, crisp and airy",
+      "duration": 0.24,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_ui_drawer.mp3"
+    },
+    {
+      "name": "sfx_chop_hit",
+      "text": "punchy cartoon axe chopping solid pine wood trunk, crisp woody thunk impact, clean and tight",
+      "duration": 0.28,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_chop_hit.mp3"
+    },
+    {
+      "name": "sfx_tree_fall",
+      "text": "light cartoon tree timber crack and leafy bush rustle thud, brisk playful game sound",
+      "duration": 0.65,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_tree_fall.mp3"
+    },
+    {
+      "name": "sfx_pickup_pop",
+      "text": "bright cheerful marimba bubble pop pickup sound, rising double note reward collect, crisp",
+      "duration": 0.22,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_pickup_pop.mp3"
+    },
+    {
+      "name": "sfx_coin_chime",
+      "text": "bright crisp golden coin clink chime, single clean metallic game currency pickup",
+      "duration": 0.26,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_coin_chime.mp3"
+    },
+    {
+      "name": "sfx_upgrade_burst",
+      "text": "uplifting celebratory cartoon level up fanfare chord, sparkling ascending chime burst, bright",
+      "duration": 0.75,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_upgrade_burst.mp3"
+    },
+    {
+      "name": "sfx_combat_hit",
+      "text": "snappy comic book punch impact thwack, tight crisp melee hit sound, dry",
+      "duration": 0.22,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_combat_hit.mp3"
+    },
+    {
+      "name": "sfx_combat_crit",
+      "text": "energetic comic critical hit electric zap smash, bright explosive smack with sparkle",
+      "duration": 0.34,
+      "output": "../Assets/Mori/ForestSlice/Resources/Audio/sfx_combat_crit.mp3"
+    }
+  ]
+}

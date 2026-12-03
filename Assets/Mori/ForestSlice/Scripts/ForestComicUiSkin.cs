@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 namespace Mori.ForestSlice
@@ -30,6 +32,10 @@ namespace Mori.ForestSlice
         public static Sprite SubSlot { get; private set; }          // 浅蓝灰内凹槽位底板
         public static Sprite SubSlotSelected { get; private set; }  // 青薄荷绿高亮选中槽
         public static Sprite DarkPill { get; private set; }         // 左上HUD/资源栈深海靛蓝半透明胶囊
+        public static Sprite SlimDarkPill { get; private set; }     // 紧凑型深色圆角胶囊（支持 18~34px 任意扁高度，绝不压成尖头菱形）
+        public static Sprite ProgressTrack { get; private set; }    // 通用内凹圆角进度条底槽
+        public static Sprite ProgressFill { get; private set; }     // 通用纯白圆角进度条填充（可染色，配合 Mask 严格圆角裁切）
+        public static Sprite RoundedMask { get; private set; }      // 通用纯白圆角遮罩（头像框/进度条内衬）
         public static Sprite QuestCard { get; private set; }        // 左下浮动主线任务卡（进行中）
         public static Sprite QuestCardDone { get; private set; }    // 左下浮动主线任务卡（已完成绿光底）
         public static Sprite SpeechBubble { get; private set; }     // 头顶冷白底深墨边漫画需求/台词气泡
@@ -77,6 +83,9 @@ namespace Mori.ForestSlice
         static Sprite[] _rarityRibbons;
 
         static Font _font;
+        static TMP_FontAsset _tmpFont;
+        static Material _tmpMatOutline;
+        static Material _tmpMatClean;
         static readonly Dictionary<string, Sprite> UiSpriteCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Sprite> ProcWwFallbackCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<SurvRes, Sprite> ProcResIcons = new Dictionary<SurvRes, Sprite>();
@@ -96,6 +105,48 @@ namespace Mori.ForestSlice
             }
         }
 
+        public static TMP_FontAsset UiTmpFont
+        {
+            get
+            {
+                if (_tmpFont != null) return _tmpFont;
+                _tmpFont = Resources.Load<TMP_FontAsset>("Fonts/MoriComicSDF");
+                if (_tmpFont == null)
+                {
+                    _tmpFont = TMP_Settings.defaultFontAsset;
+                }
+                if (_tmpFont == null && UiFont != null)
+                {
+                    _tmpFont = TMP_FontAsset.CreateFontAsset(UiFont);
+                }
+                return _tmpFont;
+            }
+        }
+
+        public static Material UiTmpMatOutline
+        {
+            get
+            {
+                if (_tmpMatOutline != null) return _tmpMatOutline;
+                _tmpMatOutline = Resources.Load<Material>("Fonts/MoriComicSDF_Outline");
+                if (_tmpMatOutline == null && UiTmpFont != null)
+                    _tmpMatOutline = UiTmpFont.material;
+                return _tmpMatOutline;
+            }
+        }
+
+        public static Material UiTmpMatClean
+        {
+            get
+            {
+                if (_tmpMatClean != null) return _tmpMatClean;
+                _tmpMatClean = Resources.Load<Material>("Fonts/MoriComicSDF_Clean");
+                if (_tmpMatClean == null && UiTmpFont != null)
+                    _tmpMatClean = UiTmpFont.material;
+                return _tmpMatClean;
+            }
+        }
+
         public static void ApplyRuntimeFont(Font runtimeFont)
         {
             if (runtimeFont == null) return;
@@ -111,58 +162,64 @@ namespace Mori.ForestSlice
             }
         }
 
+        static Sprite LoadUiKitOr(string key, Func<Sprite> fallback)
+        {
+            Sprite sp = Resources.Load<Sprite>("ForestArt/" + key);
+            return sp != null ? sp : fallback();
+        }
+
         public static void Ensure()
         {
             if (_ready && DialogOuter != null && WwHeaderShell != null && ClippedCardBlue != null) return;
             _ready = true;
 
-            // 1. 皇家深靛蓝主外框 (#2B3566 -> #212952 + 3px #11162E 墨线 + #4A5BA3 顶高光)
-            DialogOuter = Make9SliceBevel(
+            // 1. 皇家深靛蓝主外框（优先加载手绘漫画 uikit_panel_navy，缺失时回退程序精灵）
+            DialogOuter = LoadUiKitOr("uikit_panel_navy", () => Make9SliceBevel(
                 96, 18f, 3.0f, 5f,
                 new Color32(43, 53, 102, 254),
                 new Color32(33, 41, 82, 254),
                 new Color32(17, 22, 46, 255),
                 new Color32(74, 91, 163, 195),
                 new Color32(20, 26, 56, 255),
-                border: 24);
+                border: 24));
 
-            WwHeaderShell = Make9SliceBevel(
+            WwHeaderShell = LoadUiKitOr("uikit_panel_navy", () => Make9SliceBevel(
                 96, 18f, 3.0f, 4f,
                 new Color32(46, 57, 112, 255),
                 new Color32(36, 45, 92, 255),
                 new Color32(17, 22, 46, 255),
                 new Color32(82, 100, 178, 190),
                 new Color32(22, 28, 62, 255),
-                border: 24);
+                border: 24));
 
-            // 2. 清透冷白/薰衣草内衬板 (#EAEEF9 -> #E1E7F6 + #5F6EA8 边框) & 轻量白卡 (#EEF1FA + #B8C3E2 细边)
-            ParchmentPanel = Make9SliceBevel(
+            // 2. 清透冷白/薰衣草内衬板 & 轻量白卡
+            ParchmentPanel = LoadUiKitOr("uikit_panel_cream", () => Make9SliceBevel(
                 80, 14f, 2.2f, 2f,
                 new Color32(234, 238, 249, 255),
                 new Color32(225, 231, 246, 255),
                 new Color32(95, 110, 168, 235),
                 new Color32(255, 255, 255, 225),
                 new Color32(198, 208, 234, 255),
-                border: 20);
+                border: 20));
 
-            WwLightSheet = Make9SliceBevel(
+            WwLightSheet = LoadUiKitOr("uikit_panel_cream", () => Make9SliceBevel(
                 80, 14f, 2.0f, 2f,
                 new Color32(242, 244, 252, 255),
                 new Color32(235, 239, 250, 255),
                 new Color32(184, 195, 226, 255),
                 new Color32(255, 255, 255, 235),
                 new Color32(208, 217, 238, 255),
-                border: 20);
+                border: 20));
 
             // 3. 长春花蓝灰内嵌子面板 & 槽位 & 斑马条
-            WwSubPanel = Make9SliceBevel(
+            WwSubPanel = LoadUiKitOr("uikit_panel_sub", () => Make9SliceBevel(
                 72, 12f, 2.0f, 2f,
                 new Color32(223, 230, 246, 255),
                 new Color32(214, 223, 243, 255),
                 new Color32(152, 168, 214, 245),
                 new Color32(246, 249, 255, 175),
                 new Color32(192, 204, 232, 255),
-                border: 18);
+                border: 18));
 
             SubSlot = Make9SliceBevel(
                 64, 11f, 2.0f, 2f,
@@ -185,38 +242,74 @@ namespace Mori.ForestSlice
             WwZebraRow = MakeZebraStripe(48, 8f, new Color32(212, 221, 242, 255), border: 10);
 
             // 4. 道具背包双层断线漫画框 + 底部石质托盘 + 紫/灰方页签 + 主界面石板底砖
-            WwBrokenFrame = MakeBrokenComicSheet(128, border: 28);
+            WwBrokenFrame = LoadUiKitOr("uikit_sheet_broken_paper", () => MakeBrokenComicSheet(128, border: 28));
 
-            WwStoneTray = Make9SliceBevel(
+            WwStoneTray = LoadUiKitOr("uikit_stone_tray", () => Make9SliceBevel(
                 84, 16f, 3.0f, 4.5f,
                 new Color32(194, 193, 206, 255),
                 new Color32(166, 165, 179, 255),
                 new Color32(67, 66, 79, 255),
                 new Color32(232, 231, 240, 210),
                 new Color32(116, 115, 130, 255),
-                border: 22);
+                border: 22));
 
-            WwTabActive = MakeActivePurpleTab(76, border: 18);
-            WwTabIdle = MakeIdleStoneTab(76, border: 18);
+            WwTabActive = LoadUiKitOr("uikit_tab_active", () => MakeActivePurpleTab(76, border: 18));
+            WwTabIdle = LoadUiKitOr("uikit_tab_idle", () => MakeIdleStoneTab(76, border: 18));
 
-            WwDockSlate = Make9SliceBevel(
+            WwDockSlate = LoadUiKitOr("uikit_dock_tile", () => Make9SliceBevel(
                 84, 14f, 3.0f, 4.5f,
                 new Color32(196, 202, 219, 255),
                 new Color32(158, 164, 184, 255),
                 new Color32(20, 24, 42, 255),
                 new Color32(230, 235, 246, 210),
                 new Color32(108, 115, 136, 255),
-                border: 20);
+                border: 20));
 
-            // 5. 半透明深海靛蓝 HUD 胶囊与主线任务浮窗
-            DarkPill = Make9SliceBevel(
-                64, 16f, 2.2f, 2f,
+            // 5. 半透明深海靛蓝 HUD 胶囊、紧凑圆角标签、圆角进度条原语与主线任务浮窗
+            DarkPill = LoadUiKitOr("uikit_pill_dark", () => Make9SliceBevel(
+                64, 14f, 2.2f, 2f,
                 new Color32(28, 37, 74, 224),
                 new Color32(18, 24, 52, 232),
                 new Color32(10, 14, 32, 245),
                 new Color32(92, 114, 192, 115),
                 new Color32(12, 16, 36, 238),
-                border: 18);
+                border: 18));
+
+            SlimDarkPill = Make9SliceBevel(
+                64, 9f, 2.0f, 1.5f,
+                new Color32(30, 41, 78, 234),
+                new Color32(18, 26, 54, 242),
+                new Color32(11, 16, 36, 250),
+                new Color32(104, 130, 212, 128),
+                new Color32(12, 17, 38, 246),
+                border: 12);
+
+            ProgressTrack = Make9SliceBevel(
+                64, 8f, 2.0f, 1.0f,
+                new Color32(20, 27, 52, 244),
+                new Color32(14, 20, 40, 250),
+                new Color32(8, 12, 26, 255),
+                new Color32(72, 92, 152, 90),
+                new Color32(28, 38, 72, 245),
+                border: 11);
+
+            ProgressFill = Make9SliceBevel(
+                64, 7f, 0f, 1.5f,
+                new Color32(255, 255, 255, 255),
+                new Color32(232, 238, 246, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 220),
+                new Color32(198, 210, 226, 255),
+                border: 10);
+
+            RoundedMask = Make9SliceBevel(
+                64, 12f, 0f, 0f,
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                border: 14);
 
             QuestCard = Make9SliceBevel(
                 72, 15f, 2.6f, 3f,
@@ -238,20 +331,20 @@ namespace Mori.ForestSlice
 
             SpeechBubble = MakeSpeechBubbleTex(96, 68);
 
-            // 6. 水世界商业级立体漫画果冻按钮（3px 深靛黑墨线 + 顶反光 + 底厚唇）
-            BtnBlue = MakeJellyButton(80, 15f, new Color32(86, 154, 255, 255), new Color32(52, 116, 240, 255), new Color32(28, 72, 168, 255));
-            BtnGreen = MakeJellyButton(80, 15f, new Color32(82, 224, 118, 255), new Color32(40, 182, 80, 255), new Color32(20, 116, 48, 255));
-            BtnOrange = MakeJellyButton(80, 15f, new Color32(255, 186, 66, 255), new Color32(238, 132, 28, 255), new Color32(162, 78, 10, 255));
-            BtnRed = MakeJellyButton(80, 15f, new Color32(255, 84, 100, 255), new Color32(228, 46, 66, 255), new Color32(154, 22, 38, 255));
-            BtnGrey = MakeJellyButton(80, 15f, new Color32(174, 182, 202, 255), new Color32(134, 142, 164, 255), new Color32(86, 94, 116, 255));
+            // 6. 水世界商业级立体漫画果冻按钮（优先加载手绘 uikit_btn_*）
+            BtnBlue = LoadUiKitOr("uikit_btn_blue", () => MakeJellyButton(80, 15f, new Color32(86, 154, 255, 255), new Color32(52, 116, 240, 255), new Color32(28, 72, 168, 255)));
+            BtnGreen = LoadUiKitOr("uikit_btn_green", () => MakeJellyButton(80, 15f, new Color32(82, 224, 118, 255), new Color32(40, 182, 80, 255), new Color32(20, 116, 48, 255)));
+            BtnOrange = LoadUiKitOr("uikit_btn_orange", () => MakeJellyButton(80, 15f, new Color32(255, 186, 66, 255), new Color32(238, 132, 28, 255), new Color32(162, 78, 10, 255)));
+            BtnRed = LoadUiKitOr("uikit_btn_red", () => MakeJellyButton(80, 15f, new Color32(255, 84, 100, 255), new Color32(228, 46, 66, 255), new Color32(154, 22, 38, 255)));
+            BtnGrey = LoadUiKitOr("uikit_btn_grey", () => MakeJellyButton(80, 15f, new Color32(174, 182, 202, 255), new Color32(134, 142, 164, 255), new Color32(86, 94, 116, 255)));
 
             // 7. 6 档右上 45° 切角品质方卡 (128x128)
-            ClippedCardGrey = MakeClippedRarityCard(128, new Color32(184, 194, 214, 255), new Color32(146, 156, 180, 255), new Color32(94, 104, 126, 255));
-            ClippedCardGreen = MakeClippedRarityCard(128, new Color32(94, 240, 152, 255), new Color32(52, 204, 114, 255), new Color32(26, 138, 72, 255));
-            ClippedCardBlue = MakeClippedRarityCard(128, new Color32(104, 164, 255, 255), new Color32(64, 124, 245, 255), new Color32(34, 76, 168, 255));
-            ClippedCardPurple = MakeClippedRarityCard(128, new Color32(224, 118, 255, 255), new Color32(184, 70, 242, 255), new Color32(118, 34, 166, 255));
-            ClippedCardOrange = MakeClippedRarityCard(128, new Color32(255, 180, 82, 255), new Color32(242, 136, 42, 255), new Color32(168, 78, 14, 255));
-            ClippedCardRed = MakeClippedRarityCard(128, new Color32(255, 108, 118, 255), new Color32(232, 62, 76, 255), new Color32(156, 28, 38, 255));
+            ClippedCardGrey = LoadUiKitOr("uikit_clipped_card_grey", () => MakeClippedRarityCard(128, new Color32(184, 194, 214, 255), new Color32(146, 156, 180, 255), new Color32(94, 104, 126, 255)));
+            ClippedCardGreen = LoadUiKitOr("uikit_clipped_card_green", () => MakeClippedRarityCard(128, new Color32(94, 240, 152, 255), new Color32(52, 204, 114, 255), new Color32(26, 138, 72, 255)));
+            ClippedCardBlue = LoadUiKitOr("uikit_clipped_card_blue", () => MakeClippedRarityCard(128, new Color32(104, 164, 255, 255), new Color32(64, 124, 245, 255), new Color32(34, 76, 168, 255)));
+            ClippedCardPurple = LoadUiKitOr("uikit_clipped_card_purple", () => MakeClippedRarityCard(128, new Color32(224, 118, 255, 255), new Color32(184, 70, 242, 255), new Color32(118, 34, 166, 255)));
+            ClippedCardOrange = LoadUiKitOr("uikit_clipped_card_orange", () => MakeClippedRarityCard(128, new Color32(255, 180, 82, 255), new Color32(242, 136, 42, 255), new Color32(168, 78, 14, 255)));
+            ClippedCardRed = LoadUiKitOr("uikit_clipped_card_red", () => MakeClippedRarityCard(128, new Color32(255, 108, 118, 255), new Color32(232, 62, 76, 255), new Color32(156, 28, 38, 255)));
 
             _clippedCardsByRarity = new[]
             {

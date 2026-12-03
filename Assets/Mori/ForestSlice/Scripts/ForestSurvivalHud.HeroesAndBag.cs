@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -122,83 +123,6 @@ namespace Mori.ForestSlice
             img.preserveAspect = true;
         }
 
-        /// <summary>
-        /// 轻量漫画全身像呼吸与点按弹跳组件（锚定脚底：待机 1.00-&gt;1.022 scaleY / 0.992 scaleX + 点击果冻轻跃）。
-        /// </summary>
-        internal sealed class WwHeroIdleBreather : MonoBehaviour
-        {
-            public Vector2 baseAnchoredPos;
-            public float phaseOffset;
-            public float hopHeight = 14f;
-
-            RectTransform _rt;
-            float _hopElapsed = 99f;
-            const float HopDuration = 0.34f;
-
-            void Awake()
-            {
-                _rt = GetComponent<RectTransform>();
-            }
-
-            void OnEnable()
-            {
-                if (_rt == null) _rt = GetComponent<RectTransform>();
-                _hopElapsed = 99f;
-                if (_rt != null)
-                {
-                    _rt.anchoredPosition = baseAnchoredPos;
-                    _rt.localScale = Vector3.one;
-                }
-            }
-
-            public void TriggerHop()
-            {
-                if (_rt == null) _rt = GetComponent<RectTransform>();
-                _hopElapsed = 0f;
-            }
-
-            void Update()
-            {
-                if (_rt == null) return;
-                float dt = Mathf.Min(0.08f, Mathf.Max(Time.deltaTime, Time.unscaledDeltaTime));
-                float t = Time.unscaledTime;
-
-                float w = 0.5f + 0.5f * Mathf.Sin(t * 2.8f + phaseOffset);
-                float sx = Mathf.Lerp(1.000f, 0.992f, w);
-                float sy = Mathf.Lerp(1.000f, 1.022f, w);
-                float hopY = 0f;
-
-                if (_hopElapsed < HopDuration)
-                {
-                    _hopElapsed += dt;
-                    float u = Mathf.Clamp01(_hopElapsed / HopDuration);
-                    if (u < 0.20f)
-                    {
-                        float k = u / 0.20f;
-                        sx = Mathf.Lerp(1.00f, 1.08f, k);
-                        sy = Mathf.Lerp(1.00f, 0.91f, k);
-                    }
-                    else if (u < 0.65f)
-                    {
-                        float k = (u - 0.20f) / 0.45f;
-                        float arc = Mathf.Sin(k * Mathf.PI);
-                        hopY = arc * hopHeight;
-                        sx = Mathf.Lerp(1.08f, 0.94f, Mathf.Sin(k * Mathf.PI * 0.85f));
-                        sy = Mathf.Lerp(0.91f, 1.07f, Mathf.Sin(k * Mathf.PI * 0.85f));
-                    }
-                    else
-                    {
-                        float k = (u - 0.65f) / 0.35f;
-                        sx = Mathf.Lerp(1.04f, sx, k);
-                        sy = Mathf.Lerp(0.96f, sy, k);
-                    }
-                }
-
-                _rt.anchoredPosition = baseAnchoredPos + new Vector2(0f, hopY);
-                _rt.localScale = new Vector3(sx, sy, 1f);
-            }
-        }
-
         internal static Sprite GetHeroJigsawShardSprite(HeroSpec h)
         {
             if (h == null) return GetEconArt("ico_shard_univ_epic");
@@ -219,22 +143,21 @@ namespace Mori.ForestSlice
         int _wwRosterFilterIdx;
         readonly Button[] _wwRosterFilterBtns = new Button[4];
         readonly Image[] _wwRosterFilterImgs = new Image[4];
-        readonly Text[] _wwRosterFilterLbls = new Text[4];
-        readonly Outline[] _wwRosterFilterOutlines = new Outline[4];
-        Text _wwRosterCountTxt, _wwRosterSquadPowerTxt;
+        readonly TextMeshProUGUI[] _wwRosterFilterLbls = new TextMeshProUGUI[4];
+        TextMeshProUGUI _wwRosterCountTxt, _wwRosterSquadPowerTxt;
         RectTransform _wwRosterScrollContentRt;
         readonly Image[] _wwRosterFactionCrests = new Image[MaxHeroUiSlots];
         readonly Image[] _wwRosterRarityRibbons = new Image[MaxHeroUiSlots];
-        readonly Text[] _wwRosterRarityShortTxts = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _wwRosterRarityShortTxts = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly GameObject[] _wwRosterDeployTags = new GameObject[MaxHeroUiSlots];
         readonly GameObject[] _wwRosterAssignTags = new GameObject[MaxHeroUiSlots];
         readonly GameObject[] _wwRosterRedDots = new GameObject[MaxHeroUiSlots];
-        readonly Text[] _wwRosterStarsTxts = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _wwRosterStarsTxts = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly GameObject[] _wwRosterLockPills = new GameObject[MaxHeroUiSlots];
         readonly Image[] _wwRosterLockPillImgs = new Image[MaxHeroUiSlots];
-        readonly Text[] _wwRosterLockTxts = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _wwRosterLockTxts = new TextMeshProUGUI[MaxHeroUiSlots];
         Button _wwRosterRadioRecruitBtn;
-        Text _wwRosterRadioRecruitLbl;
+        TextMeshProUGUI _wwRosterRadioRecruitLbl;
         GameObject _wwRosterRadioRedDot;
 
         // --- Screen 2: 【英雄独立舱室养成详情页】(_heroDetailModal) ---
@@ -242,127 +165,132 @@ namespace Mori.ForestSlice
         int _wwHdTabIdx;
         int _wwHdSelectedSkillIdx;
         int _wwHdSelectedBadgeSlot;
-        Text _wwHdHeroExpTxt, _wwHdSkillBookTxt;
-        Text _wwHdNameTxt, _wwHdRarityTxt;
+        TextMeshProUGUI _wwHdHeroExpTxt, _wwHdSkillBookTxt;
+        TextMeshProUGUI _wwHdNameTxt, _wwHdRarityTxt;
         Image _wwHdRarityRibbonImg, _wwHdCabinPortrait, _wwHdCabinShadow, _wwHdStageFactionCrest;
         WwHeroIdleBreather _wwHdCabinBreather;
         GameObject _wwHdMainSquadBadgeGo;
-        Text _wwHdMainSquadBadgeTxt;
+        TextMeshProUGUI _wwHdMainSquadBadgeTxt;
         Image _wwHdMainSquadTriImg;
         GameObject _wwHdCapBannerGo;
-        Text _wwHdCapBannerTxt;
-        Text _wwHdPowerTxt, _wwHdRoleTagTxt, _wwHdLevelTxt;
+        TextMeshProUGUI _wwHdCapBannerTxt;
+        TextMeshProUGUI _wwHdPowerTxt, _wwHdRoleTagTxt, _wwHdLevelTxt;
         Image _wwHdHeaderFactionImg, _wwHdHeaderRoleImg;
         Button _wwHdResetLvBtn;
         readonly Image[] _wwHdTopStarBaseImgs = new Image[5];
         readonly Image[] _wwHdTopStarPetalFills = new Image[5];
         readonly GameObject[] _wwHdSubPages = new GameObject[4];
         readonly Image[] _wwHdBottomTabImgs = new Image[4];
-        readonly Text[] _wwHdBottomTabLbls = new Text[4];
-        readonly Outline[] _wwHdBottomTabOutlines = new Outline[4];
+        readonly TextMeshProUGUI[] _wwHdBottomTabLbls = new TextMeshProUGUI[4];
         readonly GameObject[] _wwHdBottomTabDots = new GameObject[4];
 
         // Sub-tab 0: 属性 + 无损重置确认弹窗 + 4圆章技能升级详情弹窗
-        readonly Text[] _wwHdStatVals = new Text[6];
+        readonly TextMeshProUGUI[] _wwHdStatVals = new TextMeshProUGUI[6];
         readonly Image[] _wwHdSkillCircles = new Image[4];
         readonly GameObject[] _wwHdSkillSelectFrames = new GameObject[4];
         readonly GameObject[] _wwHdSkillBottomPills = new GameObject[4];
-        readonly Text[] _wwHdSkillBottomPillTxts = new Text[4];
-        readonly Text[] _wwHdSkillLockOverlayTxts = new Text[4];
+        readonly TextMeshProUGUI[] _wwHdSkillBottomPillTxts = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _wwHdSkillLockOverlayTxts = new TextMeshProUGUI[4];
         readonly GameObject[] _wwHdSkillUpgradeDots = new GameObject[4];
-        Text _wwHdCampSpecBriefTxt;
+        TextMeshProUGUI _wwHdCampSpecBriefTxt;
         Button _wwHdLvUpMainBtn;
+        ComicButtonFeedback _wwHdLvUpFeedback;
         Image _wwHdLvUpMainBtnImg, _wwHdLvUpCostIco;
-        Text _wwHdLvUpMainBtnLbl;
+        TextMeshProUGUI _wwHdLvUpMainBtnLbl;
         GameObject _wwHdLvUpRedDot;
+        GameObject _wwHdPowerBoostBannerGo;
+        RectTransform _wwHdPowerBoostBannerRt;
+        TextMeshProUGUI _wwHdPowerBoostTxt;
+        TextMeshProUGUI _wwHdStageSpecPillTxt;
+        RectTransform _haDelDrawerRt;
 
         // 独立弹窗 A：4技能圆章详情与技能书升级弹窗 (OpenHeroSkillDetailPopup)
         GameObject _wwSkillDetailPopup;
         int _wwSkPopupSlotIdx;
         Image _wwSkPopupIcon, _wwSkPopupBookIco, _wwSkPopupUpBtnImg;
-        Text _wwSkPopupTagTxt, _wwSkPopupNameTxt, _wwSkPopupLvTxt, _wwSkPopupBookCntTxt;
-        Text _wwSkPopupDescTxt, _wwSkPopupMetricLbl;
-        readonly Text[] _wwSkPopupTierTxts = new Text[5];
+        TextMeshProUGUI _wwSkPopupTagTxt, _wwSkPopupNameTxt, _wwSkPopupLvTxt, _wwSkPopupBookCntTxt;
+        TextMeshProUGUI _wwSkPopupDescTxt, _wwSkPopupMetricLbl;
+        readonly TextMeshProUGUI[] _wwSkPopupTierTxts = new TextMeshProUGUI[5];
         GameObject _wwSkPopupBookGroup;
         Button _wwSkPopupUpBtn;
-        Text _wwSkPopupUpBtnLbl;
-        Text _wwSkPopupRedGateTxt;
+        TextMeshProUGUI _wwSkPopupUpBtnLbl;
+        TextMeshProUGUI _wwSkPopupRedGateTxt;
 
         // 独立弹窗 B：100%无损等级重置确认窗
         GameObject _wwHdResetConfirmPopup;
-        Text _wwHdResetConfirmDescTxt;
+        TextMeshProUGUI _wwHdResetConfirmDescTxt;
 
         // Sub-tab 1: 升星（5星×5星瓣 + 三维绿色箭头预览 + 拼图碎片进度 + 万能兑换 + 自动兑换）
         readonly Image[] _wwHdStarLeftBases = new Image[5];
         readonly Image[] _wwHdStarLeftFills = new Image[5];
         readonly Image[] _wwHdStarRightBases = new Image[5];
         readonly Image[] _wwHdStarRightFills = new Image[5];
-        Text _wwHdStarStageTagTxt;
-        readonly Text[] _wwHdStarCurVals = new Text[3];
-        readonly Text[] _wwHdStarNextVals = new Text[3];
+        TextMeshProUGUI _wwHdStarStageTagTxt;
+        readonly TextMeshProUGUI[] _wwHdStarCurVals = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _wwHdStarNextVals = new TextMeshProUGUI[3];
         Image _wwHdStarMilestoneIco;
-        Text _wwHdStarMilestoneTxt;
+        TextMeshProUGUI _wwHdStarMilestoneTxt;
         Image _wwHdShardCardFrame, _wwHdShardIcon, _wwHdShardBarFill;
-        Text _wwHdShardTitleTxt, _wwHdShardBarTxt;
+        TextMeshProUGUI _wwHdShardTitleTxt, _wwHdShardBarTxt;
         Button _wwHdUnivExchangeBtn;
         Image _wwHdUnivExchangeIco;
-        Text _wwHdUnivExchangeCntTxt;
+        TextMeshProUGUI _wwHdUnivExchangeCntTxt;
         Button _wwHdAutoExchangeToggleBtn;
         GameObject _wwHdAutoExchangeCheckGo;
         Button _wwHdStarUpMainBtn;
         Image _wwHdStarUpMainBtnImg;
-        Text _wwHdStarUpMainBtnLbl;
+        TextMeshProUGUI _wwHdStarUpMainBtnLbl;
         GameObject _wwHdStarUpRedDot;
 
         // Sub-tab 2: 徽章（顶部 3 槽 1★/3★/5★ + 下方 6 种战地徽章装配列表）
         readonly Image[] _wwHdBadgeSlotFrames = new Image[3];
         readonly Image[] _wwHdBadgeSlotIcons = new Image[3];
         readonly Image[] _wwHdBadgeSlotLocks = new Image[3];
-        readonly Text[] _wwHdBadgeSlotPlusTxts = new Text[3];
-        readonly Text[] _wwHdBadgeSlotTitles = new Text[3];
+        readonly TextMeshProUGUI[] _wwHdBadgeSlotPlusTxts = new TextMeshProUGUI[3];
+        readonly TextMeshProUGUI[] _wwHdBadgeSlotTitles = new TextMeshProUGUI[3];
         readonly GameObject[] _wwHdBadgeSlotBrackets = new GameObject[3];
         readonly Image[] _wwHdBadgeRowCards = new Image[6];
         readonly Image[] _wwHdBadgeRowIcons = new Image[6];
-        readonly Text[] _wwHdBadgeRowNames = new Text[6];
-        readonly Text[] _wwHdBadgeRowCounts = new Text[6];
-        readonly Text[] _wwHdBadgeRowDescs = new Text[6];
+        readonly TextMeshProUGUI[] _wwHdBadgeRowNames = new TextMeshProUGUI[6];
+        readonly TextMeshProUGUI[] _wwHdBadgeRowCounts = new TextMeshProUGUI[6];
+        readonly TextMeshProUGUI[] _wwHdBadgeRowDescs = new TextMeshProUGUI[6];
         readonly Image[] _wwHdBadgeRowBtnImgs = new Image[6];
-        readonly Text[] _wwHdBadgeRowBtnLbls = new Text[6];
+        readonly TextMeshProUGUI[] _wwHdBadgeRowBtnLbls = new TextMeshProUGUI[6];
 
         // Sub-tab 3: 装备（4部位工坊战备 2×2 打造升阶网格：武器/护甲/战靴/战术镜）
         readonly Image[] _wwHdGearSlotCards = new Image[4];
         readonly Image[] _wwHdGearClipTiles = new Image[4];
         readonly Image[] _wwHdGearIcons = new Image[4];
-        readonly Text[] _wwHdGearSlotHeaders = new Text[4];
-        readonly Text[] _wwHdGearTierTags = new Text[4];
-        readonly Text[] _wwHdGearNames = new Text[4];
-        readonly Text[] _wwHdGearStats = new Text[4];
-        readonly Text[] _wwHdGearCosts = new Text[4];
+        readonly TextMeshProUGUI[] _wwHdGearSlotHeaders = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _wwHdGearTierTags = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _wwHdGearNames = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _wwHdGearStats = new TextMeshProUGUI[4];
+        readonly TextMeshProUGUI[] _wwHdGearCosts = new TextMeshProUGUI[4];
         readonly Image[] _wwHdGearBtnImgs = new Image[4];
-        readonly Text[] _wwHdGearBtnLbls = new Text[4];
+        readonly TextMeshProUGUI[] _wwHdGearBtnLbls = new TextMeshProUGUI[4];
 
         // --- Screen 3: 【英雄委任】半屏部门抽屉 + 绿勾选择器 ---
         GameObject _wwDelUpdateBannerGo;
         CanvasGroup _wwDelUpdateBannerCg;
-        Text _wwDelUpdateBannerTxt;
+        TextMeshProUGUI _wwDelUpdateBannerTxt;
         Coroutine _wwDelBannerCoroutine;
         readonly GameObject[] _wwDelVignetteBadgeGos = new GameObject[6];
-        readonly Text[] _wwDelVignetteBadgeTxts = new Text[6];
-        readonly Text[,] _wwDelSlotPlusTxts = new Text[6, 4];
+        readonly TextMeshProUGUI[] _wwDelVignetteBadgeTxts = new TextMeshProUGUI[6];
+        readonly TextMeshProUGUI[,] _wwDelSlotPlusTxts = new TextMeshProUGUI[6, 4];
         readonly GameObject[,] _wwDelSlotRedDots = new GameObject[6, 4];
 
         GameObject _wwDelPickerModal;
         int _wwPickerPostIdx;
         int _wwPickerSlotIdx;
         string _wwPickerSelectedHeroId;
-        Text _wwPickerSubTitleTxt, _wwPickerEffectTxt;
+        TextMeshProUGUI _wwPickerSubTitleTxt, _wwPickerEffectTxt;
         RectTransform _wwPickerScrollContentRt;
         readonly GameObject[] _wwPickerHeroCards = new GameObject[MaxHeroUiSlots];
         readonly Image[] _wwPickerHeroFrames = new Image[MaxHeroUiSlots];
         readonly Image[] _wwPickerHeroBusts = new Image[MaxHeroUiSlots];
         readonly GameObject[] _wwPickerSpecBadges = new GameObject[MaxHeroUiSlots];
         readonly GameObject[] _wwPickerBusyBadges = new GameObject[MaxHeroUiSlots];
-        readonly Text[] _wwPickerHeroBonusTxts = new Text[MaxHeroUiSlots];
+        readonly TextMeshProUGUI[] _wwPickerHeroBonusTxts = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly GameObject[] _wwPickerCheckIcons = new GameObject[MaxHeroUiSlots];
         readonly GameObject[] _wwPickerSelectBrackets = new GameObject[MaxHeroUiSlots];
         readonly int[] _wwPickerBoundHeroIdxs = new int[MaxHeroUiSlots];
@@ -397,25 +325,24 @@ namespace Mori.ForestSlice
 
         int _wwBagTabIdx;
         string _wwBagSelectedKey = "res_Plank";
-        Text _wwBagCapHeaderTxt;
+        TextMeshProUGUI _wwBagCapHeaderTxt;
         RectTransform _wwBagGridContentRt;
         readonly List<GameObject> _wwBagSpawnedTiles = new List<GameObject>();
         readonly List<BagEntry> _wwBagCurrentEntries = new List<BagEntry>(32);
         Image _wwBagInspCardImg, _wwBagInspIconImg, _wwBagActionBtnImg;
-        Text _wwBagInspCountTxt, _wwBagInspNameTxt, _wwBagInspStockTagTxt, _wwBagInspDescTxt, _wwBagActionBtnLbl;
+        TextMeshProUGUI _wwBagInspCountTxt, _wwBagInspNameTxt, _wwBagInspStockTagTxt, _wwBagInspDescTxt, _wwBagActionBtnLbl;
         Action _wwBagActionCallback;
         readonly Image[] _wwBagBottomTabImgs = new Image[4];
-        readonly Text[] _wwBagBottomTabLbls = new Text[4];
-        readonly Outline[] _wwBagBottomTabOutlines = new Outline[4];
+        readonly TextMeshProUGUI[] _wwBagBottomTabLbls = new TextMeshProUGUI[4];
         readonly GameObject[] _wwBagBottomTabDots = new GameObject[4];
 
         // 自选原料补给箱兑换弹窗 (_wwChoiceBoxPopup)
         GameObject _wwChoiceBoxPopup;
         SurvRes _wwChoiceSelectedRes = SurvRes.Wood;
-        Text _wwChoiceSubTxt;
+        TextMeshProUGUI _wwChoiceSubTxt;
         readonly GameObject[] _wwChoiceBrackets = new GameObject[5];
         readonly GameObject[] _wwChoiceChecks = new GameObject[5];
-        readonly Text[] _wwChoiceOwnTxts = new Text[5];
+        readonly TextMeshProUGUI[] _wwChoiceOwnTxts = new TextMeshProUGUI[5];
 
         static readonly SurvRes[] ChoiceBoxCandidateRes =
         {
@@ -489,14 +416,11 @@ namespace Mori.ForestSlice
             return btn;
         }
 
-        static Text MakeCleanDarkText(string name, Transform parent, string content, int fontSize, Color color,
+        static TextMeshProUGUI MakeCleanDarkText(string name, Transform parent, string content, int fontSize, Color color,
             TextAnchor align, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size,
             FontStyle style = FontStyle.Bold)
         {
-            Text t = MakeText(name, parent, content, fontSize, color, align, anchorMin, anchorMax, pivot, pos, size, outline: false, style: style);
-            Outline ol = t.GetComponent<Outline>();
-            if (ol != null) ol.enabled = false;
-            return t;
+            return MakeText(name, parent, content, fontSize, color, align, anchorMin, anchorMax, pivot, pos, size, outline: false, style: style);
         }
 
         static void BuildFivePetalStarStrip(Transform parent, Vector2 startXStep, Vector2 starSize, Image[] baseOut, Image[] fillOut)
@@ -564,8 +488,7 @@ namespace Mori.ForestSlice
             int fontSize,
             UnityAction onClick,
             out Image tabBgOut,
-            out Text tabLblOut,
-            out Outline tabOutlineOut,
+            out TextMeshProUGUI tabLblOut,
             out GameObject redDotOut)
         {
             Image bg = MakeImg(name, trayParent, ForestComicUiSkin.WwTabIdle, Color.white,
@@ -576,13 +499,12 @@ namespace Mori.ForestSlice
             cols.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
             btn.colors = cols;
             if (onClick != null) btn.onClick.AddListener(onClick);
+            ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
 
             ForestUiWidgets.MakeIcon("Ico", bg.transform, iconSp, new Vector2(0f, 11f), new Vector2(44f, 44f));
 
-            Text lbl = MakeText("Lbl", bg.transform, title, fontSize, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(-6f, -6f), outline: true);
-            Outline ol = lbl.GetComponent<Outline>();
-            if (ol != null) ol.enabled = false;
+            TextMeshProUGUI lbl = MakeText("Lbl", bg.transform, title, fontSize, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(-6f, -6f), outline: false);
 
             Image dot = ForestUiWidgets.MakeIcon("RedDot", bg.transform, ForestComicUiSkin.RedDotBadge,
                 new Vector2(size.x * 0.5f - 10f, size.y * 0.5f - 8f), new Vector2(24f, 24f));
@@ -592,16 +514,18 @@ namespace Mori.ForestSlice
 
             tabBgOut = bg;
             tabLblOut = lbl;
-            tabOutlineOut = ol;
             redDotOut = dot.gameObject;
             return btn;
         }
 
-        static void ApplyStoneTabVisual(Image bg, Text lbl, Outline ol, bool active)
+        static void ApplyStoneTabVisual(Image bg, TextMeshProUGUI lbl, bool active)
         {
             if (bg != null) bg.sprite = active ? ForestComicUiSkin.WwTabActive : ForestComicUiSkin.WwTabIdle;
-            if (lbl != null) lbl.color = active ? Color.white : (Color)ForestComicUiSkin.InkDark;
-            if (ol != null) ol.enabled = active;
+            if (lbl != null)
+            {
+                lbl.color = active ? Color.white : (Color)ForestComicUiSkin.InkDark;
+                ForestUiWidgets.SetComicOutline(lbl, active);
+            }
         }
 
         // ---------------- 新伙伴入队全屏高光弹层 ----------------
@@ -610,39 +534,41 @@ namespace Mori.ForestSlice
             _heroSpotlightModal = MakeModalMask("HeroSpotlightModal", 0.88f, CloseAllModals);
             _heroSpotlightModal.GetComponent<Image>().color = new Color32(18, 24, 52, 236);
 
-            _heroSpotSunburst = ForestUiWidgets.MakeIcon("Sunburst", _heroSpotlightModal.transform, ForestComicUiSkin.Sunburst, new Vector2(0f, 46f), new Vector2(680f, 680f));
+            _heroSpotSunburst = ForestUiWidgets.MakeIcon("Sunburst", _heroSpotlightModal.transform, ForestComicUiSkin.Sunburst, new Vector2(0f, 118f), new Vector2(680f, 680f));
             Image topPlaque = ForestUiWidgets.MakeIcon("Banner", _heroSpotlightModal.transform,
-                ForestComicUiSkin.GetUiArt("ww_banner_congrats"), new Vector2(0f, 456f), new Vector2(420f, 148f));
+                ForestComicUiSkin.GetUiArt("ww_banner_congrats"), new Vector2(0f, 444f), new Vector2(420f, 132f));
             if (!HasRawForestArtAsset("ww_banner_congrats"))
             {
                 MakeText("HdrFallback", topPlaque.transform, "恭喜获得", 44, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero, outline: true);
             }
-            MakeText("SubHdr", _heroSpotlightModal.transform, "招募幸存者英雄", 22, ForestComicUiSkin.AccentGold, TextAnchor.UpperCenter,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -242f), new Vector2(0f, 34f), outline: true);
-
-            _heroSpotNameTxt = MakeText("Name", _heroSpotlightModal.transform, "大锤", 36, Color.white, TextAnchor.UpperCenter,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -282f), new Vector2(0f, 46f), outline: true);
-            _heroSpotRoleTxt = MakeText("Role", _heroSpotlightModal.transform, "铁卫团 · 铁壁重卫 · 传说", 21, new Color32(168, 218, 255, 255), TextAnchor.UpperCenter,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -330f), new Vector2(0f, 32f), outline: true);
+            // 所有层级统一相对屏幕中心锚定，在 16:9 与 19.5:9 长屏下均严密分层、绝不与「恭喜获得」横幅叠字！
+            MakeText("SubHdr", _heroSpotlightModal.transform, "招募幸存者英雄", 22, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 344f), new Vector2(560f, 34f), outline: true);
 
             Image frame = MakeImg("HeroCard", _heroSpotlightModal.transform, ForestComicUiSkin.ClippedCardOrange, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 34f), new Vector2(292f, 344f), false);
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 124f), new Vector2(300f, 352f), false);
             Image spotShadow = ForestUiWidgets.MakeIcon("SpotShadow", frame.transform, ForestComicUiSkin.WhiteSoftCircle,
-                new Vector2(0f, -138f), new Vector2(180f, 34f));
+                new Vector2(0f, -142f), new Vector2(184f, 34f));
             spotShadow.preserveAspect = false;
             spotShadow.color = new Color(0.05f, 0.07f, 0.16f, 0.44f);
             _heroSpotBust = ForestUiWidgets.MakeIcon("HeroBust", frame.transform, GetEconArt("fullbody_dachui", ForestComicUiSkin.GetArt("bust_dachui")),
-                new Vector2(0f, 6f), new Vector2(262f, 314f));
+                new Vector2(0f, 6f), new Vector2(268f, 320f));
             _heroSpotBust.preserveAspect = true;
 
-            Image infoCard = MakeImg("BuffSheet", _heroSpotlightModal.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 224f), new Vector2(560f, 78f), false);
-            _heroSpotBuffTxt = MakeCleanDarkText("Buff", infoCard.transform, "专长说明", 19, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-28f, -12f));
+            _heroSpotNameTxt = MakeText("Name", _heroSpotlightModal.transform, "大锤", 40, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -92f), new Vector2(580f, 48f), outline: true);
+            _heroSpotRoleTxt = MakeText("Role", _heroSpotlightModal.transform, "铁卫团 · 铁壁重卫 · 传说", 22, new Color32(174, 224, 255, 255), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -138f), new Vector2(620f, 34f), outline: true);
 
-            MakeBtn("BtnGreat", _heroSpotlightModal.transform, ForestComicUiSkin.BtnBlue, "收入麾下", 25,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 124f), new Vector2(236f, 70f), CloseAllModals, out _);
+            Image infoCard = MakeImg("BuffSheet", _heroSpotlightModal.transform, ForestComicUiSkin.WwLightSheet, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -228f), new Vector2(604f, 104f), false);
+            _heroSpotBuffTxt = MakeCleanDarkText("Buff", infoCard.transform, "专长说明", 20, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -16f));
+            _heroSpotBuffTxt.lineSpacing = 1.24f;
+
+            MakeBtn("BtnGreat", _heroSpotlightModal.transform, ForestComicUiSkin.BtnBlue, "收入麾下", 26,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -342f), new Vector2(264f, 74f), CloseAllModals, out _);
             _heroSpotlightModal.SetActive(false);
         }
 
@@ -673,14 +599,14 @@ namespace Mori.ForestSlice
             _wwDelUpdateBannerGo.SetActive(false);
 
             Image drawerShell = MakeImg("DrawerShell", _haDelegationPage.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 900f), true);
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 900f + _bottomSafePad), true);
+            _haDelDrawerRt = drawerShell.rectTransform;
 
             Button delInfoBtn = MakeBtn("BtnDelInfo", drawerShell.transform, ForestComicUiSkin.WwTabIdle, "i", 22,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -13f), new Vector2(42f, 42f),
-                () => FlashDelegationBanner("驻守英雄可同时编入出战小队，升星可大幅提高委任效率！"), out Text delInfoLbl);
+                () => FlashDelegationBanner("驻守英雄可同时编入出战小队，升星可大幅提高委任效率！"), out TextMeshProUGUI delInfoLbl);
             delInfoLbl.color = ForestComicUiSkin.InkDark;
-            Outline delInfoOl = delInfoLbl.GetComponent<Outline>();
-            if (delInfoOl != null) delInfoOl.enabled = false;
+            ForestUiWidgets.SetComicOutline(delInfoLbl, false);
 
             _haHeaderTitleTxt = MakeText("DrawerTitle", drawerShell.transform, "英雄委任", 28, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(0f, 48f), outline: true);
@@ -690,12 +616,12 @@ namespace Mori.ForestSlice
                 () => SwitchHeroModalTab(1), out _haTabLbl1);
 
             Image delLightSheet = MakeImg("DelLightSheet", drawerShell.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(692f, 726f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(714f, 726f), false);
 
             int postCount = Mathf.Min(6, _sim.DelegationPosts.Count);
             float scrollContentH = postCount * 164f + 12f;
             RectTransform delContent = MakeVerticalScrollArea("DelDeptScroll", delLightSheet.transform,
-                new Vector2(0f, 18f), new Vector2(668f, 672f), scrollContentH);
+                new Vector2(0f, 16f), new Vector2(692f, 676f), scrollContentH);
 
             for (int p = 0; p < postCount; p++)
             {
@@ -716,7 +642,7 @@ namespace Mori.ForestSlice
                 ForestUiWidgets.MakeIcon("VigArt", vigFrame.transform, GetDepartmentVignetteSprite(st.kind),
                     new Vector2(0f, 4f), new Vector2(88f, 88f));
 
-                Image vigPill = MakeImg("VigValPill", vigFrame.transform, ForestComicUiSkin.DarkPill, Color.white,
+                Image vigPill = MakeImg("VigValPill", vigFrame.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(92f, 24f), false);
                 _wwDelVignetteBadgeGos[p] = vigPill.gameObject;
                 _wwDelVignetteBadgeTxts[p] = MakeText("Val", vigPill.transform, "+0%", 14, Color.white, TextAnchor.MiddleCenter,
@@ -774,16 +700,16 @@ namespace Mori.ForestSlice
                 }
             }
 
-            Text delFooterHint = MakeCleanDarkText("DelFooterHint", delLightSheet.transform,
+            TextMeshProUGUI delFooterHint = MakeCleanDarkText("DelFooterHint", delLightSheet.transform,
                 "委任效果受英雄<color=#6B5CE7>品质、等级和星瓣突破</color>影响（与出战小队零冲突共享）",
                 16, ForestComicUiSkin.InkMuted, TextAnchor.LowerCenter,
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-20f, 28f));
-            delFooterHint.supportRichText = true;
+            delFooterHint.richText = true;
 
-            MakeWwBackRedBtn(drawerShell.transform, CloseAllModals, new Vector2(18f, 14f), new Vector2(104f, 78f));
+            MakeWwBackRedBtn(drawerShell.transform, CloseAllModals, new Vector2(20f, 14f + _bottomSafePad), new Vector2(104f, 78f));
 
             MakeBtn("BtnUnassignAll", drawerShell.transform, ForestComicUiSkin.BtnRed, "一键卸任", 22,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-64f, 19f), new Vector2(196f, 66f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-64f, 19f + _bottomSafePad), new Vector2(196f, 66f),
                 () =>
                 {
                     _sim.UnassignAllHeroes();
@@ -792,7 +718,7 @@ namespace Mori.ForestSlice
                 }, out _);
 
             MakeBtn("BtnAutoAssignAll", drawerShell.transform, ForestComicUiSkin.BtnBlue, "一键委任", 22,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(166f, 19f), new Vector2(196f, 66f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(166f, 19f + _bottomSafePad), new Vector2(196f, 66f),
                 () =>
                 {
                     int assigned = _sim.AutoAssignHeroes();
@@ -803,34 +729,33 @@ namespace Mori.ForestSlice
             BuildDelegationPickerPopup();
 
             // -----------------------------------------------------------------
-            // Screen 1 (Page 1): 【英雄总览】全屏三阵营筛选 + 3×2 高挑立绘名册 (720x1280)
+            // Screen 1 (Page 1): 【英雄总览】全屏三阵营筛选 + 3×3 高挑立绘名册 (750 适配安全区)
             // -----------------------------------------------------------------
             _haGrowthPage = ForestUiWidgets.Stretch("HeroRosterFullPage", rootRt).gameObject;
             Image rosterBackdrop = _haGrowthPage.AddComponent<Image>();
             rosterBackdrop.color = new Color32(26, 33, 66, 255);
             rosterBackdrop.raycastTarget = true;
 
-            // 顶部深靛蓝标题壳（严格 x <= 390，100% 避让微信右上角胶囊！）
+            // 顶部深靛蓝标题壳（紧凑清爽排版，去掉扁黑椭圆，避让 _topSafePad 与右上微信胶囊！）
             Image rosterHeader = MakeImg("RosterHeader", _haGrowthPage.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 114f), false);
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 102f + _topSafePad), false);
 
-            MakeText("RosterMainTitle", rosterHeader.transform, "幸存者英雄", 31, ForestComicUiSkin.InkHeaderLight, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(22f, -16f), new Vector2(360f, 42f), outline: true);
+            MakeText("RosterMainTitle", rosterHeader.transform, "幸存者英雄", 32, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -14f - _topSafePad), new Vector2(360f, 44f), outline: true);
 
-            Image leaderNotePill = MakeImg("LeaderNotePill", rosterHeader.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -62f), new Vector2(370f, 38f), false);
-            _haLeaderBannerTxt = MakeText("LeaderNoteTxt", leaderNotePill.transform,
-                "领主【阿澈】等级即左上角玩家等级 (Lv.1)", 14, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-18f, 0f), outline: true);
+            _haLeaderBannerTxt = MakeText("LeaderNoteTxt", rosterHeader.transform,
+                "领主【阿澈】Lv.1 · 伙伴等级上限 Lv.5", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(26f, -60f - _topSafePad), new Vector2(-52f, 30f), outline: true);
+            _haLeaderBannerTxt.enableWordWrapping = false;
 
             // 三大幸存者阵营筛选页签条：[全部] [铁卫团] [山林盟] [废土科工]
             string[] filterNames = { "全部", "铁卫团", "山林盟", "废土科工" };
             for (int f = 0; f < 4; f++)
             {
                 int fIdx = f;
-                float fx = -252f + f * 168f;
+                float fx = -264f + f * 176f;
                 Image fImg = MakeImg("FactionFilter_" + f, _haGrowthPage.transform, ForestComicUiSkin.WwTabIdle, Color.white,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(fx, -146f), new Vector2(158f, 48f), true);
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(fx, -134f - _topSafePad), new Vector2(166f, 48f), true);
                 _wwRosterFilterImgs[f] = fImg;
                 var fBtn = fImg.gameObject.AddComponent<Button>();
                 fBtn.targetGraphic = fImg;
@@ -848,22 +773,22 @@ namespace Mori.ForestSlice
                 }
 
                 _wwRosterFilterLbls[f] = MakeText("Lbl", fImg.transform, filterNames[f], 18, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(f > 0 ? 14f : 0f, 0f), Vector2.zero, outline: true);
-                _wwRosterFilterOutlines[f] = _wwRosterFilterLbls[f].GetComponent<Outline>();
-                if (_wwRosterFilterOutlines[f] != null) _wwRosterFilterOutlines[f].enabled = false;
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(f > 0 ? 14f : 0f, 0f), Vector2.zero, outline: false);
             }
 
-            // 名册主体浅色底板 (684x976，避让顶部阵营筛选栏与底部 118px 操作栏)
+            // 名册主体浅色底板（上下拉伸自适应刘海与全面屏）
             Image rosterSheet = MakeImg("RosterLightSheet", _haGrowthPage.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -178f), new Vector2(684f, 976f), false);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
+            rosterSheet.rectTransform.offsetMin = new Vector2(20f, 126f + _bottomSafePad);
+            rosterSheet.rectTransform.offsetMax = new Vector2(-20f, -(166f + _topSafePad));
 
             _wwRosterCountTxt = MakeCleanDarkText("RosterCnt", rosterSheet.transform, "已招募伙伴：2 / 9（点击卡片进入船舱养成详情）",
-                17, ForestComicUiSkin.InkMuted, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(0.68f, 1f), new Vector2(0f, 1f), new Vector2(24f, -12f), new Vector2(0f, 28f));
+                17, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0.68f, 1f), new Vector2(0f, 1f), new Vector2(28f, -14f), new Vector2(0f, 28f));
 
             _wwRosterSquadPowerTxt = MakeCleanDarkText("SquadPower", rosterSheet.transform, "主力总战力 0",
-                18, ForestComicUiSkin.AccentPurple, TextAnchor.UpperRight,
-                new Vector2(0.62f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -12f), new Vector2(0f, 28f));
+                18, ForestComicUiSkin.AccentPurple, TextAnchor.MiddleRight,
+                new Vector2(0.62f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -14f), new Vector2(0f, 28f));
 
             _haTabBtn0 = MakeBtn("BtnQuickGoDelegate", rosterSheet.transform, ForestComicUiSkin.BtnBlue, "驻守委任", 17,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 12f), new Vector2(176f, 44f),
@@ -872,9 +797,22 @@ namespace Mori.ForestSlice
             _haGrowthResTxt = MakeCleanDarkText("RosterResSummary", rosterSheet.transform, "", 15, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(-36f, 24f));
 
-            // 3列 × 3行 (9英雄三阵营完整矩阵) 切角品质全身立绘卡 (202x268 each, 位于 656x842 垂直滚动视口内)
-            _wwRosterScrollContentRt = MakeVerticalScrollArea("RosterGridScroll", rosterSheet.transform,
-                new Vector2(0f, 19f), new Vector2(656f, 842f), 846f);
+            // 3列 × 3行 (9英雄三阵营完整矩阵) 切角品质全身立绘卡（垂直滚动视口随白卡全面屏自动拉伸）
+            RectTransform rosterScrollArea = ForestUiWidgets.Stretch("RosterGridScroll", rosterSheet.transform, 16f, 92f, 16f, 44f);
+            var rMaskImg = rosterScrollArea.gameObject.AddComponent<Image>();
+            rMaskImg.color = new Color(1f, 1f, 1f, 0.01f);
+            rosterScrollArea.gameObject.AddComponent<RectMask2D>();
+            _wwRosterScrollContentRt = ForestUiWidgets.MakeRect("Content", rosterScrollArea,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 846f));
+            var rosterSr = rosterScrollArea.gameObject.AddComponent<ScrollRect>();
+            rosterSr.viewport = rosterScrollArea;
+            rosterSr.content = _wwRosterScrollContentRt;
+            rosterSr.horizontal = false;
+            rosterSr.vertical = true;
+            rosterSr.movementType = ScrollRect.MovementType.Elastic;
+            rosterSr.elasticity = 0.12f;
+            rosterSr.decelerationRate = 0.12f;
+            rosterSr.scrollSensitivity = 32f;
 
             for (int i = 0; i < MaxHeroUiSlots; i++)
             {
@@ -928,9 +866,9 @@ namespace Mori.ForestSlice
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
                 _wwRosterDeployTags[i] = depTag.gameObject;
 
-                Image asgTag = MakeImg("AssignTag", card.transform, ForestComicUiSkin.DarkPill, Color.white,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(6f, -34f), new Vector2(60f, 22f), false);
-                MakeText("Txt", asgTag.transform, "驻守", 12, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Image asgTag = MakeImg("AssignTag", card.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(6f, -34f), new Vector2(60f, 24f), false);
+                MakeText("Txt", asgTag.transform, "驻守", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
                 _wwRosterAssignTags[i] = asgTag.gameObject;
 
@@ -944,15 +882,20 @@ namespace Mori.ForestSlice
                 // 星级与星瓣横排
                 _wwRosterStarsTxts[i] = MakeText("StarsRow", card.transform, "★", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 65f), new Vector2(0f, 22f), outline: true);
-                _wwRosterStarsTxts[i].supportRichText = true;
+                _wwRosterStarsTxts[i].richText = true;
 
-                // 未解锁碎片进度 / 可合成招募胶囊
-                Image lockPill = MakeImg("LockProgPill", card.transform, ForestComicUiSkin.DarkPill, Color.white,
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 68f), new Vector2(184f, 38f), false);
+                // 未解锁碎片进度 / 可合成招募胶囊（圆角 SlimDarkPill + 单行自适应防折行溢框）
+                Image lockPill = MakeImg("LockProgPill", card.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 66f), new Vector2(184f, 30f), false);
                 _wwRosterLockPills[i] = lockPill.gameObject;
                 _wwRosterLockPillImgs[i] = lockPill;
-                _wwRosterLockTxts[i] = MakeText("LockProgTxt", lockPill.transform, "碎片 0/10", 12, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, -4f), outline: true);
+                _wwRosterLockTxts[i] = MakeText("LockProgTxt", lockPill.transform, "碎片 0/10", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-12f, -2f), outline: true);
+                _wwRosterLockTxts[i].enableWordWrapping = false;
+                _wwRosterLockTxts[i].enableAutoSizing = true;
+                _wwRosterLockTxts[i].fontSizeMin = 11;
+                _wwRosterLockTxts[i].fontSizeMax = 14;
+                _wwRosterLockTxts[i].overflowMode = TextOverflowModes.Ellipsis;
 
                 // 底部深色铭牌带 (Name + Lv.X & 阵营·职业·战力)
                 Image botRibbon = MakeImg("BottomDarkRibbon", card.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
@@ -963,26 +906,26 @@ namespace Mori.ForestSlice
                     new Vector2(0f, 0f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(-6f, 0f), outline: true);
             }
 
-            // 底部 118px 导航栏：左下红弯箭头 (104x78) + 居中 [广播招募英雄] (252x72) + 右下 [战术布阵] (142x72)
+            // 底部 122px + _bottomSafePad 导航栏：左下红弯箭头 + 居中 [广播招募英雄] + 右下 [战术布阵]
             RectTransform rosterBotBar = ForestUiWidgets.MakeRect("RosterBottomBar", _haGrowthPage.transform,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 118f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 122f + _bottomSafePad));
 
-            MakeWwBackRedBtn(rosterBotBar, CloseAllModals, new Vector2(18f, 18f), new Vector2(104f, 78f));
+            MakeWwBackRedBtn(rosterBotBar, CloseAllModals, new Vector2(20f, 18f + _bottomSafePad), new Vector2(106f, 80f));
 
             _wwRosterRadioRecruitBtn = MakeBtn("BtnRadioRecruitHeroes", rosterBotBar, ForestComicUiSkin.BtnOrange, "广播招募英雄", 22,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-10f, 21f), new Vector2(252f, 72f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-8f, 20f + _bottomSafePad), new Vector2(256f, 74f),
                 OpenRadioRecruitModal, out _wwRosterRadioRecruitLbl);
             ForestUiWidgets.MakeIcon("TicketIco", _wwRosterRadioRecruitBtn.transform, GetEconResIcon(SurvRes.RecruitTicket),
                 new Vector2(-94f, 0f), new Vector2(38f, 38f));
             _wwRosterRadioRecruitLbl.rectTransform.anchoredPosition = new Vector2(16f, 0f);
             Image recDot = ForestUiWidgets.MakeIcon("RecDot", _wwRosterRadioRecruitBtn.transform, ForestComicUiSkin.RedDotBadge,
-                new Vector2(116f, 28f), new Vector2(26f, 26f));
+                new Vector2(118f, 28f), new Vector2(26f, 26f));
             MakeText("Bang", recDot.transform, "!", 16, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
             _wwRosterRadioRedDot = recDot.gameObject;
 
-            MakeBtn("BtnOpenFormation", rosterBotBar, ForestComicUiSkin.WwTabActive, "战术布阵", 21,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-18f, 21f), new Vector2(142f, 72f),
+            MakeBtn("BtnOpenFormation", rosterBotBar, ForestComicUiSkin.WwTabActive, "战术布阵", 22,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-20f, 20f + _bottomSafePad), new Vector2(148f, 74f),
                 OpenTacticalFormationModal, out _);
 
             _haGrowthPage.SetActive(false);
@@ -1046,8 +989,8 @@ namespace Mori.ForestSlice
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
                 _wwPickerSpecBadges[i] = specTag.gameObject;
 
-                Image busyTag = MakeImg("BusyTag", hCard.transform, ForestComicUiSkin.DarkPill, Color.white,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(70f, 20f), false);
+                Image busyTag = MakeImg("BusyTag", hCard.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -76f), new Vector2(72f, 22f), false);
                 MakeText("Txt", busyTag.transform, "在岗", 11, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
                 _wwPickerBusyBadges[i] = busyTag.gameObject;
@@ -1070,7 +1013,7 @@ namespace Mori.ForestSlice
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(552f, 68f), false);
             _wwPickerEffectTxt = MakeCleanDarkText("EffTxt", effPanel.transform, "委任效果：", 18, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, -8f));
-            _wwPickerEffectTxt.supportRichText = true;
+            _wwPickerEffectTxt.richText = true;
 
             MakeBtn("BtnConfirmPick", dialog.transform, ForestComicUiSkin.BtnBlue, "确 定", 24,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(228f, 64f),
@@ -1091,33 +1034,51 @@ namespace Mori.ForestSlice
             backdrop.raycastTarget = true;
             _heroDetailModal = rootRt.gameObject;
 
-            // ---------------- 1. 上半部船舱插画舞台 (y = 0 .. -540, 720x540) ----------------
+            // ---------------- 1. 上半部船舱插画舞台 (全宽 750，顶部自适应 _topSafePad) ----------------
             RectTransform stageRt = ForestUiWidgets.MakeRect("CabinStage", rootRt,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(720f, 540f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 540f + _topSafePad));
             var cabinImg = stageRt.gameObject.AddComponent<Image>();
             cabinImg.sprite = ForestComicUiSkin.GetUiArt("ww_hero_cabin_bg");
             cabinImg.type = Image.Type.Simple;
             cabinImg.preserveAspect = false;
             cabinImg.raycastTarget = false;
 
-            // 左上双独立养成货币胶囊（x = 18..372 <= 392，100% 避开微信右上角胶囊安全区！）
+            // 顶部水世界同款 橙金 [战力提升] 飙升横幅（升级时从上方弹性滑出提示）
+            Image pwrBoostBar = MakeImg("PowerBoostBanner", rootRt, ForestComicUiSkin.BtnOrange, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -(68f + _topSafePad)), new Vector2(440f, 44f), false);
+            _wwHdPowerBoostBannerGo = pwrBoostBar.gameObject;
+            _wwHdPowerBoostBannerRt = pwrBoostBar.rectTransform;
+            var pwrBoostCg = pwrBoostBar.gameObject.AddComponent<CanvasGroup>();
+            pwrBoostCg.blocksRaycasts = false;
+            _wwHdPowerBoostTxt = MakeText("BoostTxt", pwrBoostBar.transform, "战力提升  5146  +48", 22, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f), outline: true);
+            _wwHdPowerBoostBannerGo.SetActive(false);
+
+            // 左上双独立养成货币胶囊（严格避让 _topSafePad 与右上微信胶囊！）
             Image expPill = MakeImg("HdHeroExpPill", stageRt, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -20f), new Vector2(174f, 38f), true);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -18f - _topSafePad), new Vector2(182f, 40f), true);
             expPill.gameObject.AddComponent<Button>().onClick.AddListener(OpenStagePosterModal);
-            ForestUiWidgets.MakeIcon("Ico", expPill.transform, GetEconResIcon(SurvRes.HeroExp), new Vector2(-62f, 0f), new Vector2(30f, 30f));
-            _wwHdHeroExpTxt = MakeText("Val", expPill.transform, "600", 17, Color.white, TextAnchor.MiddleCenter,
+            ForestUiWidgets.MakeIcon("Ico", expPill.transform, GetEconResIcon(SurvRes.HeroExp), new Vector2(-66f, 0f), new Vector2(30f, 30f));
+            _wwHdHeroExpTxt = MakeText("Val", expPill.transform, "600", 18, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-28f, 0f), outline: true);
 
             Image bookPill = MakeImg("HdSkillBookPill", stageRt, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(200f, -20f), new Vector2(170f, 38f), true);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(212f, -18f - _topSafePad), new Vector2(174f, 40f), true);
             bookPill.gameObject.AddComponent<Button>().onClick.AddListener(OpenStagePosterModal);
-            ForestUiWidgets.MakeIcon("Ico", bookPill.transform, GetEconResIcon(SurvRes.SkillBook), new Vector2(-60f, 0f), new Vector2(30f, 30f));
-            _wwHdSkillBookTxt = MakeText("Val", bookPill.transform, "15", 17, new Color32(168, 220, 255, 255), TextAnchor.MiddleCenter,
+            ForestUiWidgets.MakeIcon("Ico", bookPill.transform, GetEconResIcon(SurvRes.SkillBook), new Vector2(-62f, 0f), new Vector2(30f, 30f));
+            _wwHdSkillBookTxt = MakeText("Val", bookPill.transform, "15", 18, new Color32(168, 220, 255, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-28f, 0f), outline: true);
+
+            // 右上轻量专长/副驾小角标（严格避开微信胶囊 _capsuleClearPad + 12px，一键跳转副驾配置）
+            Image specPill = MakeImg("StageSpecPill", stageRt, ForestComicUiSkin.DarkPill, new Color(1f, 1f, 1f, 0.88f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, -(_capsuleClearPad + 12f)), new Vector2(184f, 38f), true);
+            specPill.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenWarGarageModal(2));
+            _wwHdStageSpecPillTxt = MakeText("SpecTxt", specPill.transform, "擅长·委任", 16, new Color32(198, 226, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f), outline: true);
 
             // 左侧 `主阵容 ▼` 绿标
             RectTransform squadBadgeRt = ForestUiWidgets.MakeRect("MainSquadBadge", stageRt,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(58f, -158f), new Vector2(88f, 72f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(60f, -158f - _topSafePad), new Vector2(92f, 74f));
             _wwHdMainSquadBadgeGo = squadBadgeRt.gameObject;
             var sqBg = squadBadgeRt.gameObject.AddComponent<Image>();
             sqBg.color = new Color(1f, 1f, 1f, 0.01f);
@@ -1131,22 +1092,21 @@ namespace Mori.ForestSlice
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
             // 英雄居中姓名 + 斜切品质绶带
-            _wwHdNameTxt = MakeText("HeroCabinName", stageRt, "大锤", 33, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -116f), new Vector2(180f, 44f), outline: true);
-            _wwHdNameTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
-            Outline nameOl = _wwHdNameTxt.GetComponent<Outline>();
-            if (nameOl != null) nameOl.effectDistance = new Vector2(2.2f, -2.2f);
+            _wwHdNameTxt = MakeText("HeroCabinName", stageRt, "大锤", 34, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -130f - _topSafePad), new Vector2(200f, 44f), outline: true);
+            _wwHdNameTxt.enableWordWrapping = false;
+            _wwHdNameTxt.overflowMode = TextOverflowModes.Overflow;
 
             _wwHdRarityRibbonImg = MakeImg("HeroRarityRibbon", stageRt, ForestComicUiSkin.RarityRibbon(HeroRarity.Legendary), Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -156f), new Vector2(152f, 34f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -170f - _topSafePad), new Vector2(156f, 36f), false);
             _wwHdStageFactionCrest = ForestUiWidgets.MakeIcon("StageFaction", _wwHdRarityRibbonImg.transform,
                 GetFactionCrestSprite(HeroFaction.IronGuard), new Vector2(-56f, 0f), new Vector2(26f, 26f));
             _wwHdRarityTxt = MakeText("Txt", _wwHdRarityRibbonImg.transform, "传说", 19, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(10f, 0f), Vector2.zero, outline: true);
 
-            // 船舱织毯暗色椭圆落地阴影 + 300x332 全身站立英雄（双靴稳稳踩在下方浅色卡 y=-520 以上的地毯椭圆阴影中心！）
+            // 船舱织毯暗色椭圆落地阴影 + 300x332 全身站立英雄（稳稳踩在下方浅色卡上方地毯椭圆阴影中心）
             RectTransform shadowRt = ForestUiWidgets.MakeRect("FloorShadow", stageRt,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -490f), new Vector2(216f, 44f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -490f - _topSafePad), new Vector2(216f, 44f));
             _wwHdCabinShadow = shadowRt.gameObject.AddComponent<Image>();
             _wwHdCabinShadow.sprite = ForestComicUiSkin.WhiteSoftCircle;
             _wwHdCabinShadow.preserveAspect = false;
@@ -1154,41 +1114,42 @@ namespace Mori.ForestSlice
             _wwHdCabinShadow.raycastTarget = false;
 
             RectTransform heroFigRt = ForestUiWidgets.MakeRect("CabinHeroFigure", stageRt,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.04f), new Vector2(0f, -492f), new Vector2(300f, 332f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.04f), new Vector2(0f, -492f - _topSafePad), new Vector2(300f, 332f));
             _wwHdCabinPortrait = heroFigRt.gameObject.AddComponent<Image>();
             _wwHdCabinPortrait.sprite = GetEconArt("fullbody_dachui", ForestComicUiSkin.GetArt("bust_dachui"));
             _wwHdCabinPortrait.preserveAspect = true;
             _wwHdCabinPortrait.raycastTarget = true;
 
             _wwHdCabinBreather = heroFigRt.gameObject.AddComponent<WwHeroIdleBreather>();
-            _wwHdCabinBreather.baseAnchoredPos = new Vector2(0f, -492f);
+            _wwHdCabinBreather.baseAnchoredPos = new Vector2(0f, -492f - _topSafePad);
             _wwHdCabinBreather.hopHeight = 16f;
 
             var cabinHeroTapBtn = heroFigRt.gameObject.AddComponent<Button>();
             cabinHeroTapBtn.transition = Selectable.Transition.None;
             cabinHeroTapBtn.onClick.AddListener(() => _wwHdCabinBreather?.TriggerHop());
 
-            // 左右循环切换箭头 (x = 44 & x = 676, y = -320，无缝循环全部 9 名英雄)
+            // 左右循环切换箭头（自适应 750 宽）
             MakeBtn("BtnPrevHero", stageRt, ForestComicUiSkin.DarkPill, "◀", 28,
-                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(44f, -320f), new Vector2(56f, 88f),
+                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(46f, -320f - _topSafePad), new Vector2(58f, 92f),
                 () => CycleDetailHero(-1), out _);
             MakeBtn("BtnNextHero", stageRt, ForestComicUiSkin.DarkPill, "▶", 28,
-                new Vector2(0f, 1f), new Vector2(0.5f, 0.5f), new Vector2(676f, -320f), new Vector2(56f, 88f),
+                new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(-46f, -320f - _topSafePad), new Vector2(58f, 92f),
                 () => CycleDetailHero(1), out _);
 
-            // 等级上限横幅 (y = -432 半透悬浮于小腿处，1:1 复刻水世界参考图，双靴与椭圆地影在下方完整露出！)
+            // 已移除常驻遮腿黑条（保留字段置空禁用，改在点击上限时弹轻 Toast）
             Image capBar = MakeImg("LevelCapBanner", stageRt, ForestComicUiSkin.DarkPill, new Color(1f, 1f, 1f, 0.86f),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -432f), new Vector2(624f, 42f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -432f - _topSafePad), new Vector2(624f, 42f), false);
             _wwHdCapBannerGo = capBar.gameObject;
-            _wwHdCapBannerTxt = MakeText("CapTxt", capBar.transform,
-                "已达上限，需要提升<color=#FFD44C>玩家</color>等级",
-                18, Color.white, TextAnchor.MiddleCenter,
+            _wwHdCapBannerTxt = MakeText("CapTxt", capBar.transform, "", 18, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-20f, 0f), outline: true);
-            _wwHdCapBannerTxt.supportRichText = true;
+            _wwHdCapBannerTxt.richText = true;
+            _wwHdCapBannerGo.SetActive(false);
 
-            // ---------------- 2. 下半部圆角浅色养成卡 (y = -520 .. -1136, 676x616, WwLightSheet) ----------------
+            // ---------------- 2. 下半部圆角浅色养成卡（全面屏上下自适应拉伸，彻底消除底部空洞！） ----------------
             Image infoCard = MakeImg("LowerInfoCard", rootRt, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -520f), new Vector2(676f, 616f), true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, true);
+            infoCard.rectTransform.offsetMin = new Vector2(22f, 134f + _bottomSafePad);
+            infoCard.rectTransform.offsetMax = new Vector2(-22f, -(516f + _topSafePad));
 
             // 左上破框战力拳头铭牌 (216x52)
             Image powerBadge = MakeImg("PowerBadge", infoCard.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
@@ -1219,10 +1180,9 @@ namespace Mori.ForestSlice
             // 无损等级重置按钮 (1:1 Ref media_1795609856810)
             _wwHdResetLvBtn = MakeBtn("BtnResetHeroLv", infoCard.transform, ForestComicUiSkin.WwSubPanel, "重置", 17,
                 new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-72f, -56f), new Vector2(76f, 42f),
-                OnHeroResetLevelBtnClicked, out Text rstBtnLbl);
+                OnHeroResetLevelBtnClicked, out TextMeshProUGUI rstBtnLbl);
             rstBtnLbl.color = ForestComicUiSkin.AccentPurple;
-            Outline rstOl = rstBtnLbl.GetComponent<Outline>();
-            if (rstOl != null) rstOl.enabled = false;
+            ForestUiWidgets.SetComicOutline(rstBtnLbl, false);
 
             Button roleInfoBtn = MakeBtn("BtnHeroInfoTip", infoCard.transform, ForestComicUiSkin.WwSubPanel, "i", 21,
                 new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-22f, -56f), new Vector2(42f, 42f),
@@ -1234,10 +1194,9 @@ namespace Mori.ForestSlice
                         string fac = ForestSurvivalSim.GetFactionName(cur.faction);
                         SpawnScreenCenterBanner($"【{cur.name} · {fac} · {_sim.GetHeroRoleName(_wwHdHeroIdx)}】领主等级×5 = 英雄上限(Lv.{_sim.MaxHeroLevelCap}) · 委任专长：{cur.buffDesc}");
                     }
-                }, out Text infoBtnLbl);
+                }, out TextMeshProUGUI infoBtnLbl);
             infoBtnLbl.color = ForestComicUiSkin.InkDark;
-            Outline infoOl = infoBtnLbl.GetComponent<Outline>();
-            if (infoOl != null) infoOl.enabled = false;
+            ForestUiWidgets.SetComicOutline(infoBtnLbl, false);
 
             MakeImg("HdrDivider", infoCard.transform, null, ForestComicUiSkin.DividerLine,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -88f), new Vector2(628f, 2f), false);
@@ -1248,14 +1207,14 @@ namespace Mori.ForestSlice
             BuildHeroDetailSubTab2_Badges(infoCard.transform);
             BuildHeroDetailSubTab3_Equip(infoCard.transform);
 
-            // ---------------- 3. 底部 122px 石质导航栏：[属性] [升星] [徽章] [装备] ----------------
+            // ---------------- 3. 底部 122px + _bottomSafePad 石质导航栏：[属性] [升星] [徽章] [装备] ----------------
             RectTransform botNavRt = ForestUiWidgets.MakeRect("DetailBottomNav", rootRt,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 122f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 122f + _bottomSafePad));
 
-            MakeWwBackRedBtn(botNavRt, () => OpenHeroModal(1), new Vector2(16f, 18f), new Vector2(104f, 78f));
+            MakeWwBackRedBtn(botNavRt, () => OpenHeroModal(1), new Vector2(18f, 18f + _bottomSafePad), new Vector2(108f, 80f));
 
             Image stoneTray = MakeImg("DetailStoneTray", botNavRt, ForestComicUiSkin.WwStoneTray, Color.white,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-14f, 10f), new Vector2(496f, 104f), true);
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-16f, 10f + _bottomSafePad), new Vector2(512f, 104f), true);
 
             string[] hdTabNames = { "属性", "升星", "徽章", "装备" };
             Sprite[] hdTabIcons =
@@ -1279,7 +1238,6 @@ namespace Mori.ForestSlice
                     },
                     out _wwHdBottomTabImgs[t],
                     out _wwHdBottomTabLbls[t],
-                    out _wwHdBottomTabOutlines[t],
                     out _wwHdBottomTabDots[t]);
             }
 
@@ -1293,8 +1251,7 @@ namespace Mori.ForestSlice
         // ---------------- Sub-Tab 0: [属性] (6维斑马属性表 + 4圆章技能点开详情 + 英雄经验独立升级) ----------------
         void BuildHeroDetailSubTab0_Stats(Transform cardParent)
         {
-            RectTransform page = ForestUiWidgets.MakeRect("SubPage0_Stats", cardParent,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(636f, 512f));
+            RectTransform page = ForestUiWidgets.Stretch("SubPage0_Stats", cardParent, 18f, 12f, 18f, 94f);
             _wwHdSubPages[0] = page.gameObject;
 
             string[] statNames = { "生命", "攻击范围", "攻击", "护甲", "技能强度", "抗性" };
@@ -1310,42 +1267,42 @@ namespace Mori.ForestSlice
 
             for (int r = 0; r < 3; r++)
             {
-                float ry = -6f - r * 54f;
+                float ry = -8f - r * 62f;
                 RectTransform bandRt;
                 if (r % 2 == 0)
                 {
                     Image zebra = MakeImg("ZebraRow_" + r, page, ForestComicUiSkin.WwZebraRow, Color.white,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, ry), new Vector2(628f, 52f), false);
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, ry), new Vector2(656f, 58f), false);
                     bandRt = zebra.rectTransform;
                 }
                 else
                 {
                     bandRt = ForestUiWidgets.MakeRect("PlainRow_" + r, page,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, ry), new Vector2(628f, 52f));
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, ry), new Vector2(656f, 58f));
                 }
 
                 for (int c = 0; c < 2; c++)
                 {
                     int idx = r * 2 + c;
-                    float xOffset = c == 0 ? 12f : 326f;
+                    float xOffset = c == 0 ? 14f : 338f;
                     RectTransform cellRt = ForestUiWidgets.MakeRect("StatCell_" + idx, bandRt,
-                        new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(xOffset, 0f), new Vector2(290f, 0f));
+                        new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(xOffset, 0f), new Vector2(304f, 0f));
 
-                    ForestUiWidgets.MakeIcon("Ico", cellRt, statIcons[idx], new Vector2(18f, 0f), new Vector2(28f, 28f), new Vector2(0f, 0.5f));
-                    MakeCleanDarkText("StatName", cellRt, statNames[idx], 20, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
-                        new Vector2(0f, 0f), new Vector2(0.64f, 1f), new Vector2(0f, 0.5f), new Vector2(40f, 0f), Vector2.zero);
-                    _wwHdStatVals[idx] = MakeCleanDarkText("StatVal", cellRt, "0", 21, ForestComicUiSkin.InkDark, TextAnchor.MiddleRight,
-                        new Vector2(0.45f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), Vector2.zero);
+                    ForestUiWidgets.MakeIcon("Ico", cellRt, statIcons[idx], new Vector2(18f, 0f), new Vector2(32f, 32f), new Vector2(0f, 0.5f));
+                    MakeCleanDarkText("StatName", cellRt, statNames[idx], 22, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
+                        new Vector2(0f, 0f), new Vector2(0.64f, 1f), new Vector2(0f, 0.5f), new Vector2(44f, 0f), Vector2.zero);
+                    _wwHdStatVals[idx] = MakeCleanDarkText("StatVal", cellRt, "0", 23, ForestComicUiSkin.InkDark, TextAnchor.MiddleRight,
+                        new Vector2(0.45f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(-10f, 0f), Vector2.zero);
                 }
             }
 
-            // 4 枚 112x112 圆形技能勋章横排（点击任意圆章弹出 568x624 独立技能详情与升级卡！）
+            // 4 枚 124x124 宽间距圆形技能勋章横排（去除了挤在下方的小字条，留白充分！）
             for (int m = 0; m < 4; m++)
             {
                 int medIdx = m;
-                float mx = -216f + m * 144f;
+                float mx = -225f + m * 150f;
                 RectTransform medBox = ForestUiWidgets.MakeRect("SkillMedallion_" + m, page,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(mx, -242f), new Vector2(112f, 112f));
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(mx, -274f), new Vector2(124f, 124f));
 
                 var cirImg = medBox.gameObject.AddComponent<Image>();
                 cirImg.sprite = ForestComicUiSkin.GetUiArt("ww_skill_shield");
@@ -1356,47 +1313,55 @@ namespace Mori.ForestSlice
                 var mBtn = medBox.gameObject.AddComponent<Button>();
                 mBtn.targetGraphic = cirImg;
                 mBtn.onClick.AddListener(() => OpenHeroSkillDetailPopup(_wwHdHeroIdx, medIdx));
+                ForestUiWidgets.AttachButtonFeedback(mBtn, GameSfx.UiClick, true);
 
                 Image selBr = MakeImg("SelBr", medBox, ForestComicUiSkin.SelectionCornerBrackets, Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(122f, 122f), false);
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(134f, 134f), false);
                 _wwHdSkillSelectFrames[m] = selBr.gameObject;
 
-                _wwHdSkillLockOverlayTxts[m] = MakeText("LockOverlay", medBox, m == 0 ? "" : $"{m}星解锁", 17, Color.white, TextAnchor.MiddleCenter,
+                _wwHdSkillLockOverlayTxts[m] = MakeText("LockOverlay", medBox, m == 0 ? "" : $"{m}星解锁", 18, Color.white, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 0f), outline: true);
 
-                Image botPill = MakeImg("LvPill", medBox, ForestComicUiSkin.DarkPill, Color.white,
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(74f, 24f), false);
+                Image botPill = MakeImg("LvPill", medBox, ForestComicUiSkin.SlimDarkPill, Color.white,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(78f, 26f), false);
                 _wwHdSkillBottomPills[m] = botPill.gameObject;
-                _wwHdSkillBottomPillTxts[m] = MakeText("Txt", botPill.transform, "1级", 14, Color.white, TextAnchor.MiddleCenter,
+                _wwHdSkillBottomPillTxts[m] = MakeText("Txt", botPill.transform, "1级", 15, Color.white, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
                 Image skDot = ForestUiWidgets.MakeIcon("SkUpDot", medBox, ForestComicUiSkin.RedDotBadge,
-                    new Vector2(42f, 42f), new Vector2(24f, 24f));
-                MakeText("Bang", skDot.transform, "!", 15, Color.white, TextAnchor.MiddleCenter,
+                    new Vector2(46f, 46f), new Vector2(26f, 26f));
+                MakeText("Bang", skDot.transform, "!", 16, Color.white, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
                 _wwHdSkillUpgradeDots[m] = skDot.gameObject;
             }
 
-            // 委任专长 + 战车副驾三大阵营双线联动条（点击切换查看副驾席 / 委任）
-            Image specStrip = MakeImg("CampSpecMiniStrip", page, ForestComicUiSkin.WwSubPanel, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -314f), new Vector2(620f, 74f), true);
-            specStrip.gameObject.AddComponent<Button>().onClick.AddListener(() => OpenWarGarageModal(2));
-            _wwHdCampSpecBriefTxt = MakeCleanDarkText("SpecBriefTxt", specStrip.transform, "", 14, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-20f, -6f));
-            _wwHdCampSpecBriefTxt.lineSpacing = 1.18f;
-            _wwHdCampSpecBriefTxt.supportRichText = true;
+            // 隐藏旧 2 行冗余文本框（专长与副驾信息保留在右上角标与 [i] 弹窗），释放养成白卡呼吸感
+            _wwHdCampSpecBriefTxt = null;
 
-            // 底部主升级按钮（唯一消耗 ico_hero_exp 英雄经验，或未解锁时合成招募）
-            _wwHdLvUpMainBtn = MakeBtn("BtnDetailLevelUp", page, ForestComicUiSkin.BtnBlue, "升级 · 英雄经验 50", 20,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(276f, 76f),
-                OnDetailLevelUpClicked, out _wwHdLvUpMainBtnLbl);
+            // 底部饱满主升级按钮（支持按住连升 holdRepeat + ConsumeHoldRepeatSuppressClick 防松手多升 1 次）
+            _wwHdLvUpMainBtn = MakeBtn("BtnDetailLevelUp", page, ForestComicUiSkin.BtnBlue, "升级 · 50", 24,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(256f, 82f),
+                () =>
+                {
+                    if (_wwHdLvUpFeedback != null && _wwHdLvUpFeedback.ConsumeHoldRepeatSuppressClick())
+                        return;
+                    OnDetailLevelUpClicked();
+                }, out _wwHdLvUpMainBtnLbl);
             _wwHdLvUpMainBtnImg = _wwHdLvUpMainBtn.GetComponent<Image>();
+            _wwHdLvUpFeedback = ForestUiWidgets.AttachButtonFeedback(_wwHdLvUpMainBtn, GameSfx.UiClick, true);
+            if (_wwHdLvUpFeedback != null)
+            {
+                _wwHdLvUpFeedback.holdRepeat = true;
+                _wwHdLvUpFeedback.holdDelay = 0.34f;
+                _wwHdLvUpFeedback.repeatInterval = 0.10f;
+                _wwHdLvUpFeedback.onHoldRepeatAction = OnDetailLevelUpClicked;
+            }
             _wwHdLvUpCostIco = ForestUiWidgets.MakeIcon("ExpIco", _wwHdLvUpMainBtn.transform,
-                GetEconResIcon(SurvRes.HeroExp), new Vector2(-102f, 0f), new Vector2(34f, 34f));
-            _wwHdLvUpMainBtnLbl.rectTransform.anchoredPosition = new Vector2(14f, 0f);
+                GetEconResIcon(SurvRes.HeroExp), new Vector2(-92f, 0f), new Vector2(36f, 36f));
+            _wwHdLvUpMainBtnLbl.rectTransform.anchoredPosition = new Vector2(16f, 0f);
 
             Image lvDot = ForestUiWidgets.MakeIcon("LvRedDot", _wwHdLvUpMainBtn.transform, ForestComicUiSkin.RedDotBadge,
-                new Vector2(128f, 30f), new Vector2(28f, 28f));
+                new Vector2(120f, 32f), new Vector2(28f, 28f));
             MakeText("Bang", lvDot.transform, "!", 18, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
             _wwHdLvUpRedDot = lvDot.gameObject;
@@ -1422,10 +1387,9 @@ namespace Mori.ForestSlice
 
             MakeBtn("BtnCloseSkPopup", outerBorder.transform, ForestComicUiSkin.WwSubPanel, "×", 26,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -14f), new Vector2(42f, 42f),
-                () => _wwSkillDetailPopup.SetActive(false), out Text xLbl);
+                () => _wwSkillDetailPopup.SetActive(false), out TextMeshProUGUI xLbl);
             xLbl.color = ForestComicUiSkin.InkMuted;
-            Outline xOl = xLbl.GetComponent<Outline>();
-            if (xOl != null) xOl.enabled = false;
+            ForestUiWidgets.SetComicOutline(xLbl, false);
 
             // 左上圆形技能勋章 (114x114) + 底部主动/被动小签
             RectTransform medRt = ForestUiWidgets.MakeRect("SkMedallion", card.transform,
@@ -1434,7 +1398,7 @@ namespace Mori.ForestSlice
             _wwSkPopupIcon.sprite = ForestComicUiSkin.GetUiArt("ww_skill_shield");
             _wwSkPopupIcon.preserveAspect = true;
 
-            Image tagPill = MakeImg("TypeTag", medRt, ForestComicUiSkin.DarkPill, Color.white,
+            Image tagPill = MakeImg("TypeTag", medRt, ForestComicUiSkin.SlimDarkPill, Color.white,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(68f, 24f), false);
             _wwSkPopupTagTxt = MakeText("Txt", tagPill.transform, "主动", 13, new Color32(158, 226, 255, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
@@ -1453,7 +1417,7 @@ namespace Mori.ForestSlice
                 new Vector2(-46f, 0f), new Vector2(32f, 32f), anchor: new Vector2(0.5f, 0.5f));
             _wwSkPopupBookCntTxt = MakeCleanDarkText("BookCnt", bookGrp, "15/10", 20, ForestComicUiSkin.InkDark, TextAnchor.MiddleRight,
                 new Vector2(0.35f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, Vector2.zero);
-            _wwSkPopupBookCntTxt.supportRichText = true;
+            _wwSkPopupBookCntTxt.richText = true;
 
             MakeImg("HeaderLine", card.transform, null, ForestComicUiSkin.DividerLine,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -132f), new Vector2(-190f, 2f), false)
@@ -1465,7 +1429,7 @@ namespace Mori.ForestSlice
             _wwSkPopupDescTxt = MakeCleanDarkText("Desc", descBox.transform, "", 19, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -20f));
             _wwSkPopupDescTxt.lineSpacing = 1.28f;
-            _wwSkPopupDescTxt.supportRichText = true;
+            _wwSkPopupDescTxt.richText = true;
 
             // 升级效果标题 + 5档横向预览表
             MakeCleanDarkText("UpEffHdr", card.transform, "升级效果", 21, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
@@ -1490,7 +1454,7 @@ namespace Mori.ForestSlice
             _wwSkPopupRedGateTxt = MakeCleanDarkText("StarGateRedTxt", card.transform, "英雄升星到 ★☆☆☆☆ 可升级", 21, ForestComicUiSkin.AccentRed,
                 TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 42f), new Vector2(-32f, 44f));
-            _wwSkPopupRedGateTxt.supportRichText = true;
+            _wwSkPopupRedGateTxt.richText = true;
 
             _wwSkPopupUpBtn = MakeBtn("BtnUpgradeSkill", card.transform, ForestComicUiSkin.BtnBlue, "升级技能", 23,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(256f, 68f),
@@ -1519,7 +1483,7 @@ namespace Mori.ForestSlice
             _wwHdResetConfirmDescTxt = MakeCleanDarkText("Desc", body.transform, "", 19, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-36f, -24f));
             _wwHdResetConfirmDescTxt.lineSpacing = 1.3f;
-            _wwHdResetConfirmDescTxt.supportRichText = true;
+            _wwHdResetConfirmDescTxt.richText = true;
 
             MakeBtn("BtnCancelReset", card.transform, ForestComicUiSkin.BtnGrey, "取 消", 22,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-118f, 18f), new Vector2(196f, 62f),
@@ -1535,8 +1499,7 @@ namespace Mori.ForestSlice
         // ---------------- Sub-Tab 1: [升星] (1:1 Ref media_1795609880015 — 五瓣星 + 绿箭头 + 拼图碎片 + 万能兑换) ----------------
         void BuildHeroDetailSubTab1_StarUp(Transform cardParent)
         {
-            RectTransform page = ForestUiWidgets.MakeRect("SubPage1_StarUp", cardParent,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(636f, 512f));
+            RectTransform page = ForestUiWidgets.Stretch("SubPage1_StarUp", cardParent, 18f, 12f, 18f, 94f);
             _wwHdSubPages[1] = page.gameObject;
 
             // 1. 顶部 5瓣星对比栏 (620x74 WwSubPanel)
@@ -1605,7 +1568,7 @@ namespace Mori.ForestSlice
                 ForestComicUiSkin.GetUiArt("ww_passive_fury"), new Vector2(-282f, 0f), new Vector2(36f, 36f));
             _wwHdStarMilestoneTxt = MakeCleanDarkText("MileTxt", mileStrip.transform, "", 16, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(22f, 0f), new Vector2(-64f, 0f));
-            _wwHdStarMilestoneTxt.supportRichText = true;
+            _wwHdStarMilestoneTxt.richText = true;
 
             // 4. 英雄专属拼图碎片进度行 + 右侧 [万能碎片兑换] 方块钮 (1:1 Ref media_1795609880015)
             Image shardRow = MakeImg("JigsawShardRow", page, ForestComicUiSkin.WwSubPanel, Color.white,
@@ -1619,14 +1582,9 @@ namespace Mori.ForestSlice
             _wwHdShardTitleTxt = MakeCleanDarkText("ShardName", shardRow.transform, "大锤碎片", 20, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(102f, -14f), new Vector2(-206f, 30f));
 
-            Image barBg = MakeImg("ShardProgBar", shardRow.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(102f, 14f), new Vector2(414f, 30f), false);
-            RectTransform bfRt = ForestUiWidgets.MakeRect("Fill", barBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f));
-            _wwHdShardBarFill = bfRt.gameObject.AddComponent<Image>();
-            _wwHdShardBarFill.sprite = ForestComicUiSkin.BtnOrange;
-            _wwHdShardBarFill.type = Image.Type.Filled;
-            _wwHdShardBarFill.fillMethod = Image.FillMethod.Horizontal;
-            _wwHdShardBarFill.raycastTarget = false;
+            Image barBg = ForestUiWidgets.MakeRoundedProgressBar("ShardProgBar", shardRow.transform,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(102f, 14f), new Vector2(414f, 30f),
+                new Color32(255, 174, 52, 255), out _wwHdShardBarFill, innerPad: 3f);
             _wwHdShardBarTxt = MakeText("ProgTxt", barBg.transform, "4/2", 16, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
@@ -1680,8 +1638,7 @@ namespace Mori.ForestSlice
         // ---------------- Sub-Tab 2: [徽章] (3槽 1★/3★/5★ + 6枚战术徽章装配列表) ----------------
         void BuildHeroDetailSubTab2_Badges(Transform cardParent)
         {
-            RectTransform page = ForestUiWidgets.MakeRect("SubPage2_Badges", cardParent,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(636f, 512f));
+            RectTransform page = ForestUiWidgets.Stretch("SubPage2_Badges", cardParent, 18f, 12f, 18f, 94f);
             _wwHdSubPages[2] = page.gameObject;
 
             // 顶部 3 个徽章装备槽 (1★解锁 / 3★解锁 / 5★解锁)
@@ -1756,8 +1713,7 @@ namespace Mori.ForestSlice
         // ---------------- Sub-Tab 3: [装备] (4部位工坊战备 2×2 打造升阶网格：武器/护甲/战靴/战术镜) ----------------
         void BuildHeroDetailSubTab3_Equip(Transform cardParent)
         {
-            RectTransform page = ForestUiWidgets.MakeRect("SubPage3_Equip", cardParent,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(636f, 512f));
+            RectTransform page = ForestUiWidgets.Stretch("SubPage3_Equip", cardParent, 18f, 12f, 18f, 94f);
             _wwHdSubPages[3] = page.gameObject;
 
             string[] slotHeaders = { "武器槽 (锻造坊)", "护甲槽 (裁缝坊·换装)", "战靴槽 (裁缝坊)", "战术镜槽 (锻造电子)" };
@@ -1796,7 +1752,7 @@ namespace Mori.ForestSlice
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(280f, 54f), false);
                 _wwHdGearCosts[i] = MakeCleanDarkText("CostTxt", costStrip.transform, "", 13, ForestComicUiSkin.InkMuted,
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-12f, -4f));
-                _wwHdGearCosts[i].supportRichText = true;
+                _wwHdGearCosts[i].richText = true;
 
                 Button actBtn = MakeBtn("BtnGearAct_" + i, gCard.transform, ForestComicUiSkin.BtnBlue, "打造穿戴", 18,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(268f, 46f),
@@ -1817,67 +1773,85 @@ namespace Mori.ForestSlice
             backdrop.raycastTarget = true;
             _bagInventoryModal = rootRt.gameObject;
 
-            // 顶部深靛蓝标题栏（严格 x <= 390，右侧完全净空避让微信胶囊！）
-            Image topBar = MakeImg("BagHeaderShell", rootRt, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 110f), false);
+            // 顶部手绘松枝废土插画页眉条（uikit_header_bag + 干净大标题 道具，避开 _topSafePad 与右上胶囊）
+            Image topBar = MakeImg("BagHeaderShell", rootRt, ForestComicUiSkin.GetUiArt("uikit_header_bag", ForestComicUiSkin.WwHeaderShell), Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 116f + _topSafePad), false);
 
-            MakeText("BagTitle", topBar.transform, "道具", 34, ForestComicUiSkin.InkHeaderLight, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(140f, 44f), outline: true);
+            MakeText("BagTitle", topBar.transform, "道具", 36, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -(24f + _topSafePad)), new Vector2(104f, 46f), outline: true);
 
-            Image capPill = MakeImg("BagCapPill", topBar.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(20f, -62f), new Vector2(366f, 36f), true);
+            // 轻量化容量角标移至顶部页眉「道具」右侧（避开右侧微信胶囊，且彻底不再遮挡背包纸框第 6 排道具！）
+            Image capPill = MakeImg("BagCapPill", topBar.transform, ForestComicUiSkin.SlimDarkPill, new Color(1f, 1f, 1f, 0.94f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(132f, -(28f + _topSafePad)), new Vector2(188f, 38f), true);
             capPill.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 CampNode wh = _sim.Find("warehouse");
                 if (wh != null) OpenBuildConfirmCard(wh);
             });
-            _wwBagCapHeaderTxt = MakeText("CapTxt", capPill.transform, "仓库容量 10/80", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-22f, 0f), outline: true);
+            _wwBagCapHeaderTxt = MakeText("CapTxt", capPill.transform, "仓库 10/80", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f), outline: true);
 
-            // 主体断线双层漫画框 (668x988, ForestComicUiSkin.WwBrokenFrame)
+            // 主体手绘断线双层漫画纸框（上下拉伸自适应刘海屏与全面屏，提高 PPU 倍率保持左右破纸线条精致不变形）
             Image brokenFrame = MakeImg("BagBrokenSheet", rootRt, ForestComicUiSkin.WwBrokenFrame, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -132f), new Vector2(668f, 988f), true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, true);
+            brokenFrame.pixelsPerUnitMultiplier = 1.25f;
+            brokenFrame.rectTransform.offsetMin = new Vector2(22f, 134f + _bottomSafePad);
+            brokenFrame.rectTransform.offsetMax = new Vector2(-22f, -(126f + _topSafePad));
 
-            _wwBagGridContentRt = MakeVerticalScrollArea("BagGridScroll", brokenFrame.transform,
-                new Vector2(0f, 94f), new Vector2(620f, 756f), 756f);
+            // 上半部 4 列宽间距切角背包网格视口（严格止于分割线之上，绝无胶囊遮挡最后一行）
+            RectTransform bagScrollArea = ForestUiWidgets.Stretch("BagGridScrollViewport", brokenFrame.transform, 28f, 224f, 28f, 24f);
+            var bagMaskImg = bagScrollArea.gameObject.AddComponent<Image>();
+            bagMaskImg.color = new Color(1f, 1f, 1f, 0.01f);
+            bagScrollArea.gameObject.AddComponent<RectMask2D>();
+            _wwBagGridContentRt = ForestUiWidgets.MakeRect("Content", bagScrollArea,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 756f));
+            var bagSr = bagScrollArea.gameObject.AddComponent<ScrollRect>();
+            bagSr.viewport = bagScrollArea;
+            bagSr.content = _wwBagGridContentRt;
+            bagSr.horizontal = false;
+            bagSr.vertical = true;
+            bagSr.movementType = ScrollRect.MovementType.Elastic;
+            bagSr.elasticity = 0.12f;
+            bagSr.decelerationRate = 0.12f;
+            bagSr.scrollSensitivity = 32f;
 
             MakeImg("InspectorDivider", brokenFrame.transform, null, new Color32(86, 98, 204, 255),
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(604f, 3f), false);
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 208f), new Vector2(636f, 3f), false);
 
             RectTransform inspectorRt = ForestUiWidgets.MakeRect("BagItemInspector", brokenFrame.transform,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(612f, 168f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(-44f, 174f));
 
             _wwBagInspCardImg = MakeImg("SelectedClipCard", inspectorRt, ForestComicUiSkin.ClippedCardBlue, Color.white,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(12f, 0f), new Vector2(118f, 118f), false);
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(124f, 124f), false);
             _wwBagInspIconImg = ForestUiWidgets.MakeIcon("Ico", _wwBagInspCardImg.transform,
-                ForestComicUiSkin.ResIcon(SurvRes.Plank), new Vector2(0f, 4f), new Vector2(72f, 72f));
-            _wwBagInspCountTxt = MakeText("Cnt", _wwBagInspCardImg.transform, "0", 21, Color.white, TextAnchor.LowerRight,
+                ForestComicUiSkin.ResIcon(SurvRes.Plank), new Vector2(0f, 4f), new Vector2(76f, 76f));
+            _wwBagInspCountTxt = MakeText("Cnt", _wwBagInspCardImg.transform, "0", 22, Color.white, TextAnchor.LowerRight,
                 Vector2.zero, Vector2.one, new Vector2(1f, 0f), Vector2.zero, new Vector2(-18f, -14f), outline: true);
 
-            _wwBagInspNameTxt = MakeCleanDarkText("ItemName", inspectorRt, "厚木板", 24, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(146f, -22f), new Vector2(290f, 34f));
+            _wwBagInspNameTxt = MakeCleanDarkText("ItemName", inspectorRt, "厚木板", 25, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(150f, -12f), new Vector2(288f, 36f));
 
-            _wwBagInspStockTagTxt = MakeCleanDarkText("StockTag", inspectorRt, "储量 0/80", 16, ForestComicUiSkin.AccentPurple, TextAnchor.UpperRight,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-176f, -26f), new Vector2(160f, 26f));
+            _wwBagInspStockTagTxt = MakeCleanDarkText("StockTag", inspectorRt, "储量 0/80", 17, ForestComicUiSkin.AccentPurple, TextAnchor.UpperRight,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-206f, -16f), new Vector2(160f, 28f));
 
-            _wwBagInspDescTxt = MakeCleanDarkText("ItemDesc", inspectorRt, "", 16, ForestComicUiSkin.InkMuted, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(146f, -58f), new Vector2(304f, 96f));
-            _wwBagInspDescTxt.lineSpacing = 1.15f;
-            _wwBagInspDescTxt.supportRichText = true;
+            _wwBagInspDescTxt = MakeCleanDarkText("ItemDesc", inspectorRt, "", 17, ForestComicUiSkin.InkMuted, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(150f, -50f), new Vector2(304f, 114f));
+            _wwBagInspDescTxt.lineSpacing = 1.08f;
+            _wwBagInspDescTxt.richText = true;
 
-            Button bagActBtn = MakeBtn("BtnBagItemAction", inspectorRt, ForestComicUiSkin.BtnBlue, "前往获取", 21,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-10f, -12f), new Vector2(148f, 60f),
+            Button bagActBtn = MakeBtn("BtnBagItemAction", inspectorRt, ForestComicUiSkin.BtnBlue, "前往获取", 23,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, -8f), new Vector2(186f, 72f),
                 () => _wwBagActionCallback?.Invoke(), out _wwBagActionBtnLbl);
             _wwBagActionBtnImg = bagActBtn.GetComponent<Image>();
 
-            // 底部 122px 导航栏：左下红弯箭头 + 右下石质托盘 4 新分类页签 ([加工品] [消耗品] [碎片] [装备])
+            // 底部 122px + _bottomSafePad 导航栏：左下红弯箭头 + 右下石质托盘 4 分类页签
             RectTransform bagBotBar = ForestUiWidgets.MakeRect("BagBottomNav", rootRt,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 122f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 122f + _bottomSafePad));
 
-            MakeWwBackRedBtn(bagBotBar, CloseAllModals, new Vector2(16f, 18f), new Vector2(104f, 78f));
+            MakeWwBackRedBtn(bagBotBar, CloseAllModals, new Vector2(18f, 18f + _bottomSafePad), new Vector2(108f, 80f));
 
             Image bagStoneTray = MakeImg("BagStoneTray", bagBotBar, ForestComicUiSkin.WwStoneTray, Color.white,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-14f, 10f), new Vector2(496f, 104f), true);
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-16f, 10f + _bottomSafePad), new Vector2(512f, 104f), true);
 
             string[] bagTabNames = { "加工品", "消耗品", "碎片", "装备" };
             Sprite[] bagTabIcons =
@@ -1897,7 +1871,6 @@ namespace Mori.ForestSlice
                     () => SwitchBagCategoryTab(tabIdx),
                     out _wwBagBottomTabImgs[t],
                     out _wwBagBottomTabLbls[t],
-                    out _wwBagBottomTabOutlines[t],
                     out _wwBagBottomTabDots[t]);
             }
 
@@ -1953,7 +1926,7 @@ namespace Mori.ForestSlice
                 MakeText("Amt", tile.transform, $"{ForestSurvivalSim.ResName(cRes)}\n×5", 14, Color.white, TextAnchor.LowerCenter,
                     new Vector2(0f, 0f), new Vector2(1f, 0.55f), new Vector2(0.5f, 0f), new Vector2(0f, 26f), Vector2.zero, outline: true);
 
-                Image ownPill = MakeImg("OwnPill", tile.transform, ForestComicUiSkin.DarkPill, Color.white,
+                Image ownPill = MakeImg("OwnPill", tile.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(86f, 20f), false);
                 _wwChoiceOwnTxts[i] = MakeText("Own", ownPill.transform, "存:0", 12, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
@@ -1992,6 +1965,7 @@ namespace Mori.ForestSlice
             _heroSpotRoleTxt.text = $"{ForestSurvivalSim.GetFactionName(h.faction)} · {h.roleTitle} · {h.RarityTag}";
             _heroSpotBuffTxt.text = $"{h.buffDesc}（绝技：{h.skillName}）";
             _heroSpotlightModal.SetActive(true);
+            ForestAudioManager.Play(GameSfx.HeroReveal, 0.92f, 0.02f, 0.25f);
         }
 
         public void OpenHeroAssignModal() => OpenHeroModal(0);
@@ -2003,6 +1977,8 @@ namespace Mori.ForestSlice
             if (_wwDelPickerModal != null) _wwDelPickerModal.SetActive(false);
             RefreshHeroAssignModal();
             _heroAssignModal.SetActive(true);
+            if (_heroActiveTab == 0 && _haDelDrawerRt != null)
+                ComicModalAnimator.PlayDrawerSlideIn(_haDelegationPage, _haDelDrawerRt, 0f, 440f);
         }
 
         void SwitchHeroModalTab(int tabIndex)
@@ -2022,6 +1998,7 @@ namespace Mori.ForestSlice
             _wwHdSelectedBadgeSlot = 0;
             if (_wwSkillDetailPopup != null) _wwSkillDetailPopup.SetActive(false);
             if (_wwHdResetConfirmPopup != null) _wwHdResetConfirmPopup.SetActive(false);
+            if (_wwHdPowerBoostBannerGo != null) _wwHdPowerBoostBannerGo.SetActive(false);
             RefreshHeroDetailModal();
             _heroDetailModal.SetActive(true);
         }
@@ -2353,7 +2330,7 @@ namespace Mori.ForestSlice
             if (_haHeaderTitleTxt != null)
                 _haHeaderTitleTxt.text = "英雄委任";
             if (_haLeaderBannerTxt != null)
-                _haLeaderBannerTxt.text = $"领主【阿澈】等级即左上角玩家等级 (Lv.{_sim.CampLevel} · 上限Lv.{_sim.MaxHeroLevelCap})";
+                _haLeaderBannerTxt.text = $"领主【阿澈】Lv.{_sim.CampLevel} · 伙伴等级上限 Lv.{_sim.MaxHeroLevelCap}";
 
             bool anyIdleUnlockedHero = false;
             int unlockedHeroCount = 0;
@@ -2440,7 +2417,7 @@ namespace Mori.ForestSlice
             for (int f = 0; f < 4; f++)
             {
                 bool active = f == _wwRosterFilterIdx;
-                ApplyStoneTabVisual(_wwRosterFilterImgs[f], _wwRosterFilterLbls[f], _wwRosterFilterOutlines[f], active);
+                ApplyStoneTabVisual(_wwRosterFilterImgs[f], _wwRosterFilterLbls[f], active);
             }
 
             if (_wwRosterCountTxt != null)
@@ -2521,7 +2498,7 @@ namespace Mori.ForestSlice
                     }
                     else
                     {
-                        _wwRosterLockPillImgs[i].sprite = ForestComicUiSkin.DarkPill;
+                        _wwRosterLockPillImgs[i].sprite = ForestComicUiSkin.SlimDarkPill;
                         _wwRosterLockTxts[i].text = $"碎片 {h.shards}/10 · {GetHeroRecruitConditionText(i)}";
                         _wwRosterLockTxts[i].color = ForestComicUiSkin.AccentGold;
                         _haStarBadges[i].text = $"{facName} · {_sim.GetHeroRoleName(i)}";
@@ -2647,10 +2624,43 @@ namespace Mori.ForestSlice
                 return;
             }
 
+            int prevSlot = _sim.FindHeroSlot(_wwHdHeroIdx);
+            int beforePower = _sim.CalcHeroFullStats(_wwHdHeroIdx, prevSlot, includeSquadSynergy: prevSlot >= 0).combatPower;
+
             if (_sim.TryLevelUpHeroWithExp(_wwHdHeroIdx, out string msg))
+            {
+                ForestAudioManager.PlayCombo(GameSfx.UpgradeBurst, 0.88f, 0.038f, 8, 0.95f, 0.06f);
                 RefreshHeroDetailModal();
+                int afterPower = _sim.CalcHeroFullStats(_wwHdHeroIdx, prevSlot, includeSquadSynergy: prevSlot >= 0).combatPower;
+                int delta = Mathf.Max(1, afterPower - beforePower);
+                ShowHeroPowerBoostBanner(afterPower, delta);
+                _wwHdCabinBreather?.TriggerHop();
+            }
             if (!string.IsNullOrEmpty(msg))
                 SpawnScreenCenterBanner(msg);
+        }
+
+        void ShowHeroPowerBoostBanner(int totalPower, int deltaPower)
+        {
+            if (_wwHdPowerBoostBannerGo == null || _wwHdPowerBoostBannerRt == null) return;
+            _wwHdPowerBoostBannerGo.SetActive(true);
+            _wwHdPowerBoostTxt.text = $"战力提升  {totalPower}  <color=#FFE670>+{deltaPower}</color>";
+            var cg = _wwHdPowerBoostBannerGo.GetComponent<CanvasGroup>();
+            float baseY = -(68f + _topSafePad);
+            ComicUiTween.AnchoredPosTo(_wwHdPowerBoostBannerRt, new Vector2(0f, baseY + 18f), new Vector2(0f, baseY), 0.18f, ComicEase.OutBack);
+            if (cg != null) ComicUiTween.AlphaTo(cg, 0.9f, 1f, 0.12f, ComicEase.OutQuad);
+            CancelInvoke(nameof(HideHeroPowerBoostBanner));
+            Invoke(nameof(HideHeroPowerBoostBanner), 1.35f);
+        }
+
+        void HideHeroPowerBoostBanner()
+        {
+            if (_wwHdPowerBoostBannerGo == null) return;
+            var cg = _wwHdPowerBoostBannerGo.GetComponent<CanvasGroup>();
+            if (cg != null)
+                ComicUiTween.AlphaTo(cg, cg.alpha, 0f, 0.18f, ComicEase.OutQuad, () => { if (_wwHdPowerBoostBannerGo != null) _wwHdPowerBoostBannerGo.SetActive(false); });
+            else
+                _wwHdPowerBoostBannerGo.SetActive(false);
         }
 
         void OnUniversalShardExchangeClicked()
@@ -2698,11 +2708,13 @@ namespace Mori.ForestSlice
 
             if (_sim.TryAdvanceHeroStarPetal(_wwHdHeroIdx, _sim.AutoExchangeUniversalShards, out bool crossedFullStar, out string msg))
             {
+                ForestAudioManager.Play(crossedFullStar ? GameSfx.HeroStarUp : GameSfx.UpgradeBurst, 0.92f, 0.03f, 0.10f);
                 RefreshHeroDetailModal();
                 SpawnScreenCenterBanner(crossedFullStar ? $"★ 整星质变突破！{msg}" : msg);
             }
             else
             {
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
                 SpawnScreenCenterBanner(!string.IsNullOrEmpty(msg) ? msg : "专属碎片不足，可前往【广播招募】获取碎片！");
             }
         }
@@ -2712,12 +2724,14 @@ namespace Mori.ForestSlice
             if (_wwHdHeroIdx < 0 || _wwHdHeroIdx >= _sim.Heroes.Count) return;
             if (_sim.TryUpgradeHeroSkill(_wwHdHeroIdx, _wwSkPopupSlotIdx, out string msg))
             {
+                ForestAudioManager.Play(GameSfx.HeroStarUp, 0.88f, 0.04f, 0.10f);
                 RefreshHeroDetailModal();
                 RefreshHeroSkillDetailPopup();
                 SpawnScreenCenterBanner(msg);
             }
             else if (!string.IsNullOrEmpty(msg))
             {
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
                 SpawnScreenCenterBanner(msg);
             }
         }
@@ -2799,12 +2813,14 @@ namespace Mori.ForestSlice
 
             if (_sim.TryEquipHeroBadge(_wwHdHeroIdx, targetSlot, badge, out string msg))
             {
+                ForestAudioManager.Play(GameSfx.EquipWear, 0.88f, 0.04f, 0.08f);
                 _wwHdSelectedBadgeSlot = targetSlot;
                 RefreshHeroDetailModal();
                 SpawnScreenCenterBanner(msg);
             }
             else if (!string.IsNullOrEmpty(msg))
             {
+                ForestAudioManager.Play(GameSfx.UiError, 0.78f, 0.03f, 0.10f);
                 SpawnScreenCenterBanner(msg);
             }
         }
@@ -2815,6 +2831,7 @@ namespace Mori.ForestSlice
             HeroSpec h = _sim.Heroes[_wwHdHeroIdx];
             if (!h.unlocked)
             {
+                ForestAudioManager.Play(GameSfx.UiError, 0.78f, 0.03f, 0.10f);
                 SpawnScreenCenterBanner("请先招募解锁该伙伴后再打造穿戴战备！");
                 return;
             }
@@ -2831,11 +2848,13 @@ namespace Mori.ForestSlice
             {
                 if (_sim.TryCraftOrUpgradeHeroEquip(_wwHdHeroIdx, slot, out string msg))
                 {
+                    ForestAudioManager.Play(GameSfx.EquipWear, 0.90f, 0.04f, 0.08f);
                     RefreshHeroDetailModal();
                     SpawnScreenCenterBanner(msg);
                 }
                 else if (!string.IsNullOrEmpty(msg))
                 {
+                    ForestAudioManager.Play(GameSfx.UiError, 0.78f, 0.03f, 0.10f);
                     SpawnScreenCenterBanner(msg);
                 }
                 return;
@@ -2907,7 +2926,7 @@ namespace Mori.ForestSlice
                 bool isCur = t == highlightIdx;
                 _wwSkPopupTierTxts[t].color = isCur ? (Color)ForestComicUiSkin.InkDark : (Color)ForestComicUiSkin.InkMuted;
                 _wwSkPopupTierTxts[t].fontSize = isCur ? 19 : 17;
-                _wwSkPopupTierTxts[t].fontStyle = isCur ? FontStyle.Bold : FontStyle.Normal;
+                _wwSkPopupTierTxts[t].fontStyle = isCur ? FontStyles.Bold : FontStyles.Normal;
             }
 
             if (!h.unlocked)
@@ -3010,12 +3029,15 @@ namespace Mori.ForestSlice
             ApplyHeroFullBodySprite(_wwHdCabinPortrait, h);
             _wwHdCabinPortrait.color = h.unlocked ? Color.white : new Color32(34, 40, 68, 238);
 
-            bool atCap = h.unlocked && h.level >= _sim.MaxHeroLevelCap;
-            _wwHdCapBannerGo.SetActive(!h.unlocked || atCap);
-            if (!h.unlocked)
-                _wwHdCapBannerTxt.text = $"尚未入队 · 专属碎片 <color=#FFD44C>{h.shards}/10</color>（{GetHeroRecruitConditionText(_wwHdHeroIdx)}）";
-            else if (atCap)
-                _wwHdCapBannerTxt.text = $"已达上限，需要提升<color=#FFD44C>玩家</color>等级 (领主 Lv.{_sim.CampLevel} · 上限 Lv.{_sim.MaxHeroLevelCap})";
+            // 取消常驻遮腿黑条（改在点击上限时弹轻 Toast，保持立绘干爽通透）
+            _wwHdCapBannerGo.SetActive(false);
+            if (_wwHdStageSpecPillTxt != null)
+            {
+                DelegationPostKind? pKind = _sim.GetHeroAssignedPost(h.id);
+                _wwHdStageSpecPillTxt.text = pKind.HasValue
+                    ? $"驻守·{GetDepartmentDisplayTitle(pKind.Value).Substring(0, 2)}"
+                    : $"擅长·{GetDepartmentDisplayTitle(h.prefPost1).Substring(0, 2)}";
+            }
 
             // 2. 战力铭牌、右上五瓣星条、阵营职业与等级重置栏
             int slotInSquad = _sim.FindHeroSlot(_wwHdHeroIdx);
@@ -3033,7 +3055,7 @@ namespace Mori.ForestSlice
             for (int t = 0; t < 4; t++)
             {
                 _wwHdSubPages[t].SetActive(t == _wwHdTabIdx);
-                ApplyStoneTabVisual(_wwHdBottomTabImgs[t], _wwHdBottomTabLbls[t], _wwHdBottomTabOutlines[t], t == _wwHdTabIdx);
+                ApplyStoneTabVisual(_wwHdBottomTabImgs[t], _wwHdBottomTabLbls[t], t == _wwHdTabIdx);
             }
 
             // 底部 4 子页签红点计算
@@ -3092,14 +3114,17 @@ namespace Mori.ForestSlice
 
             RefreshHeroDetailSkillStrip();
 
-            DelegationPostKind? assignedPost = _sim.GetHeroAssignedPost(h.id);
-            string delNote = assignedPost.HasValue
-                ? $"营地已驻守【{GetDepartmentDisplayTitle(assignedPost.Value)}】"
-                : $"营地擅长【{GetDepartmentDisplayTitle(h.prefPost1)}】{FormatHeroSinglePostContribution(h, h.prefPost1)}";
-            string coNote = ForestSurvivalSim.GetHeroCoDriverBriefLine(h);
-            bool isCurCo = _sim.CoDriverHeroId == h.id && h.unlocked;
-            string coTag = isCurCo ? $"<color=#1E824C>★当前随车 · {coNote}</color>" : $"<color=#2B579A>{coNote} [点此派任]</color>";
-            _wwHdCampSpecBriefTxt.text = $"<color=#6B5CE7>{delNote}</color>\n{coTag}";
+            if (_wwHdCampSpecBriefTxt != null)
+            {
+                DelegationPostKind? assignedPost = _sim.GetHeroAssignedPost(h.id);
+                string delNote = assignedPost.HasValue
+                    ? $"营地已驻守【{GetDepartmentDisplayTitle(assignedPost.Value)}】"
+                    : $"营地擅长【{GetDepartmentDisplayTitle(h.prefPost1)}】{FormatHeroSinglePostContribution(h, h.prefPost1)}";
+                string coNote = ForestSurvivalSim.GetHeroCoDriverBriefLine(h);
+                bool isCurCo = _sim.CoDriverHeroId == h.id && h.unlocked;
+                string coTag = isCurCo ? $"<color=#1E824C>★当前随车 · {coNote}</color>" : $"<color=#2B579A>{coNote} [点此派任]</color>";
+                _wwHdCampSpecBriefTxt.text = $"<color=#6B5CE7>{delNote}</color>\n{coTag}";
+            }
 
             if (!h.unlocked)
             {
@@ -3774,14 +3799,11 @@ namespace Mori.ForestSlice
         {
             if (_wwBagCapHeaderTxt != null)
             {
-                _wwBagCapHeaderTxt.text =
-                    $"仓库容量 {_sim.CurrentMaxSingleStock}/{_sim.StorageCap}   ·   " +
-                    $"英雄经验 {FormatEconCount(_sim.Get(SurvRes.HeroExp))}   ·   " +
-                    $"招募卡 {_sim.Get(SurvRes.RecruitTicket)}";
+                _wwBagCapHeaderTxt.text = $"仓库 {_sim.CurrentMaxSingleStock}/{_sim.StorageCap}";
             }
 
             for (int t = 0; t < 4; t++)
-                ApplyStoneTabVisual(_wwBagBottomTabImgs[t], _wwBagBottomTabLbls[t], _wwBagBottomTabOutlines[t], t == _wwBagTabIdx);
+                ApplyStoneTabVisual(_wwBagBottomTabImgs[t], _wwBagBottomTabLbls[t], t == _wwBagTabIdx);
 
             // 消耗品自选箱或招募卡有存量时点亮红点
             if (_wwBagBottomTabDots[1] != null)
@@ -3813,7 +3835,7 @@ namespace Mori.ForestSlice
             }
 
             int rows = Mathf.Max(1, Mathf.CeilToInt(_wwBagCurrentEntries.Count / 4f));
-            float contentH = Mathf.Max(756f, 24f + rows * 152f);
+            float contentH = Mathf.Max(760f, 24f + rows * 164f);
             _wwBagGridContentRt.sizeDelta = new Vector2(0f, contentH);
             _wwBagGridContentRt.anchoredPosition = Vector2.zero;
 
@@ -3822,14 +3844,14 @@ namespace Mori.ForestSlice
                 BagEntry entry = _wwBagCurrentEntries[i];
                 int col = i % 4;
                 int row = i / 4;
-                float x = -228f + col * 152f;
-                float y = -14f - row * 152f;
+                float x = -246f + col * 164f;
+                float y = -16f - row * 164f;
 
                 Image tile = MakeImg("BagTile_" + entry.keyId, _wwBagGridContentRt,
                     ForestComicUiSkin.GetClippedCard(entry.rarity0to5),
                     entry.count > 0 ? Color.white : new Color(0.82f, 0.85f, 0.92f, 0.82f),
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(x, y), new Vector2(136f, 136f), true);
+                    new Vector2(x, y), new Vector2(148f, 148f), true);
                 _wwBagSpawnedTiles.Add(tile.gameObject);
 
                 string capturedKey = entry.keyId;
@@ -3865,7 +3887,7 @@ namespace Mori.ForestSlice
                 {
                     MakeImg("SelBrackets", tile.transform, ForestComicUiSkin.SelectionCornerBrackets, Color.white,
                         new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                        Vector2.zero, new Vector2(154f, 154f), false);
+                        Vector2.zero, new Vector2(166f, 166f), false);
                 }
 
                 MakeText("Cnt", tile.transform, FormatEconCount(entry.count), 22, Color.white, TextAnchor.LowerRight,

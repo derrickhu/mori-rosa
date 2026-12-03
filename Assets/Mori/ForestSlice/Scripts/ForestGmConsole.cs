@@ -1,4 +1,5 @@
 using System;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -64,9 +65,9 @@ namespace Mori.ForestSlice
             public GameObject root;
             public Image bg;
             public Image icon;
-            public Text nameTxt;
-            public Text countTxt;
-            public Text addBadgeTxt;
+            public TextMeshProUGUI nameTxt;
+            public TextMeshProUGUI countTxt;
+            public TextMeshProUGUI addBadgeTxt;
             public Button btn;
             public SurvRes boundRes;
         }
@@ -74,6 +75,8 @@ namespace Mori.ForestSlice
         ForestSurvivalSim _sim;
         ForestSurvivalWorld _world;
         ForestSurvivalHud _hud;
+        ForestSaveManager _saveMgr;
+        Action _onGmResetFullSave;
         Camera _hudCam;
 
         Canvas _canvas;
@@ -82,17 +85,17 @@ namespace Mori.ForestSlice
         RectTransform _entryBtnRt;
         GameObject _modalRootGo;
 
-        Text _statusTxt;
-        Text _whQuickBtnLbl;
-        Text _feedbackTxt;
+        TextMeshProUGUI _statusTxt;
+        TextMeshProUGUI _whQuickBtnLbl;
+        TextMeshProUGUI _feedbackTxt;
 
         int _selectedAmount = 20;
         int _activeTab = 0;
 
         readonly Image[] _amtBtnImgs = new Image[3];
-        readonly Text[] _amtBtnLbls = new Text[3];
+        readonly TextMeshProUGUI[] _amtBtnLbls = new TextMeshProUGUI[3];
         readonly Image[] _tabBtnImgs = new Image[4];
-        readonly Text[] _tabBtnLbls = new Text[4];
+        readonly TextMeshProUGUI[] _tabBtnLbls = new TextMeshProUGUI[4];
         readonly MaterialCellUi[] _cells = new MaterialCellUi[12];
 
         bool _subscribedSimEvents;
@@ -100,12 +103,15 @@ namespace Mori.ForestSlice
         public int SelectedAmount => _selectedAmount;
         public int ActiveTab => _activeTab;
 
-        public void Init(ForestSurvivalSim sim, ForestSurvivalWorld world, ForestSurvivalHud hud)
+        public void Init(ForestSurvivalSim sim, ForestSurvivalWorld world, ForestSurvivalHud hud,
+            ForestSaveManager saveMgr = null, Action onResetFullSave = null)
         {
             IsGmPanelOpen = false;
             _sim = sim;
             _world = world;
             _hud = hud;
+            _saveMgr = saveMgr;
+            _onGmResetFullSave = onResetFullSave;
             _hudCam = ResolveTargetCamera();
 
             ForestComicUiSkin.Ensure();
@@ -275,7 +281,8 @@ namespace Mori.ForestSlice
         void SyncEntryVisibility()
         {
             if (_entryBtnGo == null) return;
-            bool showEntry = !IsGmPanelOpen && (_hud == null || !_hud.IsModalOpen);
+            bool allowFloatingEntry = Application.isEditor || Debug.isDebugBuild;
+            bool showEntry = allowFloatingEntry && !IsGmPanelOpen && (_hud == null || !_hud.IsModalOpen);
             if (_entryBtnGo.activeSelf != showEntry)
                 _entryBtnGo.SetActive(showEntry);
         }
@@ -290,25 +297,20 @@ namespace Mori.ForestSlice
 
             var scaler = cgo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(720f, 1280f);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.referenceResolution = new Vector2(ForestUiDesignTokens.RefWidth, ForestUiDesignTokens.RefHeight);
+            scaler.matchWidthOrHeight = 0f;
 
             _canvasRt = cgo.GetComponent<RectTransform>();
         }
 
         void BuildFloatingEntryButton()
         {
-            float safeTopPx = Mathf.Max(0f, Screen.height - Screen.safeArea.yMax);
-            float topPad = Mathf.Clamp(safeTopPx * (1280f / Mathf.Max(1f, Screen.height)), 0f, 96f);
-#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME)
-            topPad = Mathf.Max(topPad, 56f);
-#endif
-            float rightOrderTop = Mathf.Min(-112f, -16f - topPad - 56f);
-            Vector2 entryPos = new Vector2(-14f, rightOrderTop - 86f);
+            float capsulePad = ForestUiSafeArea.GetCapsuleClearTopPad(_canvasRt);
+            Vector2 entryPos = new Vector2(-26f, -(capsulePad + 458f));
             Image pill = ForestUiWidgets.MakeSlicedImage(
-                "BtnGmEntry", _canvasRt, ForestComicUiSkin.DarkPill, new Color(1f, 0.97f, 0.90f, 0.92f),
+                "BtnGmEntry", _canvasRt, ForestComicUiSkin.SlimDarkPill, new Color(1f, 0.97f, 0.90f, 0.94f),
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                entryPos, new Vector2(118f, 40f), true);
+                entryPos, new Vector2(124f, 42f), true);
 
             _entryBtnGo = pill.gameObject;
             _entryBtnRt = pill.rectTransform;
@@ -316,12 +318,15 @@ namespace Mori.ForestSlice
             var btn = pill.gameObject.AddComponent<Button>();
             btn.targetGraphic = pill;
             btn.onClick.AddListener(OpenPanel);
+            ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
 
             Sprite badgeSp = ForestComicUiSkin.GetArt("ico_hammer", ForestComicUiSkin.GetArt("ico_xp_star", ForestComicUiSkin.RedDotBadge));
-            ForestUiWidgets.MakeIcon("Ico", pill.transform, badgeSp, new Vector2(-38f, 0f), new Vector2(24f, 24f));
-            ForestUiWidgets.MakeText("Lbl", pill.transform, "GM调试", 16, ForestUiWidgets.WarmGold,
+            ForestUiWidgets.MakeIcon("Ico", pill.transform, badgeSp, new Vector2(-38f, 0f), new Vector2(26f, 26f));
+            ForestUiWidgets.MakeText("Lbl", pill.transform, "GM调试", 18, ForestUiWidgets.WarmGold,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
                 new Vector2(12f, 0f), Vector2.zero, outline: true);
+            if (!Application.isEditor && !Debug.isDebugBuild)
+                _entryBtnGo.SetActive(false);
         }
 
         void BuildModalPanel()
@@ -335,11 +340,11 @@ namespace Mori.ForestSlice
             backdropBtn.onClick.AddListener(ClosePanel);
             _modalRootGo = backdropRt.gameObject;
 
-            // 主卡片外框 (668 x 1068)
+            // 主卡片外框 (668 x 1118)
             Image cardOuter = ForestUiWidgets.MakeSlicedImage(
                 "GmCardOuter", backdropRt, ForestComicUiSkin.DialogOuter, Color.white,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(668f, 1068f), true);
+                Vector2.zero, new Vector2(668f, 1118f), true);
 
             ForestUiWidgets.MakeText(
                 "HeaderTitle", cardOuter.transform, "★ GM 开发者调试台", 24, ForestUiWidgets.WarmGold,
@@ -351,11 +356,11 @@ namespace Mori.ForestSlice
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -11f), new Vector2(50f, 44f),
                 ClosePanel, out _);
 
-            // 暖羊皮纸内衬 (640 x 986)
+            // 暖羊皮纸内衬 (640 x 1036)
             Image inner = ForestUiWidgets.MakeSlicedImage(
                 "ParchmentBody", cardOuter.transform, ForestComicUiSkin.ParchmentPanel, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -66f), new Vector2(640f, 986f), false);
+                new Vector2(0f, -66f), new Vector2(640f, 1036f), false);
             Transform body = inner.transform;
 
             // --- 顶部实时状态读数栏 ---
@@ -387,7 +392,7 @@ namespace Mori.ForestSlice
             Image secABox = ForestUiWidgets.MakeSlicedImage(
                 "SecABox", body, ForestComicUiSkin.SubSlot, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -94f), new Vector2(616f, 360f), false);
+                new Vector2(0f, -94f), new Vector2(616f, 410f), false);
             Transform secA = secABox.transform;
 
             // Row 1 (3 列: 193 x 44, 间距 8.5)
@@ -433,16 +438,21 @@ namespace Mori.ForestSlice
             MakeRow4Button(secA, 2, -308f, ForestComicUiSkin.BtnBlue, "关卡:第20关", 13, () => SetBattleStage(20));
             MakeRow4Button(secA, 3, -308f, ForestComicUiSkin.BtnOrange, "巡逻挂机+2h", 13, AddPatrol2Hours);
 
+            // Row 8 (云存档测试：立即存盘推云 / 清本地测云拉取 / 重置全档清云)
+            MakeRow3Button(secA, 0, -358f, ForestComicUiSkin.BtnGreen, "立即存盘推云", 14, GmSaveNowAndPush);
+            MakeRow3Button(secA, 1, -358f, ForestComicUiSkin.BtnOrange, "清本地测云拉取", 14, GmClearLocalForPullTest);
+            MakeRow3Button(secA, 2, -358f, ForestComicUiSkin.BtnRed, "重置全档(清云)", 14, GmResetFullSave);
+
             // --- Section B: 指定材料精准发放 ---
             ForestUiWidgets.MakeText(
                 "SecBTitle", body, "★ 指定材料精准发放 (点击即领)", 17, ForestUiWidgets.InkDark,
                 TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(16f, -464f), new Vector2(300f, 34f), outline: false);
+                new Vector2(16f, -514f), new Vector2(300f, 34f), outline: false);
 
             ForestUiWidgets.MakeText(
                 "AmtHint", body, "单次数量:", 15, ForestUiWidgets.InkMuted,
                 TextAnchor.MiddleRight, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-266f, -464f), new Vector2(86f, 34f), outline: false);
+                new Vector2(-266f, -514f), new Vector2(86f, 34f), outline: false);
 
             for (int i = 0; i < 3; i++)
             {
@@ -451,8 +461,8 @@ namespace Mori.ForestSlice
                 float rightX = -182f + i * 85f;
                 Button b = ForestUiWidgets.MakeJellyButton(
                     "BtnAmt_" + amt, body, ForestComicUiSkin.BtnGrey, "+" + amt, 16,
-                    new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(rightX, -463f), new Vector2(78f, 36f),
-                    () => SetAmountMultiplier(amt), out Text lbl);
+                    new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(rightX, -513f), new Vector2(78f, 36f),
+                    () => SetAmountMultiplier(amt), out TextMeshProUGUI lbl);
                 _amtBtnImgs[idx] = b.GetComponent<Image>();
                 _amtBtnLbls[idx] = lbl;
             }
@@ -464,8 +474,8 @@ namespace Mori.ForestSlice
                 float leftX = 12f + t * 156f;
                 Button tb = ForestUiWidgets.MakeJellyButton(
                     "BtnTab_" + t, body, ForestComicUiSkin.SubSlot, CategoryTitles[t], 15,
-                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(leftX, -508f), new Vector2(148f, 42f),
-                    () => SelectCategoryTab(tabIdx), out Text tLbl);
+                    new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(leftX, -558f), new Vector2(148f, 42f),
+                    () => SelectCategoryTab(tabIdx), out TextMeshProUGUI tLbl);
                 _tabBtnImgs[t] = tb.GetComponent<Image>();
                 _tabBtnLbls[t] = tLbl;
             }
@@ -477,7 +487,7 @@ namespace Mori.ForestSlice
                 int col = i % 3;
                 int row = i / 3;
                 float x = 12f + col * 208f;
-                float y = -560f - row * 95f;
+                float y = -610f - row * 95f;
 
                 Image cellBg = ForestUiWidgets.MakeSlicedImage(
                     "MatCell_" + i, body, ForestComicUiSkin.SubSlot, Color.white,
@@ -491,12 +501,12 @@ namespace Mori.ForestSlice
                     "Ico", cellBg.transform, ForestComicUiSkin.ResIcon(SurvRes.Wood),
                     new Vector2(32f, 0f), new Vector2(50f, 50f), new Vector2(0f, 0.5f), false);
 
-                Text nameTxt = ForestUiWidgets.MakeText(
+                TextMeshProUGUI nameTxt = ForestUiWidgets.MakeText(
                     "Name", cellBg.transform, "原木", 16, ForestUiWidgets.InkDark,
                     TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(62f, -8f), new Vector2(132f, 26f), outline: false);
 
-                Text cntTxt = ForestUiWidgets.MakeText(
+                TextMeshProUGUI cntTxt = ForestUiWidgets.MakeText(
                     "Cnt", cellBg.transform, "拥有: 0", 14, ForestUiWidgets.InkMuted,
                     TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(62f, -34f), new Vector2(132f, 22f), outline: false);
@@ -505,7 +515,7 @@ namespace Mori.ForestSlice
                     "AddBadge", cellBg.transform, ForestComicUiSkin.BtnGreen, Color.white,
                     new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
                     new Vector2(-8f, 6f), new Vector2(72f, 24f), false);
-                Text badgeTxt = ForestUiWidgets.MakeText(
+                TextMeshProUGUI badgeTxt = ForestUiWidgets.MakeText(
                     "BadgeTxt", badgeBg.transform, "+20", 14, Color.white,
                     TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
                     new Vector2(0f, 1f), Vector2.zero, outline: true);
@@ -528,7 +538,7 @@ namespace Mori.ForestSlice
             Image footPill = ForestUiWidgets.MakeSlicedImage(
                 "FeedbackPill", body, ForestComicUiSkin.DarkPill, Color.white,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -942f), new Vector2(616f, 34f), false);
+                new Vector2(0f, -992f), new Vector2(616f, 34f), false);
             _feedbackTxt = ForestUiWidgets.MakeText(
                 "FeedbackTxt", footPill.transform,
                 "提示: 点击任意材料格立即入库，编辑器支持 F1 或 ~ 键快捷开关",
@@ -689,6 +699,47 @@ namespace Mori.ForestSlice
             RefreshAll();
         }
 
+        public void GmSaveNowAndPush()
+        {
+            if (_saveMgr == null || !_saveMgr.IsEnabled)
+            {
+                SetFeedback("当前为预设测试场景，存档读写已隔离禁用");
+                return;
+            }
+            _saveMgr.SaveNow(immediateCloudFlush: true, reason: "gm-manual");
+            SetFeedback($"已立即落盘并触发云同步 ({MoriCloudSync.GetStatusSummary()})");
+            RefreshAll();
+        }
+
+        public void GmClearLocalForPullTest()
+        {
+            if (_saveMgr == null)
+            {
+                SetFeedback("未绑定存档管理器");
+                return;
+            }
+            _saveMgr.ClearLocalCacheOnlyForPullTest();
+            SetFeedback("已清空本地缓存（保留云端存档）！重启游戏即可验证从云端自动拉回");
+            RefreshAll();
+        }
+
+        public void GmResetFullSave()
+        {
+            if (_onGmResetFullSave != null)
+            {
+                _onGmResetFullSave();
+                SetFeedback("已重置为 Lv.1 全新开局并覆盖云端存档！");
+                RefreshAll();
+            }
+            else if (_saveMgr != null)
+            {
+                _saveMgr.ResetFreshSaveAndSyncCloud();
+                RefreshAllWorldNodes();
+                SetFeedback("已重置为 Lv.1 全新开局并覆盖云端存档！");
+                RefreshAll();
+            }
+        }
+
         public void SetBattleStage(int stage1Based)
         {
             if (_sim == null) return;
@@ -846,8 +897,7 @@ namespace Mori.ForestSlice
                 if (_tabBtnLbls[i] != null)
                 {
                     _tabBtnLbls[i].color = sel ? Color.white : ForestUiWidgets.InkDark;
-                    var ol = _tabBtnLbls[i].GetComponent<Outline>();
-                    if (ol != null) ol.enabled = sel;
+                    ForestUiWidgets.SetComicOutline(_tabBtnLbls[i], sel);
                 }
             }
         }

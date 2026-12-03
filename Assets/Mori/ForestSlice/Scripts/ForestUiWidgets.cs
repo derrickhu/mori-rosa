@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -6,18 +7,17 @@ using UnityEngine.UI;
 namespace Mori.ForestSlice
 {
     /// <summary>
-    /// 漫画风 UGUI 构件工厂与全局反馈动效池：
-    /// - 统一创建九宫格面板、粗描边漫画文字、果冻立体按钮、左下角红底返回键
-    /// - 驱动屏幕中央黑底拾取飘窗流（如 [原木] 原木 x8）+ 飞入左侧资源栏弹跳 + 经验星标飞入左上角 + 跳动白手套指针
+    /// 漫画风 UGUI 构件工厂与全局反馈动效池（TextMeshPro SDF + 全按钮弹性反馈版）：
+    /// - 统一创建九宫格面板、TMP SDF 锐利漫画文字（共享 Outline/Clean 材质保持合批）、果冻立体按钮（自动挂载 ComicButtonFeedback）
     /// </summary>
     public static class ForestUiWidgets
     {
-        public static readonly Color32 InkDark = new Color32(36, 26, 18, 255);
-        public static readonly Color32 InkMuted = new Color32(102, 86, 70, 255);
+        public static readonly Color32 InkDark = ForestUiDesignTokens.InkDark;
+        public static readonly Color32 InkMuted = ForestUiDesignTokens.InkMuted;
         public static readonly Color32 CreamLight = new Color32(252, 246, 232, 255);
-        public static readonly Color32 WarmGold = new Color32(255, 214, 88, 255);
-        public static readonly Color32 LushGreen = new Color32(42, 168, 54, 255);
-        public static readonly Color32 AlertRed = new Color32(226, 58, 48, 255);
+        public static readonly Color32 WarmGold = ForestUiDesignTokens.AccentGold;
+        public static readonly Color32 LushGreen = ForestUiDesignTokens.AccentGreen;
+        public static readonly Color32 AlertRed = ForestUiDesignTokens.AccentRed;
 
         public static RectTransform MakeRect(string name, Transform parent, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos, Vector2 size)
         {
@@ -67,53 +67,124 @@ namespace Mori.ForestSlice
             return img;
         }
 
-        public static Text MakeText(string name, Transform parent, string content, int fontSize, Color color,
+        public static TextAlignmentOptions ToTmpAlign(TextAnchor align)
+        {
+            switch (align)
+            {
+                case TextAnchor.UpperLeft: return TextAlignmentOptions.TopLeft;
+                case TextAnchor.UpperCenter: return TextAlignmentOptions.Top;
+                case TextAnchor.UpperRight: return TextAlignmentOptions.TopRight;
+                case TextAnchor.MiddleLeft: return TextAlignmentOptions.Left;
+                case TextAnchor.MiddleRight: return TextAlignmentOptions.Right;
+                case TextAnchor.LowerLeft: return TextAlignmentOptions.BottomLeft;
+                case TextAnchor.LowerCenter: return TextAlignmentOptions.Bottom;
+                case TextAnchor.LowerRight: return TextAlignmentOptions.BottomRight;
+                default: return TextAlignmentOptions.Center;
+            }
+        }
+
+        public static FontStyles ToTmpStyle(FontStyle style)
+        {
+            switch (style)
+            {
+                case FontStyle.Italic: return FontStyles.Italic;
+                case FontStyle.BoldAndItalic: return FontStyles.Bold | FontStyles.Italic;
+                case FontStyle.Normal: return FontStyles.Normal;
+                default: return FontStyles.Bold;
+            }
+        }
+
+        public static void SetComicOutline(TMP_Text txt, bool enabled)
+        {
+            if (txt == null) return;
+            Material targetMat = enabled ? ForestComicUiSkin.UiTmpMatOutline : ForestComicUiSkin.UiTmpMatClean;
+            if (targetMat != null && txt.fontSharedMaterial != targetMat)
+                txt.fontSharedMaterial = targetMat;
+        }
+
+        public static ComicButtonFeedback AttachButtonFeedback(Button btn, GameSfx sfx = GameSfx.UiClick, bool haptic = true)
+        {
+            if (btn == null) return null;
+            var fb = btn.gameObject.GetComponent<ComicButtonFeedback>();
+            if (fb == null) fb = btn.gameObject.AddComponent<ComicButtonFeedback>();
+            fb.clickSfx = sfx;
+            fb.lightHaptic = haptic;
+            return fb;
+        }
+
+        public static TextMeshProUGUI MakeText(string name, Transform parent, string content, int fontSize, Color color,
             TextAnchor align, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size, bool outline = true, FontStyle style = FontStyle.Bold)
         {
             RectTransform rt = MakeRect(name, parent, anchorMin, anchorMax, pivot, pos, size);
-            var txt = rt.gameObject.AddComponent<Text>();
-            txt.font = ForestComicUiSkin.UiFont;
+            var txt = rt.gameObject.AddComponent<TextMeshProUGUI>();
+            TMP_FontAsset fontAsset = ForestComicUiSkin.UiTmpFont;
+            if (fontAsset != null) txt.font = fontAsset;
+            SetComicOutline(txt, outline);
+
             txt.text = content;
             txt.fontSize = fontSize;
-            txt.fontStyle = style;
+            txt.fontStyle = ToTmpStyle(style);
             txt.color = color;
-            txt.alignment = align;
-            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
-            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.alignment = ToTmpAlign(align);
+            txt.enableWordWrapping = true;
+            txt.overflowMode = TextOverflowModes.Overflow;
+            txt.richText = true;
             txt.raycastTarget = false;
-
-            if (outline)
-            {
-                var ol = rt.gameObject.AddComponent<Outline>();
-                ol.effectColor = new Color(0.08f, 0.06f, 0.04f, 0.90f);
-                ol.effectDistance = new Vector2(1.5f, -1.5f);
-            }
             return txt;
         }
 
         public static Button MakeJellyButton(string name, Transform parent, Sprite skin, string label, int fontSize,
-            Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, UnityAction onClick, out Text labelOut)
+            Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, UnityAction onClick, out TextMeshProUGUI labelOut)
         {
             Image img = MakeSlicedImage(name, parent, skin, Color.white, anchor, anchor, pivot, pos, size, true);
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var cols = btn.colors;
             cols.highlightedColor = new Color(1.05f, 1.05f, 1.05f, 1f);
-            cols.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
+            cols.pressedColor = new Color(0.90f, 0.90f, 0.90f, 1f);
             btn.colors = cols;
             if (onClick != null) btn.onClick.AddListener(onClick);
+            AttachButtonFeedback(btn, GameSfx.UiClick, true);
 
+            float labelOffsetY = size.y >= 56f ? 2f : 0f;
             labelOut = MakeText("Label", img.transform, label, fontSize, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero, outline: true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, labelOffsetY), new Vector2(-10f, 0f), outline: true);
             return btn;
         }
 
-        /// <summary>左下角标志性的红底圆角返回弯箭头按钮（对标视频所有半屏/子玩法面板左下角）。</summary>
+        /// <summary>
+        /// 商业级标准圆角进度条：内凹圆角底槽 (ProgressTrack) + 圆角 Mask 裁切 + 高光圆角填充条 (ProgressFill)，
+        /// 彻底杜绝窄胶囊九宫格压扁成菱形与硬直角填充方块戳出外框！
+        /// </summary>
+        public static Image MakeRoundedProgressBar(string name, Transform parent,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size,
+            Color fillColor, out Image fillOut, float innerPad = 3f)
+        {
+            Image track = MakeSlicedImage(name, parent, ForestComicUiSkin.ProgressTrack, Color.white,
+                anchorMin, anchorMax, pivot, pos, size, false);
+
+            Image maskImg = MakeSlicedImage("Mask", track.transform, ForestComicUiSkin.ProgressFill, Color.white,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-innerPad * 2f, -innerPad * 2f), false);
+            var mask = maskImg.gameObject.AddComponent<Mask>();
+            mask.showMaskGraphic = false;
+
+            RectTransform fillRt = Stretch("Fill", maskImg.transform);
+            fillOut = fillRt.gameObject.AddComponent<Image>();
+            fillOut.sprite = ForestComicUiSkin.ProgressFill;
+            fillOut.color = fillColor;
+            fillOut.type = Image.Type.Filled;
+            fillOut.fillMethod = Image.FillMethod.Horizontal;
+            fillOut.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fillOut.raycastTarget = false;
+            return track;
+        }
+
+        /// <summary>左下角标志性的红底圆角返回弯箭头按钮。</summary>
         public static Button MakeRedBackButton(Transform parent, UnityAction onClick, Vector2? customPos = null)
         {
-            Vector2 pos = customPos ?? new Vector2(18f, 16f);
-            Sprite sp = ForestComicUiSkin.GetArt("btn_back_red", ForestComicUiSkin.BtnRed);
-            RectTransform rt = MakeRect("BtnBackRed", parent, Vector2.zero, Vector2.zero, Vector2.zero, pos, new Vector2(78f, 74f));
+            Vector2 pos = customPos ?? new Vector2(20f, 18f);
+            Sprite sp = ForestComicUiSkin.GetUiArt("ww_btn_back_red", ForestComicUiSkin.GetArt("btn_back_red", ForestComicUiSkin.BtnRed));
+            RectTransform rt = MakeRect("BtnBackRed", parent, Vector2.zero, Vector2.zero, Vector2.zero, pos, new Vector2(96f, 84f));
             var img = rt.gameObject.AddComponent<Image>();
             img.sprite = sp;
             img.preserveAspect = (sp != ForestComicUiSkin.BtnRed);
@@ -121,12 +192,13 @@ namespace Mori.ForestSlice
 
             if (sp == ForestComicUiSkin.BtnRed)
             {
-                MakeText("Arrow", rt, "←", 36, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                MakeText("Arrow", rt, "←", 38, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             }
 
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             if (onClick != null) btn.onClick.AddListener(onClick);
+            AttachButtonFeedback(btn, GameSfx.UiBack, true);
             return btn;
         }
     }
