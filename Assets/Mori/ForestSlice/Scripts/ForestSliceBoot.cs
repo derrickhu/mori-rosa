@@ -477,7 +477,7 @@ namespace Mori.ForestSlice
 
         void Update()
         {
-            if (_view == null) return;
+            if (_view == null || _sim == null || _world == null || _hud == null) return;
             float dt = Time.deltaTime;
             if (_awaitingBootSync)
             {

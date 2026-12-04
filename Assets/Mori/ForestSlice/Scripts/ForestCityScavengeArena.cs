@@ -171,6 +171,12 @@ namespace Mori.ForestSlice
             public bool launched;
             public float launchT;
             public Vector3 launchVel;
+            public Vector2 ragdollGroundPos;
+            public Vector2 ragdollHorizVel;
+            public float ragdollHeight;
+            public float ragdollVelZ;
+            public float ragdollSpinDir;
+            public bool ragdollBounced;
         }
 
         sealed class CityProjectile
@@ -257,6 +263,7 @@ namespace Mori.ForestSlice
         GameObject _arenaRoot;
         GameObject _cityGeometryRoot;
         GameObject _atmosphereOverlayGo;
+        MeshRenderer _nitroSpeedLinesMr;
         Material _asphaltMat;
         Material _concreteMat;
 
@@ -306,6 +313,8 @@ namespace Mori.ForestSlice
 
         static Sprite _softGlowSprite;
         static Sprite _muzzleStarSprite;
+        static Sprite _tracerBoltSprite;
+        static Sprite _shellCasingSprite;
         static Sprite _barCenterSprite;
         static Sprite _barLeftSprite;
 
@@ -364,6 +373,9 @@ namespace Mori.ForestSlice
 
         Vector2 _truckPos;
         Vector2 _truckVel;
+        Vector2 _isoVel;
+        float _isoHeadingDeg;
+        float _driftIntensity01;
         Vector2 _truckFacing = new Vector2(0.894f, 0.447f); // 沿 2:1 NE 大道朝前
         Vector2 _joyInput;
         float _swayVel;
@@ -372,7 +384,13 @@ namespace Mori.ForestSlice
         float _truckHitFlash;
         float _dustTick;
         float _skidTick;
-        float _shakeTimer;
+        float _camTrauma;
+        Vector2 _camKickOffset;
+        Vector2 _camLeadOffset;
+        float _currentCamOrtho = 5.45f;
+        float _hitStopTimer;
+        float _hitStopCooldown;
+        float _wallSparkCd;
         float _turretFireCd;
         int _turretShotSeq;
         float _coDriverFireCd;
@@ -467,15 +485,39 @@ namespace Mori.ForestSlice
 
             _world.SliceRootGo.SetActive(false);
             _cam.backgroundColor = GetZoneAtmosphereBg(CurrentSite.zoneIndex);
-            _cam.orthographicSize = 5.45f;
+            _currentCamOrtho = 5.40f;
+            _cam.orthographicSize = _currentCamOrtho;
+            _camTrauma = 0f;
+            _camKickOffset = Vector2.zero;
+            _camLeadOffset = Vector2.zero;
+            _hitStopTimer = 0f;
+            _hitStopCooldown = 0f;
+            _wallSparkCd = 0f;
 
             BuildArenaWorld();
             // 出生在西南主干大道，正对东北方向十字街区与加油岛/超市！
             _truckPos = ForestCityVectorVfx.Iso(-9.8f, 0.0f);
+            _isoVel = Vector2.zero;
+            _isoHeadingDeg = 0f; // 沿 +U 主干大道东北向驶入
+            _driftIntensity01 = 0f;
             _truckVel = Vector2.zero;
-            _truckFacing = new Vector2(0.894f, 0.447f);
+            _truckFacing = ForestCityVectorVfx.Iso(1f, 0f).normalized;
             SyncTruckVisual(0.016f);
-            _cam.transform.position = new Vector3(_truckPos.x, _truckPos.y + 0.55f, -20f);
+            _cam.transform.position = new Vector3(_truckPos.x, _truckPos.y + 0.35f, -20f);
+        }
+
+        void AddTrauma(float amount, Vector2 kickDir = default)
+        {
+            _camTrauma = Mathf.Clamp01(_camTrauma + amount);
+            if (kickDir.sqrMagnitude > 0.001f)
+                _camKickOffset = Vector2.ClampMagnitude(_camKickOffset + kickDir.normalized * (amount * 0.42f), 0.36f);
+        }
+
+        void TriggerHitStop(float durationSec)
+        {
+            if (_hitStopCooldown > 0f) return;
+            _hitStopTimer = Mathf.Max(_hitStopTimer, Mathf.Clamp(durationSec, 0.015f, 0.048f));
+            _hitStopCooldown = 0.13f;
         }
 
         static Color GetZoneAtmosphereBg(int zoneIdx)
@@ -492,26 +534,27 @@ namespace Mori.ForestSlice
 
         static Color GetZoneAsphaltTint(int zoneIdx)
         {
-            // 压冷并稳住柏油马路明度，让暖亮色战车、道具与带红血条的丧尸一眼跳出路面！
+            // 沿用营地验证的“冷暗基底 + 暖亮前景”冷暖分层公式，稳压柏油马路明度，让黄车/枪火/红桶/丧尸瞬间跳出！
             switch (zoneIdx)
             {
-                case 0: return new Color(0.84f, 0.80f, 0.75f, 1f);
-                case 1: return new Color(0.76f, 0.80f, 0.88f, 1f);
-                case 2: return new Color(0.72f, 0.78f, 0.88f, 1f);
-                case 3: return new Color(0.70f, 0.82f, 0.74f, 1f);
-                default: return new Color(0.80f, 0.74f, 0.78f, 1f);
+                case 0: return new Color(0.64f, 0.66f, 0.72f, 1f);
+                case 1: return new Color(0.56f, 0.62f, 0.72f, 1f);
+                case 2: return new Color(0.52f, 0.60f, 0.72f, 1f);
+                case 3: return new Color(0.52f, 0.64f, 0.60f, 1f);
+                default: return new Color(0.60f, 0.58f, 0.66f, 1f);
             }
         }
 
         static Color GetZoneSidewalkTint(int zoneIdx)
         {
+            // 彻底根治旧版 1.08 发灰发奶的人行道过曝：压冷降饱和，保持比柏油略浅 10~14% 的清冷混凝土质感！
             switch (zoneIdx)
             {
-                case 0: return new Color(1.08f, 1.02f, 0.94f, 1f);
-                case 1: return new Color(1.04f, 1.04f, 1.06f, 1f);
-                case 2: return new Color(0.94f, 0.98f, 1.05f, 1f);
-                case 3: return new Color(0.92f, 1.04f, 0.93f, 1f);
-                default: return new Color(1.02f, 0.94f, 0.94f, 1f);
+                case 0: return new Color(0.72f, 0.74f, 0.78f, 1f);
+                case 1: return new Color(0.66f, 0.71f, 0.79f, 1f);
+                case 2: return new Color(0.62f, 0.69f, 0.78f, 1f);
+                case 3: return new Color(0.62f, 0.72f, 0.68f, 1f);
+                default: return new Color(0.68f, 0.66f, 0.73f, 1f);
             }
         }
 
@@ -533,7 +576,7 @@ namespace Mori.ForestSlice
             if (NitroCooldown > 0.05f || NitroActiveTimer > 0.05f) return false;
             NitroActiveTimer = 2.15f;
             NitroCooldown = NitroMaxCooldown;
-            _shakeTimer = 0.24f;
+            AddTrauma(0.36f, -_truckFacing);
             ForestAudioManager.Play(GameSfx.TruckNitro, 0.92f, 0.04f, 0.15f);
             SpawnHitSparks(_truckPos - _truckFacing * 0.5f, new Color(1f, 0.72f, 0.24f, 1f), 6);
             OnCityToast?.Invoke("【氮气狂飙】霸体加速！撞碎沿途路障与尸潮！");
@@ -552,7 +595,8 @@ namespace Mori.ForestSlice
                 case LeaderActiveSkillId.ThermobaricGrenade:
                 {
                     ForestAudioManager.Play(GameSfx.BarrelExplode, 0.94f, 0.05f, 0.15f);
-                    _shakeTimer = 0.34f;
+                    AddTrauma(0.55f);
+                    TriggerHitStop(0.036f);
                     Vector2 baseCenter = _truckPos + _truckFacing.normalized * 2.6f;
                     if (_zombies.Count > 0)
                     {
@@ -583,7 +627,7 @@ namespace Mori.ForestSlice
                     float heal = MaxTruckHp * Mathf.Clamp(0.32f + (_sim.LeaderGearTiers[(int)LeaderGearSlot.TacticalBelt] * 0.05f), 0.32f, 0.58f);
                     TruckHp = Mathf.Min(MaxTruckHp, TruckHp + heal);
                     ShieldImmuneTimer = 2.0f;
-                    _shakeTimer = 0.20f;
+                    AddTrauma(0.28f);
                     SpawnHitSparks(_truckPos + new Vector2(0f, 0.32f), new Color(0.36f, 1f, 0.66f, 1f), 8);
                     PushBackZombiesAround(_truckPos, 3.6f, 3.2f, 90f * scale);
                     OnCityToast?.Invoke($"车长绝技【纳米快修】！恢复 {Mathf.RoundToInt(heal)} 装甲并震飞围尸！");
@@ -593,7 +637,7 @@ namespace Mori.ForestSlice
                 {
                     ForestAudioManager.Play(GameSfx.BattleStart, 0.88f, 0.04f, 0.15f);
                     SalvoOverdriveTimer = 6.2f;
-                    _shakeTimer = 0.22f;
+                    AddTrauma(0.30f);
                     SpawnHitSparks(_truckPos + new Vector2(0f, 0.52f), new Color(1f, 0.88f, 0.28f, 1f), 8);
                     OnCityToast?.Invoke("车长绝技【全弹超载号角】！全车载武器射速翻倍！");
                     break;
@@ -811,18 +855,35 @@ namespace Mori.ForestSlice
                 _spawnedStatic.Add(glowMr.gameObject);
             }
 
-            // 3b. 沿街停靠的废弃警车、出租车、垃圾箱水泥墩与外围废墟楼天际线
+            // 3b. 沿街停靠的废弃警车、出租车（采用真实 3D 烘焙的多视角图，保留统一左上光照不靠镜像翻转！）
             Vector2[] policeIso = { new Vector2(-10.4f, -4.4f), new Vector2(4.6f, 9.8f), new Vector2(10.8f, -4.4f) };
             for (int i = 0; i < policeIso.Length; i++)
-                SpawnStaticProp("city_prop_police_wreck", ForestCityVectorVfx.Iso(policeIso[i].x, policeIso[i].y) + new Vector2(0f, 0.12f), 0.96f, addBlocker: true, flip: (i == 1));
+                SpawnStaticProp(i == 1 ? "city_prop_police_wreck_perp" : "city_prop_police_wreck",
+                    ForestCityVectorVfx.Iso(policeIso[i].x, policeIso[i].y) + new Vector2(0f, 0.12f), 1.02f, addBlocker: true, flip: false);
 
             Vector2[] taxiIso = { new Vector2(-10.6f, 4.4f), new Vector2(4.4f, -9.8f), new Vector2(10.6f, 9.8f) };
             for (int i = 0; i < taxiIso.Length; i++)
-                SpawnStaticProp("city_prop_taxi_wreck", ForestCityVectorVfx.Iso(taxiIso[i].x, taxiIso[i].y) + new Vector2(0f, 0.12f), 0.96f, addBlocker: true, flip: (i % 2 == 1));
+                SpawnStaticProp(i == 1 ? "city_prop_taxi_wreck_perp" : "city_prop_taxi_wreck",
+                    ForestCityVectorVfx.Iso(taxiIso[i].x, taxiIso[i].y) + new Vector2(0f, 0.12f), 1.02f, addBlocker: true, flip: false);
 
-            Vector2[] dumpsterIso = { new Vector2(-4.4f, 6.2f), new Vector2(4.4f, -6.2f), new Vector2(-10.8f, -9.2f), new Vector2(10.6f, 4.2f) };
+            Vector2[] dumpsterIso =
+            {
+                new Vector2(-4.4f, 6.2f), new Vector2(4.4f, -6.2f),
+                new Vector2(-10.8f, -9.2f), new Vector2(10.6f, 4.2f),
+                new Vector2(-9.2f, -7.8f), new Vector2(9.2f, 7.6f),
+                new Vector2(-8.8f, 9.6f), new Vector2(8.6f, -9.4f),
+            };
             for (int i = 0; i < dumpsterIso.Length; i++)
-                SpawnStaticProp("city_prop_dumpster_barrier", ForestCityVectorVfx.Iso(dumpsterIso[i].x, dumpsterIso[i].y) + new Vector2(0f, 0.14f), 0.88f, addBlocker: true, flip: (i % 2 == 1));
+                SpawnStaticProp("city_prop_dumpster_barrier", ForestCityVectorVfx.Iso(dumpsterIso[i].x, dumpsterIso[i].y) + new Vector2(0f, 0.14f), 0.94f, addBlocker: true, flip: (i % 2 == 1));
+
+            // 街区内部残垣废墟墙与遗弃车群（填实四个混凝土街区广场，彻底告别大块空水泥板！）
+            Vector2[] innerRuinIso =
+            {
+                new Vector2(-9.6f, -9.8f), new Vector2(-10.4f, 9.8f),
+                new Vector2(9.8f, -9.8f), new Vector2(10.2f, 9.6f),
+            };
+            for (int i = 0; i < innerRuinIso.Length; i++)
+                SpawnStaticProp("city_prop_ruin_wall", ForestCityVectorVfx.Iso(innerRuinIso[i].x, innerRuinIso[i].y) + new Vector2(0f, 0.16f), 1.32f, addBlocker: true, flip: (i % 2 == 1));
 
             // 街区外围天际线废墟楼房（环绕四周形成完整都市沉浸边界）
             Vector2[] skylineIso =
@@ -833,7 +894,7 @@ namespace Mori.ForestSlice
                 new Vector2(10.5f, -15.5f), new Vector2(-10.5f, -15.5f),
             };
             for (int i = 0; i < skylineIso.Length; i++)
-                SpawnStaticProp("city_prop_ruin_wall", ForestCityVectorVfx.Iso(skylineIso[i].x, skylineIso[i].y), 1.38f, addBlocker: false, flip: (i % 2 == 1));
+                SpawnStaticProp("city_prop_ruin_wall", ForestCityVectorVfx.Iso(skylineIso[i].x, skylineIso[i].y), 1.56f, addBlocker: false, flip: (i % 2 == 1));
 
             // 3c. 战略红色爆炸油桶（精准放在据点口与街角，射击/撞击引发连锁大爆炸！）
             Vector2[] barrelIso =
@@ -929,11 +990,11 @@ namespace Mori.ForestSlice
 
             // 3. 批量合批绘制高精度 2:1 道路双黄虚线、白色路口斑马线与低调做旧喷漆停车框（0 大色块填充！）
             var mb = new ForestCityVectorVfx.RoadMarkingBatchBuilder();
-            Color roadYellow = new Color32(228, 178, 56, 195);
-            Color roadWhite = new Color32(226, 222, 210, 195);
-            Color bayBorder = new Color32(198, 158, 54, 132);
+            Color roadYellow = new Color32(236, 184, 58, 212);
+            Color roadWhite = new Color32(226, 224, 216, 205);
+            Color bayBorder = new Color32(234, 186, 62, 210);
             Color bayFill = Color.clear;
-            Color extractGreen = new Color32(62, 206, 118, 145);
+            Color extractGreen = new Color32(62, 218, 124, 190);
 
             // 主干 U-大道双黄虚线（左右两段避开中央斑马线）
             mb.AddDashedCenterlineAlongU(-13.2f, -4.4f, 0f, roadYellow);
@@ -983,10 +1044,15 @@ namespace Mori.ForestSlice
             for (int i = 0; i < grateIso.Length; i++)
                 SpawnGroundSpriteDecal(_cityGeometryRoot.transform, "city_decal_storm_grate", ForestCityVectorVfx.Iso(grateIso[i].x, grateIso[i].y), 0.68f, -9900, flip: (i >= 2), alpha: 0.92f);
 
-            // 5. 镜头同步电影感柔光暗角与氛围光统合层（像营地一样把全屏色彩揉进同一光影空间！）
+            // 5. 镜头同步电影感柔光暗角、氛围光统合层与氮气漫画速度线！
             if (_atmosphereOverlayGo != null) KillGo(_atmosphereOverlayGo);
+            if (_nitroSpeedLinesMr != null) { KillGo(_nitroSpeedLinesMr.gameObject); _nitroSpeedLinesMr = null; }
             if (_cam != null)
+            {
                 _atmosphereOverlayGo = ForestCityVectorVfx.BuildCameraAtmosphereOverlay(_cam.transform, zoneIdx).gameObject;
+                _nitroSpeedLinesMr = ForestCityVectorVfx.BuildNitroSpeedLines(_cam.transform);
+                if (_nitroSpeedLinesMr != null) _nitroSpeedLinesMr.gameObject.SetActive(false);
+            }
         }
 
         static void SpawnGroundSpriteDecal(Transform parent, string key, Vector2 pos, float scale, int sortingOrder, bool flip = false, float alpha = 1f)
@@ -1061,13 +1127,13 @@ namespace Mori.ForestSlice
             _headlightRightMr = ForestCityVectorVfx.BuildHeadlightCone(_headlightPivotTr, "HeadlightR", 3.6f, 0.76f, beamCol, -9460);
             _headlightRightMr.transform.localPosition = new Vector3(0.38f, -0.20f, 0f);
 
-            // 4. 枪口星芒火光挂点（跟随车顶 3D 炮塔枪口闪烁）
+            // 4. 枪口星芒火光挂点（跟随车顶 3D 炮塔枪口剧烈闪烁，够大够亮才有枪火爽感！）
             var mfGo = new GameObject("MuzzleFlash");
             mfGo.transform.SetParent(_arenaRoot.transform, false);
-            mfGo.transform.localScale = new Vector3(0.46f, 0.46f, 1f);
+            mfGo.transform.localScale = new Vector3(0.84f, 0.84f, 1f);
             _muzzleFlashSr = mfGo.AddComponent<SpriteRenderer>();
             _muzzleFlashSr.sprite = _muzzleStarSprite;
-            _muzzleFlashSr.color = new Color(1f, 0.90f, 0.42f, 1f);
+            _muzzleFlashSr.color = new Color(1f, 0.94f, 0.56f, 1f);
             _muzzleFlashTr = mfGo.transform;
             mfGo.SetActive(false);
 
@@ -1091,16 +1157,8 @@ namespace Mori.ForestSlice
             _cargoLayers.Clear();
             _frontRamTr = _turretTr = _leftSideModTr = _rightSideModTr = null;
 
-            // 6. 副驾驶随车英雄骨骼小人
+            // 6. 副驾驶随车英雄：彻底移除车顶“8px 蚂蚁小人”挂件，保留车窗自动副炮火力与铁卫震退脉冲！
             _coDriverPuppet = null;
-            HeroSpec coHero = _sim.GetActiveCoDriverHero();
-            if (coHero != null)
-            {
-                _coDriverPuppet = new ForestHeroPuppet(_arenaRoot.transform, PuppetRegistry.GetProfile(coHero.characterId), "TruckCoDriver_" + coHero.id);
-                _coDriverPuppet.SetSkinTier(coHero.skinTier);
-                _coDriverPuppet.Root.localScale = new Vector3(0.46f, 0.46f, 1f);
-                _coDriverPuppet.SetMode(HeroAnimMode.Idle);
-            }
         }
 
         static Transform CreateChildMod(Transform parent, string name, Sprite sp, Vector3 localPos, float scale)
@@ -1149,10 +1207,10 @@ namespace Mori.ForestSlice
             root.transform.localPosition = bldgPos;
             _spawnedStatic.Add(root);
 
-            // 1. 统一左上阳光向右下斜投的赛璐璐建筑投影 + 墙根碎砖荒草衔接过渡贴花（消除建筑悬空剪纸感！）
-            float shRx = tier == 2 ? 1.92f : (tier == 1 ? 1.88f : 1.54f);
-            var bSh = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "BldgShadow", shRx, shRx * 0.50f, new Color(0.04f, 0.06f, 0.11f, 0.48f), -9560, additive: false);
-            bSh.transform.localPosition = new Vector3(0.28f, -0.54f, 0f);
+            // 1. 统一左上阳光向右下斜投的赛璐璐建筑投影 + 墙根碎砖荒草衔接过渡贴花（按放大后的真实建筑尺度匹配！）
+            float shRx = tier == 2 ? 2.28f : (tier == 1 ? 2.42f : 2.02f);
+            var bSh = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "BldgShadow", shRx, shRx * 0.50f, new Color(0.03f, 0.05f, 0.10f, 0.54f), -9560, additive: false);
+            bSh.transform.localPosition = new Vector3(0.32f, -0.64f, 0f);
             bSh.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
             if (tier != 2)
@@ -1164,12 +1222,12 @@ namespace Mori.ForestSlice
                     {
                         var apGo = new GameObject("WallRubbleApron_" + a);
                         apGo.transform.SetParent(root.transform, false);
-                        apGo.transform.localPosition = new Vector3(a * 0.68f, -0.56f, 0f);
-                        apGo.transform.localScale = new Vector3(0.82f, 0.78f, 1f);
+                        apGo.transform.localPosition = new Vector3(a * 0.88f, -0.66f, 0f);
+                        apGo.transform.localScale = new Vector3(1.04f, 0.96f, 1f);
                         var apSr = apGo.AddComponent<SpriteRenderer>();
                         apSr.sprite = apronSp;
                         apSr.flipX = a < 0;
-                        apSr.color = new Color(1f, 1f, 1f, 0.92f);
+                        apSr.color = new Color(0.88f, 0.90f, 0.94f, 0.92f);
                         apSr.sortingOrder = -9550;
                     }
                 }
@@ -1177,7 +1235,8 @@ namespace Mori.ForestSlice
 
             var bGo = new GameObject("Building");
             bGo.transform.SetParent(root.transform, false);
-            float bScale = tier == 2 ? 1.24f : (tier == 1 ? 1.38f : 1.12f);
+            // 放大建筑实体尺度至战车 1.6~1.9 倍，彻底根治“便利亭与丧尸一般大”的玩具感！
+            float bScale = tier == 2 ? 1.58f : (tier == 1 ? 1.84f : 1.62f);
             bGo.transform.localScale = new Vector3(bScale, bScale, 1f);
             var bSr = bGo.AddComponent<SpriteRenderer>();
             bSr.sprite = ForestArt.Get(bldgKey, () => ForestArt.Get("city_market", ForestPlaceholderArt.Tent));
@@ -1519,6 +1578,15 @@ namespace Mori.ForestSlice
 
             RunElapsedSec += dt;
 
+            if (_hitStopCooldown > 0f) _hitStopCooldown = Mathf.Max(0f, _hitStopCooldown - dt);
+            if (_wallSparkCd > 0f) _wallSparkCd = Mathf.Max(0f, _wallSparkCd - dt);
+            if (_hitStopTimer > 0f)
+            {
+                _hitStopTimer = Mathf.Max(0f, _hitStopTimer - dt);
+                UpdateDynamicCamera(dt, NitroActiveTimer > 0f || _goldDozerTimer > 0f);
+                return;
+            }
+
             if (NitroCooldown > 0f) NitroCooldown = Mathf.Max(0f, NitroCooldown - dt);
             if (NitroActiveTimer > 0f) NitroActiveTimer = Mathf.Max(0f, NitroActiveTimer - dt);
             if (LeaderSkillCooldown > 0f) LeaderSkillCooldown = Mathf.Max(0f, LeaderSkillCooldown - dt);
@@ -1584,21 +1652,66 @@ namespace Mori.ForestSlice
                 }
             }
 
-            float maxSpeed = _sim.TruckMaxMoveSpeed * speedMul;
-            float accelLerp = InOilSlickNow ? 2.4f : (nitroOn ? 12.0f : 8.5f);
+            // 1. 2:1 等距真实地面空间的轮式漂移物理（彻底消除旧版竖直速度2倍畸变与磁悬浮飘移！）
+            Vector2 rawIsoInput = ForestCityVectorVfx.WorldToIso(desiredDir);
+            float inputMag = Mathf.Clamp01(desiredDir.magnitude);
+            Vector2 wantIsoDir = rawIsoInput.sqrMagnitude > 1e-4f ? rawIsoInput.normalized : Vector2.zero;
+
+            float maxIsoSpeed = _sim.TruckMaxMoveSpeed * 0.92f * speedMul;
             Vector2 prevVel = _truckVel;
-            _truckVel = Vector2.Lerp(_truckVel, desiredDir * maxSpeed, dt * accelLerp);
-            ForestAudioManager.SetTruckEngineState(_truckVel.magnitude / Mathf.Max(0.1f, _sim.TruckMaxMoveSpeed), nitroOn);
-            if (_truckVel.sqrMagnitude > 0.09f)
-                _truckFacing = Vector2.Lerp(_truckFacing, _truckVel.normalized, dt * 11f).normalized;
+
+            Vector2 isoFwd = new Vector2(Mathf.Cos(_isoHeadingDeg * Mathf.Deg2Rad), Mathf.Sin(_isoHeadingDeg * Mathf.Deg2Rad));
+            Vector2 isoRight = new Vector2(-isoFwd.y, isoFwd.x);
+            float vFwd = Vector2.Dot(_isoVel, isoFwd);
+            float vLat = Vector2.Dot(_isoVel, isoRight);
+            float absAngDiff = 0f;
+
+            if (inputMag > 0.05f && wantIsoDir.sqrMagnitude > 0.01f)
+            {
+                float targetAng = Mathf.Atan2(wantIsoDir.y, wantIsoDir.x) * Mathf.Rad2Deg;
+                float angDiff = Mathf.DeltaAngle(_isoHeadingDeg, targetAng);
+                absAngDiff = Mathf.Abs(angDiff);
+                float baseTurnRate = InOilSlickNow ? 210f : (nitroOn ? 390f : 445f);
+                float lowSpeedBoost = Mathf.Lerp(1.22f, 1.0f, Mathf.Clamp01(_isoVel.magnitude / 2.6f));
+                _isoHeadingDeg = Mathf.MoveTowardsAngle(_isoHeadingDeg, targetAng, baseTurnRate * lowSpeedBoost * dt);
+
+                isoFwd = new Vector2(Mathf.Cos(_isoHeadingDeg * Mathf.Deg2Rad), Mathf.Sin(_isoHeadingDeg * Mathf.Deg2Rad));
+                isoRight = new Vector2(-isoFwd.y, isoFwd.x);
+                vFwd = Vector2.Dot(_isoVel, isoFwd);
+                vLat = Vector2.Dot(_isoVel, isoRight);
+
+                float align01 = Mathf.Clamp01(Mathf.Cos(angDiff * Mathf.Deg2Rad) * 0.5f + 0.5f);
+                float targetFwd = maxIsoSpeed * inputMag * Mathf.Lerp(0.76f, 1.0f, align01);
+                float accelRate = InOilSlickNow ? 7.5f : (nitroOn ? 24.5f : 17.5f);
+                vFwd = Mathf.MoveTowards(vFwd, targetFwd, accelRate * dt);
+
+                bool isDriftingTurn = absAngDiff > 36f && _isoVel.magnitude > 1.75f;
+                float latGrip = InOilSlickNow ? 1.35f : (isDriftingTurn ? (nitroOn ? 2.55f : 3.15f) : 6.5f);
+                vLat = Mathf.Lerp(vLat, 0f, Mathf.Min(1f, latGrip * dt));
+            }
+            else
+            {
+                float brakeRate = InOilSlickNow ? 5.2f : 14.5f;
+                vFwd = Mathf.MoveTowards(vFwd, 0f, brakeRate * dt);
+                vLat = Mathf.Lerp(vLat, 0f, Mathf.Min(1f, (InOilSlickNow ? 2.0f : 7.8f) * dt));
+            }
+
+            _isoVel = isoFwd * vFwd + isoRight * vLat;
+            _driftIntensity01 = Mathf.Clamp01((Mathf.Abs(vLat) - 0.50f) / 2.15f);
+            _truckVel = ForestCityVectorVfx.Iso(_isoVel.x, _isoVel.y);
+            _truckFacing = ForestCityVectorVfx.Iso(isoFwd.x, isoFwd.y).normalized;
+            ForestAudioManager.SetTruckEngineState(_isoVel.magnitude / Mathf.Max(0.1f, _sim.TruckMaxMoveSpeed * 0.92f), nitroOn);
 
             Vector2 prevPos = _truckPos;
-            _truckPos += _truckVel * dt;
+            Vector2 isoPos = ForestCityVectorVfx.WorldToIso(_truckPos) + _isoVel * dt;
 
-            // 等距边界与建筑 2:1 OBB 平滑滑动碰撞（绝不穿墙也不卡死！）
-            Vector2 isoPos = ForestCityVectorVfx.WorldToIso(_truckPos);
-            isoPos.x = Mathf.Clamp(isoPos.x, -IsoClamp, IsoClamp);
-            isoPos.y = Mathf.Clamp(isoPos.y, -IsoClamp, IsoClamp);
+            // 等距边界与建筑 2:1 OBB 切向顺滑贴墙滑行（消除撞墙卡死，擦墙迸发橘色火花！）
+            bool scrapedWall = false;
+            if (isoPos.x < -IsoClamp) { isoPos.x = -IsoClamp; if (_isoVel.x < 0f) { _isoVel.x = 0f; scrapedWall = true; } }
+            else if (isoPos.x > IsoClamp) { isoPos.x = IsoClamp; if (_isoVel.x > 0f) { _isoVel.x = 0f; scrapedWall = true; } }
+            if (isoPos.y < -IsoClamp) { isoPos.y = -IsoClamp; if (_isoVel.y < 0f) { _isoVel.y = 0f; scrapedWall = true; } }
+            else if (isoPos.y > IsoClamp) { isoPos.y = IsoClamp; if (_isoVel.y > 0f) { _isoVel.y = 0f; scrapedWall = true; } }
+
             for (int i = 0; i < _solidRects.Count; i++)
             {
                 IsoSolidRect r = _solidRects[i];
@@ -1609,24 +1722,39 @@ namespace Mori.ForestSlice
                     float dvD = isoPos.y - r.v0;
                     float dvU = r.v1 - isoPos.y;
                     float m = Mathf.Min(Mathf.Min(duL, duR), Mathf.Min(dvD, dvU));
-                    if (m == duL) isoPos.x = r.u0;
-                    else if (m == duR) isoPos.x = r.u1;
-                    else if (m == dvD) isoPos.y = r.v0;
-                    else isoPos.y = r.v1;
+                    if (m == duL) { isoPos.x = r.u0; if (_isoVel.x > 0f) { _isoVel.x = 0f; scrapedWall = true; } }
+                    else if (m == duR) { isoPos.x = r.u1; if (_isoVel.x < 0f) { _isoVel.x = 0f; scrapedWall = true; } }
+                    else if (m == dvD) { isoPos.y = r.v0; if (_isoVel.y > 0f) { _isoVel.y = 0f; scrapedWall = true; } }
+                    else { isoPos.y = r.v1; if (_isoVel.y < 0f) { _isoVel.y = 0f; scrapedWall = true; } }
                 }
             }
             _truckPos = ForestCityVectorVfx.Iso(isoPos.x, isoPos.y);
 
-            // 街边抛锚车/垃圾箱轻量圆形弹开
+            // 街边抛锚车/垃圾箱切向顺滑偏转（保留切向速度不闷停！）
             for (int i = 0; i < _solidBlockers.Count; i++)
             {
                 Vector2 delta = _truckPos - _solidBlockers[i];
                 float d = delta.magnitude;
                 if (d < 1.18f && d > 0.001f)
                 {
-                    _truckPos = _solidBlockers[i] + delta / d * 1.18f;
-                    if (!nitroOn) _truckVel *= 0.72f;
+                    Vector2 pushN = delta / d;
+                    _truckPos = _solidBlockers[i] + pushN * 1.18f;
+                    Vector2 isoN = ForestCityVectorVfx.WorldToIso(pushN).normalized;
+                    float vn = Vector2.Dot(_isoVel, isoN);
+                    if (vn < 0f)
+                    {
+                        _isoVel -= isoN * vn * 1.12f;
+                        scrapedWall = true;
+                    }
                 }
+            }
+            _truckVel = ForestCityVectorVfx.Iso(_isoVel.x, _isoVel.y);
+
+            if (scrapedWall && _isoVel.magnitude > 1.8f && _wallSparkCd <= 0f)
+            {
+                _wallSparkCd = 0.14f;
+                SpawnHitSparks(_truckPos + new Vector2(0f, 0.22f), new Color(1f, 0.72f, 0.26f, 1f), 3);
+                AddTrauma(0.10f);
             }
 
             TickBarricadeCollisions(nitroOn);
@@ -1634,15 +1762,23 @@ namespace Mori.ForestSlice
             float lateralAccel = (_truckVel.x - prevVel.x) / Mathf.Max(0.001f, dt);
             _swayVel = Mathf.Lerp(_swayVel, Mathf.Clamp(-lateralAccel * 0.025f, -0.20f, 0.20f), dt * 8.5f);
 
-            // 轮胎沥青漂移胎印 & 氮气烈焰尾翼火墙
-            bool sharpTurn = Mathf.Abs(lateralAccel) > 2.2f || nitroOn || InOilSlickNow;
-            if (_truckVel.sqrMagnitude > 1.2f && sharpTurn)
+            // 轮胎沥青漂移连续双轨焦痕 + 胎烟 + 氮气烈焰尾迹！
+            bool driftingOrBoost = _driftIntensity01 > 0.24f || nitroOn || InOilSlickNow;
+            if (_isoVel.sqrMagnitude > 1.3f && driftingOrBoost)
             {
                 _skidTick -= dt;
                 if (_skidTick <= 0f)
                 {
-                    _skidTick = 0.055f;
-                    SpawnTwinSkidMarks(prevPos, _truckPos, nitroOn ? new Color(1f, 0.50f, 0.14f, 0.55f) : new Color(0.08f, 0.08f, 0.09f, 0.42f));
+                    _skidTick = nitroOn ? 0.036f : 0.042f;
+                    Color skidCol = nitroOn
+                        ? new Color(1f, 0.52f, 0.14f, 0.62f)
+                        : new Color(0.06f, 0.07f, 0.09f, Mathf.Lerp(0.32f, 0.58f, _driftIntensity01));
+                    SpawnTwinSkidMarks(prevPos, _truckPos, skidCol);
+                    if (_driftIntensity01 > 0.32f && !nitroOn)
+                    {
+                        Vector2 rearTire = _truckPos - _truckFacing * 0.72f + new Vector2(0f, 0.08f);
+                        SpawnExhaustPuff(rearTire, 0.24f + _driftIntensity01 * 0.14f, new Color(0.92f, 0.94f, 0.96f, 0.44f));
+                    }
                     if (nitroOn && RunMods.nitroFlameTrail)
                         SpawnFirePuddleAt(_truckPos - _truckFacing * 0.6f, 3.6f, 32f * _sim.MountedWeaponDamageMultiplier);
                 }
@@ -1669,16 +1805,49 @@ namespace Mori.ForestSlice
             TickVfxPools(dt);
             TickWeatherMotes(dt);
 
-            // 镜头前瞻跟随 + 撞击震屏
-            Vector3 shake = Vector3.zero;
-            if (_shakeTimer > 0f)
+            // 4. 电影级动态速度缩放 + 强前瞻构图 + Trauma² 定向震屏 + 氮气漫画速度线！
+            UpdateDynamicCamera(dt, nitroOn);
+        }
+
+        void UpdateDynamicCamera(float dt, bool nitroOn)
+        {
+            if (_cam == null) return;
+
+            _camTrauma = Mathf.Max(0f, _camTrauma - dt * 1.95f);
+            _camKickOffset = Vector2.Lerp(_camKickOffset, Vector2.zero, Mathf.Min(1f, dt * 13.5f));
+
+            float shakePow = _camTrauma * _camTrauma;
+            float nx = (Mathf.PerlinNoise(Time.time * 28f, 1.3f) * 2f - 1f) * 0.42f * shakePow;
+            float ny = (Mathf.PerlinNoise(4.7f, Time.time * 28f) * 2f - 1f) * 0.42f * shakePow;
+            Vector3 shake = new Vector3(nx + _camKickOffset.x, ny + _camKickOffset.y, 0f);
+
+            float speed01 = Mathf.Clamp01(_isoVel.magnitude / 5.4f);
+            float targetOrtho = nitroOn
+                ? 6.55f
+                : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 5.18f : Mathf.Lerp(5.32f, 6.02f, speed01));
+            _currentCamOrtho = Mathf.Lerp(_currentCamOrtho, targetOrtho, Mathf.Min(1f, dt * 3.8f));
+            _cam.orthographicSize = _currentCamOrtho;
+
+            Vector2 desiredLead = _truckVel * 0.32f + _truckFacing * (0.42f + (nitroOn ? 0.58f : 0f));
+            desiredLead = Vector2.ClampMagnitude(desiredLead, 2.20f);
+            _camLeadOffset = Vector2.Lerp(_camLeadOffset, desiredLead, Mathf.Min(1f, dt * 4.8f));
+
+            Vector3 targetCam = new Vector3(_truckPos.x + _camLeadOffset.x, _truckPos.y + 0.30f + _camLeadOffset.y, -20f) + shake;
+            _cam.transform.position = Vector3.Lerp(_cam.transform.position, targetCam, Mathf.Min(1f, dt * 9.5f));
+
+            if (_nitroSpeedLinesMr != null)
             {
-                _shakeTimer = Mathf.Max(0f, _shakeTimer - dt);
-                shake = (Vector3)(Random.insideUnitCircle * 0.14f);
+                bool showLines = nitroOn || _isoVel.magnitude > 5.8f;
+                if (_nitroSpeedLinesMr.gameObject.activeSelf != showLines)
+                    _nitroSpeedLinesMr.gameObject.SetActive(showLines);
+                if (showLines)
+                {
+                    float pulse = 0.96f + Mathf.Abs(Mathf.Sin(Time.time * 26f)) * 0.08f;
+                    _nitroSpeedLinesMr.transform.localScale = new Vector3(pulse, pulse, 1f);
+                    if (_nitroSpeedLinesMr.sharedMaterial != null)
+                        _nitroSpeedLinesMr.sharedMaterial.color = new Color(1f, 0.96f, 0.84f, nitroOn ? 0.56f : 0.28f);
+                }
             }
-            Vector2 lead = _truckVel * 0.14f;
-            Vector3 targetCam = new Vector3(_truckPos.x + lead.x, _truckPos.y + 0.52f + lead.y, -20f) + shake;
-            _cam.transform.position = Vector3.Lerp(_cam.transform.position, targetCam, dt * 8.2f);
         }
 
         Vector2 ComputeAutoPilotDirection()
@@ -1760,14 +1929,18 @@ namespace Mori.ForestSlice
                         SpawnExplosionBurst(b.pos, new Color(0.98f, 0.78f, 0.34f, 1f), 0.78f);
                         RecordGain(SurvRes.Scrap, 3 + b.reqRamTier);
                         OnCityToast?.Invoke($"前置破障铲撞碎 {b.reqRamTier} 阶路障！废铁+{3 + b.reqRamTier}");
-                        _shakeTimer = 0.18f;
+                        _toonTruckRig?.TriggerRamImpact();
+                        AddTrauma(0.32f, _truckFacing);
+                        TriggerHitStop(0.032f);
                         KillGo(b.tr.gameObject);
                         _barricades.RemoveAt(i);
                     }
                     else
                     {
                         _truckPos = b.pos + (d > 0.001f ? delta / d : Vector2.down) * 1.36f;
-                        _truckVel *= -0.35f;
+                        _isoVel *= -0.35f;
+                        _truckVel = ForestCityVectorVfx.Iso(_isoVel.x, _isoVel.y);
+                        AddTrauma(0.20f, -_truckFacing);
                         OnCityToast?.Invoke($"需【前置破障铲 Lv.{b.reqRamTier}】或【氮气/温压雷】破开路障！");
                     }
                 }
@@ -2007,12 +2180,13 @@ namespace Mori.ForestSlice
                     {
                         case TruckTurretType.TwinMg:
                         {
-                            _turretFireCd = RunMods.superGatlingEvolved ? 0.16f : 0.23f;
+                            _turretFireCd = RunMods.superGatlingEvolved ? 0.15f : 0.21f;
                             float dmg = (24f + tLv * 9f) * dmgMul * critMul;
                             int shots = 1 + RunMods.bonusTurretProjectiles;
-                            ForestAudioManager.Play(GameSfx.AtkArrow, 0.45f, 0.10f, 0.14f);
+                            ForestAudioManager.Play(GameSfx.AtkArrow, 0.46f, 0.10f, 0.12f);
                             for (int s = 0; s < shots; s++)
-                                SpawnCityProjectile("proj_arrow", from + new Vector3((s - (shots - 1) * 0.5f) * 0.14f, 0f, 0f), to, target, hitBarrel, dmg, 0f, false, isCrit, cryoProc);
+                                SpawnCityProjectile("vfx_tracer_bolt", from + new Vector3((s - (shots - 1) * 0.5f) * 0.14f, 0f, 0f), to, target, hitBarrel, dmg, 0f, false, isCrit, cryoProc);
+                            SpawnShellCasing(from, aim);
                             break;
                         }
                         case TruckTurretType.RotaryGrenade:
@@ -2094,24 +2268,24 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 4. 副驾驶英雄随车副炮 + 铁卫团圈内震退脉冲
+            // 4. 副驾驶英雄随车副炮（从车窗侧翼射出炽烈副炮曳光弹，彻底摆脱“车顶小蚂蚁”挂件）+ 铁卫团圈内震退脉冲
             HeroSpec co = _sim.GetActiveCoDriverHero();
-            if (co != null && _coDriverPuppet != null)
+            if (co != null)
             {
-                _coDriverPuppet.Tick(dt);
                 _coDriverFireCd -= dt * RunMods.coDriverRateMul;
                 if (_coDriverFireCd <= 0f)
                 {
                     StreetZombie tz = FindBestTargetZombie(5.8f);
                     if (tz != null)
                     {
-                        _coDriverFireCd = 0.52f;
-                        Vector3 from = _coDriverPuppet.Root.localPosition + new Vector3(0f, 0.28f, 0f);
+                        _coDriverFireCd = 0.50f;
+                        Vector2 sideVec = new Vector2(-_truckFacing.y, _truckFacing.x);
+                        Vector3 from = new Vector3(_truckPos.x + sideVec.x * 0.36f, _truckPos.y + 0.46f + sideVec.y * 0.20f, 0f);
                         Vector3 to = tz.tr.localPosition + new Vector3(0f, 0.28f, 0f);
-                        _coDriverPuppet.SetFacing(to.x >= from.x);
-                        _coDriverPuppet.SetMode(HeroAnimMode.Chop);
                         float coDmg = ForestSurvivalSim.GetHeroCoDriverSubGunDps(co) * 0.62f;
-                        SpawnCityProjectile(co.projKey, from, to, tz, null, coDmg, 0f, false, false, false);
+                        string coProj = string.IsNullOrEmpty(co.projKey) || co.projKey == "proj_arrow" ? "vfx_tracer_bolt" : co.projKey;
+                        SpawnCityProjectile(coProj, from, to, tz, null, coDmg, 0f, false, false, false);
+                        SpawnHitSparks(from, new Color(1f, 0.88f, 0.45f, 1f), 2);
                     }
                     else
                     {
@@ -2125,7 +2299,7 @@ namespace Mori.ForestSlice
                     if (_coDriverPulseCd <= 0f)
                     {
                         _coDriverPulseCd = 3.6f;
-                        SpawnHitSparks(_truckPos + new Vector2(0f, 0.28f), new Color(0.55f, 0.88f, 1f, 1f), 6);
+                        SpawnHitSparks(_truckPos + new Vector2(0f, 0.28f), new Color(0.55f, 0.88f, 1f, 1f), 7);
                         PushBackZombiesAround(_truckPos, 2.9f, 2.4f, ForestSurvivalSim.GetHeroCoDriverSubGunDps(co) * 0.48f);
                     }
                 }
@@ -2322,7 +2496,7 @@ namespace Mori.ForestSlice
                     {
                         SpawnExplosionBurst(m.pos, new Color(1f, 0.38f, 0.16f, 1f), 0.92f);
                         DamageZombiesInRadius(m.pos, 2.65f, m.dmg, isCrit: true);
-                        _shakeTimer = Mathf.Max(_shakeTimer, 0.16f);
+                        AddTrauma(0.28f);
                         KillGo(m.tr.gameObject);
                         _mines.RemoveAt(i);
                     }
@@ -2359,7 +2533,8 @@ namespace Mori.ForestSlice
                 {
                     SpawnExplosionBurst(v.pos, new Color(0.76f, 0.30f, 1f, 1f), 1.15f);
                     DamageZombiesInRadius(v.pos, v.pullRadius * 0.88f, v.explodeDmg, isCrit: true);
-                    _shakeTimer = 0.26f;
+                    AddTrauma(0.42f);
+                    TriggerHitStop(0.030f);
                     if (v.tr != null) KillGo(v.tr.gameObject);
                     _vortices.RemoveAt(i);
                 }
@@ -2381,7 +2556,7 @@ namespace Mori.ForestSlice
 
             float healPct = 0.02f + _sim.LeaderTalentLvs[1] * 0.006f + RunMods.orbBonusHealPct;
             TruckHp = Mathf.Min(MaxTruckHp, TruckHp + MaxTruckHp * healPct);
-            _shakeTimer = Mathf.Max(_shakeTimer, 0.16f);
+            AddTrauma(0.22f);
 
             SpawnElectricHitBurst(_truckPos + new Vector2(0f, 0.40f), 0.88f);
             string comboTag = OrbComboCount >= 2 ? $" [OVERDRIVE ×{OrbComboCount}!]" : "";
@@ -2613,7 +2788,8 @@ namespace Mori.ForestSlice
                                 {
                                     if (z.slamTargetTr != null) z.slamTargetTr.gameObject.SetActive(false);
                                     SpawnExplosionBurst(z.slamTargetPos, new Color(1f, 0.25f, 0.18f, 1f), 1.30f);
-                                    _shakeTimer = Mathf.Max(_shakeTimer, 0.25f);
+                                    AddTrauma(0.45f);
+                                    TriggerHitStop(0.032f);
                                     if (Vector2.Distance(_truckPos, z.slamTargetPos) <= 2.35f)
                                         DamageTruckArmor(34f, ignoreZoneDr: false);
                                 }
@@ -2711,22 +2887,44 @@ namespace Mori.ForestSlice
                     if (distToTruck < hitR)
                     {
                         Vector2 hitDir = (_truckVel.sqrMagnitude > 0.2f ? _truckVel.normalized : (p - _truckPos).normalized);
+                        Vector2 toZombieDir = (p - _truckPos).sqrMagnitude > 0.001f ? (p - _truckPos).normalized : _truckFacing;
+                        float frontDot = Vector2.Dot(toZombieDir, _truckFacing);
+                        float isoSpeed = _isoVel.magnitude;
 
                         if (z.frozenTimer > 0f && !z.isBoss)
                         {
                             SpawnElectricHitBurst(p + new Vector2(0f, 0.25f), 0.78f);
                             if (RunMods.cryoShotLevel > 0) RecordGain(SurvRes.Scrap, 2);
+                            _toonTruckRig?.TriggerRamImpact();
+                            AddTrauma(0.22f, hitDir);
+                            TriggerHitStop(0.024f);
                             DamageCityZombie(z, z.hp + 50f, hitDir, isCrit: true);
                         }
                         else if (nitroOn || _goldDozerTimer > 0f)
                         {
+                            _toonTruckRig?.TriggerRamImpact();
+                            AddTrauma(0.24f, hitDir);
+                            TriggerHitStop(0.022f);
                             DamageCityZombie(z, ramDmg, hitDir, isCrit: true);
-                            SpawnHitSparks(p + new Vector2(0f, 0.2f), new Color(1f, 0.85f, 0.32f, 1f), 4);
+                            SpawnHitSparks(p + new Vector2(0f, 0.2f), new Color(1f, 0.85f, 0.32f, 1f), 5);
                         }
-                        else if (!z.isBoss && _truckVel.magnitude > 2.1f && z.contactCd <= 0f)
+                        else if (!z.isBoss && !z.isBoomer && !z.isArmored && isoSpeed > 1.85f && frontDot > 0.30f && z.contactCd <= 0f)
+                        {
+                            // 正面车头高速撞击普通丧尸：零掉血！车体微压 + 24ms顿帧 + 定向震屏 + 暴击飞尸！
+                            z.contactCd = 0.42f;
+                            float boostRam = ramDmg * (1f + isoSpeed * 0.12f);
+                            _toonTruckRig?.TriggerRamImpact();
+                            AddTrauma(0.20f, hitDir);
+                            TriggerHitStop(0.022f);
+                            ForestAudioManager.Play(GameSfx.TruckRam, 0.70f, 0.08f, 0.10f);
+                            SpawnHitSparks(p + new Vector2(0f, 0.22f), new Color(1f, 0.82f, 0.28f, 1f), 5);
+                            DamageCityZombie(z, boostRam, hitDir, isCrit: isoSpeed > 3.5f);
+                        }
+                        else if (!z.isBoss && isoSpeed > 2.1f && z.contactCd <= 0f)
                         {
                             z.contactCd = 0.45f;
                             DamageTruckArmor(z.isBoomer ? 16f : 4.2f, ignoreZoneDr: false);
+                            _toonTruckRig?.TriggerRamImpact();
                             DamageCityZombie(z, ramDmg, hitDir, isCrit: false);
                             if (IsSettling) return;
                         }
@@ -2749,11 +2947,30 @@ namespace Mori.ForestSlice
                 else
                 {
                     z.launchT += dt;
-                    z.tr.localPosition += z.launchVel * dt;
-                    z.launchVel.y -= 10.5f * dt;
-                    float fadeAlpha = 1f - Mathf.Clamp01((z.launchT - 0.35f) / 0.35f);
-                    z.puppet?.TickRagdoll(dt, fadeAlpha);
-                    if (z.launchT >= 0.70f)
+                    z.ragdollGroundPos += z.ragdollHorizVel * dt;
+                    z.ragdollHorizVel = Vector2.Lerp(z.ragdollHorizVel, Vector2.zero, Mathf.Min(1f, dt * 1.4f));
+                    z.ragdollHeight += z.ragdollVelZ * dt;
+                    z.ragdollVelZ -= 15.5f * dt;
+                    if (z.ragdollHeight <= 0f)
+                    {
+                        z.ragdollHeight = 0f;
+                        if (!z.ragdollBounced)
+                        {
+                            z.ragdollBounced = true;
+                            z.ragdollVelZ = 1.9f;
+                            z.ragdollHorizVel *= 0.48f;
+                            SpawnExhaustPuff(z.ragdollGroundPos, 0.26f, new Color(0.60f, 0.58f, 0.54f, 0.46f));
+                        }
+                        else
+                        {
+                            z.ragdollVelZ = 0f;
+                            z.ragdollHorizVel *= 0.65f;
+                        }
+                    }
+                    z.tr.localPosition = new Vector3(z.ragdollGroundPos.x, z.ragdollGroundPos.y, 0f);
+                    float fadeAlpha = 1f - Mathf.Clamp01((z.launchT - 0.42f) / 0.34f);
+                    z.puppet?.TickRagdoll(dt, fadeAlpha, z.ragdollHeight, z.ragdollSpinDir);
+                    if (z.launchT >= 0.76f)
                     {
                         if (z.slamTargetTr != null) KillGo(z.slamTargetTr.gameObject);
                         if (z.hpBarRoot != null) KillGo(z.hpBarRoot.gameObject);
@@ -2831,25 +3048,36 @@ namespace Mori.ForestSlice
 
         void SpawnCityProjectile(string spKey, Vector3 fromPos, Vector3 toPos, StreetZombie targetZ, Transform targetBarrel, float dmg, float splashR, bool spin, bool isCrit, bool cryoProc)
         {
+            bool isTracerBolt = spKey == "vfx_tracer_bolt";
             var go = new GameObject("CityProj_" + spKey);
             go.transform.SetParent(_arenaRoot.transform, false);
             go.transform.localPosition = fromPos;
-            go.transform.localScale = new Vector3(splashR > 0f ? 0.52f : 0.68f, splashR > 0f ? 0.52f : 0.68f, 1f);
+            go.transform.localScale = isTracerBolt
+                ? new Vector3(isCrit ? 1.15f : 0.94f, isCrit ? 0.72f : 0.56f, 1f)
+                : new Vector3(splashR > 0f ? 0.54f : 0.68f, splashR > 0f ? 0.54f : 0.68f, 1f);
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = ForestArt.Get(spKey, () => ForestArt.Get("proj_arrow", ForestPlaceholderArt.LogPile));
+            if (isTracerBolt && _tracerBoltSprite != null)
+            {
+                sr.sprite = _tracerBoltSprite;
+                sr.color = cryoProc ? new Color(0.55f, 0.96f, 1f, 1f) : (isCrit ? new Color(1f, 0.96f, 0.45f, 1f) : new Color(1f, 0.76f, 0.24f, 1f));
+            }
+            else
+            {
+                sr.sprite = ForestArt.Get(spKey, () => _tracerBoltSprite ?? ForestArt.Get("proj_arrow", ForestPlaceholderArt.LogPile));
+            }
             sr.sortingOrder = 9500;
             Vector3 dir = toPos - fromPos;
             float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
             go.transform.localRotation = Quaternion.Euler(0f, 0f, ang);
 
-            // 发光曳光弹尾迹！
+            // 高辨识度发光曳光弹尾迹！
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = true;
             lr.sharedMaterial = ForestCityVectorVfx.GetAdditiveMaterial();
             lr.sortingOrder = 9480;
-            lr.startWidth = splashR > 0f ? 0.14f : 0.08f;
-            lr.endWidth = 0.01f;
-            Color trCol = cryoProc ? new Color(0.45f, 0.92f, 1f, 0.9f) : (isCrit ? new Color(1f, 0.86f, 0.25f, 0.95f) : new Color(1f, 0.78f, 0.36f, 0.82f));
+            lr.startWidth = splashR > 0f ? 0.16f : (isTracerBolt ? (isCrit ? 0.18f : 0.14f) : 0.10f);
+            lr.endWidth = 0.015f;
+            Color trCol = cryoProc ? new Color(0.45f, 0.95f, 1f, 0.95f) : (isCrit ? new Color(1f, 0.90f, 0.30f, 1f) : new Color(1f, 0.64f, 0.18f, 0.92f));
             lr.startColor = trCol;
             lr.endColor = new Color(trCol.r, trCol.g, trCol.b, 0f);
             lr.positionCount = 2;
@@ -2871,7 +3099,34 @@ namespace Mori.ForestSlice
                 isCrit = isCrit,
                 cryoProc = cryoProc,
                 t = 0f,
-                dur = Mathf.Clamp(dir.magnitude / 13.5f, 0.09f, 0.25f),
+                dur = Mathf.Clamp(dir.magnitude / (isTracerBolt ? 16.5f : 13.5f), 0.08f, 0.24f),
+            });
+        }
+
+        void SpawnShellCasing(Vector3 origin, Vector2 fireDir)
+        {
+            if (_arenaRoot == null || _shellCasingSprite == null || _puffs.Count > 82) return;
+            Vector2 n = fireDir.sqrMagnitude > 0.01f ? fireDir.normalized : Vector2.right;
+            Vector2 ejectDir = new Vector2(-n.y, n.x) * ((_rng.Next(0, 2) == 0 ? 1f : -1f) * (1.2f + (float)_rng.NextDouble() * 0.9f));
+            var go = new GameObject("BrassShell");
+            go.transform.SetParent(_arenaRoot.transform, false);
+            go.transform.localPosition = origin;
+            go.transform.localRotation = Quaternion.Euler(0f, 0f, (float)_rng.NextDouble() * 360f);
+            go.transform.localScale = new Vector3(0.32f, 0.32f, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = _shellCasingSprite;
+            Color brass = new Color(1f, 0.84f, 0.34f, 0.95f);
+            sr.color = brass;
+            sr.sortingOrder = 9520;
+            _puffs.Add(new PuffFx
+            {
+                tr = go.transform,
+                sr = sr,
+                life = 0.28f,
+                maxLife = 0.28f,
+                vel = new Vector3(ejectDir.x, ejectDir.y + 1.15f, 0f),
+                growRate = -0.35f,
+                tint = brass,
             });
         }
 
@@ -2937,7 +3192,8 @@ namespace Mori.ForestSlice
             if (bt == null) { _barrels.RemoveAt(idx); return; }
             Vector2 bp = bt.localPosition;
             SpawnExplosionBurst(bp, new Color(1f, 0.48f, 0.14f, 1f), 1.25f);
-            _shakeTimer = 0.26f;
+            AddTrauma(0.48f, (bp - _truckPos).normalized);
+            TriggerHitStop(0.036f);
             float radius = 3.4f * (1f + _sim.LeaderTalentLvs[0] * 0.05f) * (RunMods.barrelPowerMul > 1.2f ? 1.35f : 1f);
             DamageZombiesInRadius(bp, radius, 235f * _sim.MountedWeaponDamageMultiplier * RunMods.barrelPowerMul, isCrit: true);
             DestroyBarricadesInRadius(bp, 2.5f, 99);
@@ -3016,7 +3272,7 @@ namespace Mori.ForestSlice
             float finalDmg = Mathf.Max(1.5f, rawDmg * mul);
             TruckHp = Mathf.Max(0f, TruckHp - finalDmg);
             _truckHitFlash = 0.16f;
-            _shakeTimer = Mathf.Max(_shakeTimer, 0.14f);
+            AddTrauma(0.24f);
             SpawnHitSparks(_truckPos + new Vector2(0f, 0.25f), new Color(1f, 0.42f, 0.28f, 1f), 4);
 
             if (TruckHp <= 0f && !IsSettling)
@@ -3029,10 +3285,17 @@ namespace Mori.ForestSlice
             z.launched = true;
             z.launchT = 0f;
             z.launchVel = new Vector3(dir.x * 5.8f, Mathf.Abs(dir.y) * 2.6f + 4.4f, 0f);
+            z.ragdollGroundPos = z.tr != null ? (Vector2)z.tr.localPosition : _truckPos;
+            z.ragdollHorizVel = (dir.sqrMagnitude > 0.01f ? dir.normalized : Vector2.right) * (z.isBoss ? 3.4f : 5.4f);
+            z.ragdollHeight = 0.10f;
+            z.ragdollVelZ = z.isBoss ? 3.2f : 4.8f;
+            z.ragdollSpinDir = dir.x >= 0f ? -1f : 1f;
+            z.ragdollBounced = false;
             if (z.slamTargetTr != null) z.slamTargetTr.gameObject.SetActive(false);
             if (z.hpBarRoot != null) z.hpBarRoot.gameObject.SetActive(false);
-            z.puppet?.HideCastShadow();
-            _shakeTimer = Mathf.Max(_shakeTimer, 0.10f);
+            // 不再隐藏投影：让阴影贴地跟随抛物线轨迹，彻底告别“悬空浮尸”！
+            AddTrauma(z.isBoss ? 0.52f : 0.14f, dir);
+            if (z.isBoss) TriggerHitStop(0.042f);
 
             KillStreak++;
             KillStreakTimer = 4.2f;
@@ -3127,7 +3390,7 @@ namespace Mori.ForestSlice
                 _headlightPivotTr.localRotation = Quaternion.Euler(0f, 0f, hAng);
             }
 
-            // 3. 贴合 2:1 地面压扁透视的车头破风流线与排气管喷射火舌
+            // 3. 贴合 2:1 地面压扁透视的车头破风冲击波与排气管喷射火舌（彻底杜绝青×黄染绿爪！）
             bool boostVis = NitroActiveTimer > 0f || _goldDozerTimer > 0f;
             float fAng = Mathf.Atan2(_truckFacing.y, _truckFacing.x) * Mathf.Rad2Deg;
             if (_nitroWindPivotTr != null)
@@ -3135,13 +3398,24 @@ namespace Mori.ForestSlice
                 _nitroWindPivotTr.gameObject.SetActive(boostVis);
                 if (boostVis)
                 {
-                    _nitroWindPivotTr.localPosition = _truckPos + _truckFacing * 1.02f + new Vector2(0f, 0.12f);
+                    // 紧贴车头防撞梁前端并压扁透视，不再悬空伸出车头一大截！
+                    _nitroWindPivotTr.localPosition = _truckPos + _truckFacing * 0.78f + new Vector2(0f, 0.10f);
                     _nitroWindPivotTr.localRotation = Quaternion.Euler(0f, 0f, fAng);
-                    float wPulse = 0.84f + Mathf.Abs(Mathf.Sin(Time.time * 24f)) * 0.14f;
-                    _nitroWindPivotTr.localScale = new Vector3(wPulse, wPulse * 0.65f, 1f);
+                    float wPulse = 0.72f + Mathf.Abs(Mathf.Sin(Time.time * 26f)) * 0.10f;
+                    _nitroWindPivotTr.localScale = new Vector3(wPulse * 0.85f, wPulse * 0.62f, 1f);
                     if (_nitroWindSr != null)
                     {
-                        _nitroWindSr.color = _goldDozerTimer > 0f ? new Color(1f, 0.90f, 0.36f, 0.86f) : new Color(1f, 1f, 1f, 0.84f);
+                        // 黄金推土铲改用星芒暖金流光，氮气保留干净冷白青色（绝不拿青图乘黄染成绿色！）
+                        if (_goldDozerTimer > 0f)
+                        {
+                            _nitroWindSr.sprite = _muzzleStarSprite;
+                            _nitroWindSr.color = new Color(1f, 0.84f, 0.28f, 0.72f);
+                        }
+                        else
+                        {
+                            _nitroWindSr.sprite = ForestArt.Get("vfx_nitro_wind", () => _muzzleStarSprite);
+                            _nitroWindSr.color = new Color(0.86f, 0.97f, 1f, 0.68f);
+                        }
                         _nitroWindSr.sortingOrder = baseSort + 16;
                     }
                 }
@@ -3509,7 +3783,12 @@ namespace Mori.ForestSlice
                 fp.t += dt / Mathf.Max(0.15f, fp.dur);
                 if (fp.t >= 1f || fp.tr == null)
                 {
-                    if (fp.tr != null) KillGo(fp.tr.gameObject);
+                    if (fp.tr != null)
+                    {
+                        _toonTruckRig?.TriggerCargoSlamDip(0.16f);
+                        SpawnHitSparks(_truckPos - _truckFacing * 0.34f + new Vector2(0f, 0.38f), new Color(1f, 0.88f, 0.36f, 1f), 2);
+                        KillGo(fp.tr.gameObject);
+                    }
                     _flyingParcels.RemoveAt(i);
                     continue;
                 }
@@ -3626,6 +3905,56 @@ namespace Mori.ForestSlice
                 tex.Apply();
                 _muzzleStarSprite = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 64f, 0, SpriteMeshType.FullRect);
             }
+
+            if (_tracerBoltSprite == null)
+            {
+                // 高对比度美漫热核曳光弹头（白热核心 + 烈焰橙外晕，彻底取代木箭！）
+                const int W = 64, H = 16;
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[W * H];
+                for (int y = 0; y < H; y++)
+                {
+                    float ny = (y + 0.5f - H * 0.5f) / (H * 0.5f);
+                    for (int x = 0; x < W; x++)
+                    {
+                        float nx = (x + 0.5f) / W; // 0=tail, 1=nose
+                        float taper = nx > 0.72f ? Mathf.Clamp01((1f - nx) / 0.28f) : Mathf.Clamp01(nx / 0.72f);
+                        float radial = Mathf.Abs(ny) / Mathf.Max(0.14f, taper);
+                        float outer = Mathf.Clamp01(1f - radial);
+                        float core = Mathf.Clamp01(1f - radial * 2.1f) * Mathf.Clamp01(nx * 1.4f);
+                        byte r = 255;
+                        byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(130f, 252f, core));
+                        byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(26f, 224f, core));
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Pow(outer, 0.85f) * 255f);
+                        px[y * W + x] = new Color32(r, g, b, a);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply();
+                _tracerBoltSprite = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.70f, 0.5f), 64f, 0, SpriteMeshType.FullRect);
+            }
+
+            if (_shellCasingSprite == null)
+            {
+                // 抛壳黄铜弹壳（16x8，附带深褐漫画描边！）
+                const int W = 16, H = 8;
+                var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[W * H];
+                for (int y = 0; y < H; y++)
+                {
+                    for (int x = 0; x < W; x++)
+                    {
+                        bool edge = x == 0 || x == W - 1 || y == 0 || y == H - 1;
+                        bool rim = x <= 2;
+                        if (edge) px[y * W + x] = new Color32(36, 26, 16, 255);
+                        else if (rim) px[y * W + x] = new Color32(215, 152, 46, 255);
+                        else px[y * W + x] = y >= 4 ? new Color32(255, 224, 108, 255) : new Color32(228, 172, 54, 255);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply();
+                _shellCasingSprite = Sprite.Create(tex, new Rect(0, 0, W, H), new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect);
+            }
         }
 
         static void KillGo(GameObject go)
@@ -3639,6 +3968,7 @@ namespace Mori.ForestSlice
         {
             _toonTruckRig?.Cleanup();
             if (_atmosphereOverlayGo != null) { KillGo(_atmosphereOverlayGo); _atmosphereOverlayGo = null; }
+            if (_nitroSpeedLinesMr != null) { KillGo(_nitroSpeedLinesMr.gameObject); _nitroSpeedLinesMr = null; }
             for (int i = 0; i < _projectiles.Count; i++) if (_projectiles[i].tr != null) KillGo(_projectiles[i].tr.gameObject);
             _projectiles.Clear();
             if (_coDriverPuppet != null && _coDriverPuppet.Root != null) KillGo(_coDriverPuppet.Root.gameObject);

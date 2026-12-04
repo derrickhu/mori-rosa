@@ -227,8 +227,22 @@ namespace Mori.ForestSlice
         }
 
         const int RtResolution = 512;
+        public enum TruckVisualMode
+        {
+            Auto = 0,
+            Procedural3D = 1,
+            Model3D_B1 = 2,
+            Turntable32_B2 = 3,
+        }
+
+        public static TruckVisualMode PreferredVisualMode = TruckVisualMode.Auto;
+        public TruckVisualMode ActiveVisualMode { get; private set; } = TruckVisualMode.Procedural3D;
+
         const float RigOrthoSize = 1.88f;
         public const float DisplayWorldSize = 3.16f; // 紧凑精炼比例，完美契合做旧停车位与车道宽度！
+        const int TurntableCols = 8;
+        const int TurntableRows = 4;
+        const int TurntableFrames = TurntableCols * TurntableRows; // 32 方向 (11.25° 步进)
 
         static Texture2D _trimTex;
         static Shader _toonShader;
@@ -238,8 +252,14 @@ namespace Mori.ForestSlice
         Camera _rigCam;
         RenderTexture _rt;
         Material _toonMat;
+        Material _modelToonMat;
+        Material _turretToonMat;
         Material _displayMat;
         MeshRenderer _displayQuadMr;
+        Mesh _displayQuadMesh;
+        readonly List<Mesh> _clonedModelMeshes = new List<Mesh>(8);
+        bool _useTurntable2D;
+        int _lastTurntableFrame = -1;
 
         Transform _isoStage;
         Transform _yawRoot;
@@ -262,8 +282,22 @@ namespace Mori.ForestSlice
         float _bodyPitchDeg;
         float _turretWorldYawDeg = -135f;
         Vector2 _lastVel;
+        float _cargoSlamDip;
+        float _ramSquashTimer;
 
         public Transform DisplayTransform => _displayQuadMr != null ? _displayQuadMr.transform : null;
+
+        /// <summary>物资飞入货斗瞬间触发一次弹簧下沉回弹，强化“收货入箱”触感。</summary>
+        public void TriggerCargoSlamDip(float intensity = 0.22f)
+        {
+            _cargoSlamDip = Mathf.Clamp(_cargoSlamDip + intensity, 0f, 0.34f);
+        }
+
+        /// <summary>正面高能撞击丧尸瞬间触发一次车体弹性微压，增强撞击重量感。</summary>
+        public void TriggerRamImpact()
+        {
+            _ramSquashTimer = 0.14f;
+        }
 
         public void Build(
             Transform arenaParent,
@@ -273,8 +307,41 @@ namespace Mori.ForestSlice
             TruckSideWeaponType sideWeapon)
         {
             Cleanup();
-
             EnsureStaticResources();
+
+            // visualTier 为 0/1/2，对应 1/2/3 阶战车资产 (truck_t1 / truck_t2 / truck_t3)
+            int clampedTier = Mathf.Clamp(visualTier + 1, 1, 3);
+            GameObject externalModelPrefab = null;
+            Texture2D turntableTex = null;
+
+            if (PreferredVisualMode == TruckVisualMode.Auto || PreferredVisualMode == TruckVisualMode.Model3D_B1)
+            {
+                externalModelPrefab = Resources.Load<GameObject>("Models/truck_t" + clampedTier + "_comic")
+                    ?? Resources.Load<GameObject>("Models/truck_t1_comic");
+            }
+            if (PreferredVisualMode == TruckVisualMode.Auto || PreferredVisualMode == TruckVisualMode.Turntable32_B2)
+            {
+                turntableTex = Resources.Load<Texture2D>("ForestArt/truck_t" + clampedTier + "_turntable32")
+                    ?? Resources.Load<Texture2D>("ForestArt/truck_t1_turntable32");
+            }
+
+            if (PreferredVisualMode == TruckVisualMode.Turntable32_B2 && turntableTex != null)
+            {
+                BuildTurntable2DDisplay(arenaParent, turntableTex);
+                ActiveVisualMode = TruckVisualMode.Turntable32_B2;
+                return;
+            }
+            if (PreferredVisualMode == TruckVisualMode.Auto && externalModelPrefab == null && turntableTex != null)
+            {
+                BuildTurntable2DDisplay(arenaParent, turntableTex);
+                ActiveVisualMode = TruckVisualMode.Turntable32_B2;
+                return;
+            }
+
+            bool useExternalModel = (PreferredVisualMode == TruckVisualMode.Model3D_B1 || PreferredVisualMode == TruckVisualMode.Auto)
+                && externalModelPrefab != null;
+            ActiveVisualMode = useExternalModel ? TruckVisualMode.Model3D_B1 : TruckVisualMode.Procedural3D;
+            _useTurntable2D = false;
 
             // 1. 512x512 4xMSAA 离屏 RenderTexture（透明底预乘 Alpha 合成）
             _rt = new RenderTexture(RtResolution, RtResolution, 16, RenderTextureFormat.ARGB32)
@@ -323,7 +390,10 @@ namespace Mori.ForestSlice
             _yawRoot.SetParent(_isoStage, false);
             _yawInitialized = false;
 
-            BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
+            if (useExternalModel)
+                BuildExternalModelWarTruck(externalModelPrefab, clampedTier, turretType);
+            else
+                BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
 
             // 4. 主战场等大显示面片（完美融入 SpriteRenderer Y-Sort 队列！）
             var dispGo = new GameObject("PlayerWarTruck_3DDisplay");
@@ -335,25 +405,228 @@ namespace Mori.ForestSlice
 
             float hs = DisplayWorldSize * 0.5f;
             // 微抬中心点对齐车轮接地面 (+0.34f 对应 _rigCam.localPosition.y)
-            var qMesh = new Mesh { name = "TruckDisplayQuad" };
-            qMesh.vertices = new[]
+            _displayQuadMesh = new Mesh { name = "TruckDisplayQuad" };
+            _displayQuadMesh.vertices = new[]
             {
                 new Vector3(-hs, -hs + 0.34f, 0f),
                 new Vector3(-hs,  hs + 0.34f, 0f),
                 new Vector3( hs,  hs + 0.34f, 0f),
                 new Vector3( hs, -hs + 0.34f, 0f),
             };
-            qMesh.uv = new[]
+            _displayQuadMesh.uv = new[]
             {
                 new Vector2(0f, 0f),
                 new Vector2(0f, 1f),
                 new Vector2(1f, 1f),
                 new Vector2(1f, 0f),
             };
-            qMesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
-            qMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            qMesh.RecalculateBounds();
-            mf.sharedMesh = qMesh;
+            _displayQuadMesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            _displayQuadMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            _displayQuadMesh.RecalculateBounds();
+            mf.sharedMesh = _displayQuadMesh;
+        }
+
+        void BuildTurntable2DDisplay(Transform arenaParent, Texture2D turntableTex)
+        {
+            _useTurntable2D = true;
+            _yawInitialized = false;
+            _lastTurntableFrame = -1;
+
+            var dispGo = new GameObject("PlayerWarTruck_Turntable32");
+            dispGo.transform.SetParent(arenaParent, false);
+            var mf = dispGo.AddComponent<MeshFilter>();
+            _displayQuadMr = dispGo.AddComponent<MeshRenderer>();
+            Shader spriteShader = Shader.Find("Sprites/Default") ?? _premulShader;
+            _displayMat = new Material(spriteShader) { mainTexture = turntableTex, color = Color.white };
+            _displayQuadMr.sharedMaterial = _displayMat;
+
+            float hs = DisplayWorldSize * 0.52f;
+            _displayQuadMesh = new Mesh { name = "TruckTurntableQuad" };
+            _displayQuadMesh.vertices = new[]
+            {
+                new Vector3(-hs, -hs + 0.34f, 0f),
+                new Vector3(-hs,  hs + 0.34f, 0f),
+                new Vector3( hs,  hs + 0.34f, 0f),
+                new Vector3( hs, -hs + 0.34f, 0f),
+            };
+            _displayQuadMesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f / TurntableRows),
+                new Vector2(1f / TurntableCols, 1f / TurntableRows),
+                new Vector2(1f / TurntableCols, 0f),
+            };
+            _displayQuadMesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            _displayQuadMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            _displayQuadMesh.RecalculateBounds();
+            mf.sharedMesh = _displayQuadMesh;
+        }
+
+        void BuildExternalModelWarTruck(GameObject modelPrefab, int tier, TruckTurretType turretType)
+        {
+            _suspBody = new GameObject("SuspensionBody_External3D").transform;
+            _suspBody.SetParent(_yawRoot, false);
+            _suspBody.localPosition = new Vector3(0f, 0.24f, 0f);
+
+            var inst = Object.Instantiate(modelPrefab, _suspBody, false);
+            inst.name = "TruckComicModel_B1";
+            inst.transform.localPosition = Vector3.zero;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one;
+
+            Texture2D overrideAlbedo = Resources.Load<Texture2D>("Models/truck_t" + tier + "_comic_albedo")
+                ?? Resources.Load<Texture2D>("Models/truck_t1_comic_albedo");
+
+            var renderers = inst.GetComponentsInChildren<MeshRenderer>(true);
+            Texture mainTex = overrideAlbedo;
+            if (mainTex == null)
+            {
+                foreach (var mr in renderers)
+                {
+                    if (mr != null && mr.sharedMaterial != null && mr.sharedMaterial.mainTexture != null)
+                    {
+                        mainTex = mr.sharedMaterial.mainTexture;
+                        break;
+                    }
+                }
+            }
+
+            _modelToonMat = new Material(_toonShader)
+            {
+                name = "CityToonExternalTruckMat",
+                mainTexture = mainTex != null ? mainTex : Texture2D.whiteTexture,
+            };
+            _modelToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
+            _modelToonMat.SetFloat("_OutlineWidth", 0.025f);
+            _modelToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+
+            // 用局部网格包围盒精确归一化（避免被 _isoStage 30° 俯仰扭曲包围盒！），并烘焙平滑法线到 Tangent 防止描边炸裂
+            Bounds localBounds = default;
+            bool hasBounds = false;
+            var filters = inst.GetComponentsInChildren<MeshFilter>(true);
+            foreach (var mf in filters)
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                Mesh cloned = BakeSmoothOutlineNormals(mf.sharedMesh);
+                _clonedModelMeshes.Add(cloned);
+                mf.sharedMesh = cloned;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = _modelToonMat;
+
+                Bounds b = cloned.bounds;
+                if (!hasBounds) { localBounds = b; hasBounds = true; }
+                else localBounds.Encapsulate(b);
+            }
+
+            if (hasBounds)
+            {
+                Vector3 sz = localBounds.size;
+                float maxHoriz = Mathf.Max(0.01f, Mathf.Max(sz.x, sz.z));
+                float scale = 2.48f / maxHoriz;
+                inst.transform.localScale = Vector3.one * scale;
+                inst.transform.localPosition = new Vector3(
+                    -localBounds.center.x * scale,
+                    -0.22f - localBounds.min.y * scale,
+                    -localBounds.center.z * scale);
+            }
+
+            // 在货斗炮台架位挂载可 360° 独立旋转索敌 + 后坐力回弹的 AI-3D 漫画炮塔（双联机枪 / 加特林榴弹）！
+            MountExternalComicTurret(tier, turretType);
+        }
+
+        void MountExternalComicTurret(int tier, TruckTurretType turretType)
+        {
+            string resKey = turretType == TruckTurretType.RotaryGrenade ? "Models/turret_grenade_comic"
+                          : (turretType == TruckTurretType.TwinMg ? "Models/turret_mg_comic" : null);
+            GameObject turretPrefab = !string.IsNullOrEmpty(resKey) ? Resources.Load<GameObject>(resKey) : null;
+            if (turretPrefab == null) return;
+
+            _turretYawPivot = new GameObject("ExternalTurretYawPivot").transform;
+            _turretYawPivot.SetParent(_suspBody, false);
+            // 货斗炮座精准坐标：T1/T2/T3 后斗均敞开且抬高至行李架/挡风玻璃上方，360° 旋转完整露出枪管与弹链！
+            float mountY = tier == 1 ? 0.78f : (tier == 2 ? 0.62f : 0.64f);
+            float mountZ = tier == 1 ? -0.60f : -0.62f;
+            _turretYawPivot.localPosition = new Vector3(0f, mountY, mountZ);
+
+            _turretRecoilNode = new GameObject("ExternalTurretRecoil").transform;
+            _turretRecoilNode.SetParent(_turretYawPivot, false);
+
+            var tInst = Object.Instantiate(turretPrefab, _turretRecoilNode, false);
+            tInst.name = "ComicTurretModel_B1";
+            tInst.transform.localPosition = Vector3.zero;
+            tInst.transform.localRotation = Quaternion.identity;
+
+            Texture2D tAlbedo = Resources.Load<Texture2D>(resKey + "_albedo");
+            _turretToonMat = new Material(_toonShader)
+            {
+                name = "CityToonExternalTurretMat",
+                mainTexture = tAlbedo != null ? tAlbedo : Texture2D.whiteTexture,
+            };
+            _turretToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
+            _turretToonMat.SetFloat("_OutlineWidth", 0.022f);
+            _turretToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+
+            Bounds tb = default;
+            bool hasTb = false;
+            foreach (var mf in tInst.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                Mesh cloned = BakeSmoothOutlineNormals(mf.sharedMesh);
+                _clonedModelMeshes.Add(cloned);
+                mf.sharedMesh = cloned;
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr != null) mr.sharedMaterial = _turretToonMat;
+                if (!hasTb) { tb = cloned.bounds; hasTb = true; }
+                else tb.Encapsulate(cloned.bounds);
+            }
+            if (hasTb)
+            {
+                float maxDim = Mathf.Max(0.01f, Mathf.Max(tb.size.x, tb.size.z));
+                float sc = 0.82f / maxDim;
+                tInst.transform.localScale = Vector3.one * sc;
+                tInst.transform.localPosition = new Vector3(-tb.center.x * sc, -tb.min.y * sc, -tb.center.z * sc);
+            }
+        }
+
+        static Mesh BakeSmoothOutlineNormals(Mesh src)
+        {
+            var mesh = Object.Instantiate(src);
+            mesh.name = src.name + "_ComicSmooth";
+            var verts = mesh.vertices;
+            var normals = mesh.normals;
+            if (normals == null || normals.Length != verts.Length)
+            {
+                mesh.RecalculateNormals();
+                normals = mesh.normals;
+            }
+            var avgMap = new Dictionary<Vector3Int, Vector3>(verts.Length);
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var k = new Vector3Int(
+                    Mathf.RoundToInt(verts[i].x * 1000f),
+                    Mathf.RoundToInt(verts[i].y * 1000f),
+                    Mathf.RoundToInt(verts[i].z * 1000f));
+                if (avgMap.TryGetValue(k, out var acc)) avgMap[k] = acc + normals[i];
+                else avgMap[k] = normals[i];
+            }
+            var tangents = new Vector4[verts.Length];
+            var colors = new Color32[verts.Length];
+            var uv2 = new Vector2[verts.Length];
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var k = new Vector3Int(
+                    Mathf.RoundToInt(verts[i].x * 1000f),
+                    Mathf.RoundToInt(verts[i].y * 1000f),
+                    Mathf.RoundToInt(verts[i].z * 1000f));
+                Vector3 sn = avgMap[k].sqrMagnitude > 1e-6f ? avgMap[k].normalized : normals[i];
+                tangents[i] = new Vector4(sn.x, sn.y, sn.z, 1f);
+                colors[i] = new Color32(255, 255, 255, 220);
+                uv2[i] = new Vector2(0f, 0.25f);
+            }
+            mesh.tangents = tangents;
+            mesh.colors32 = colors;
+            mesh.uv2 = uv2;
+            return mesh;
         }
 
         void BuildThreeDimensionalWarTruck(int tier, int frontRamLv, TruckTurretType turret, TruckSideWeaponType sideWeapon)
@@ -620,14 +893,14 @@ namespace Mori.ForestSlice
             bool shieldOn,
             bool nitroOn)
         {
-            if (_displayQuadMr == null || _yawRoot == null) return;
+            if (_displayQuadMr == null) return;
+            if (!_useTurntable2D && _yawRoot == null) return;
 
             _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y, 0f);
             _displayQuadMr.sortingOrder = sortingOrder;
 
-            // 1. 屏幕 2:1 方向 (fx, fy) 精确逆投影为 3D 地面航向 (fx, 0, fy * 2f)
-            Vector2 dir2D = truckVel.sqrMagnitude > 0.06f ? truckVel.normalized : truckFacing;
-            if (dir2D.sqrMagnitude < 0.001f) dir2D = new Vector2(-0.85f, -0.42f).normalized;
+            // 1. 屏幕 2:1 车头朝向 (truckFacing) 精确逆投影为 3D 车身航向，让漂移侧滑角 (Drift Slip) 清晰可见！
+            Vector2 dir2D = truckFacing.sqrMagnitude > 0.04f ? truckFacing.normalized : (truckVel.sqrMagnitude > 0.06f ? truckVel.normalized : new Vector2(-0.85f, -0.42f).normalized);
             Vector3 dir3D = new Vector3(dir2D.x, 0f, dir2D.y * 2.0f).normalized;
             float targetYaw = Mathf.Atan2(dir3D.x, dir3D.z) * Mathf.Rad2Deg;
 
@@ -639,37 +912,65 @@ namespace Mori.ForestSlice
                 _yawInitialized = true;
             }
             float prevYaw = _currentYawDeg;
-            _currentYawDeg = Mathf.SmoothDampAngle(_currentYawDeg, targetYaw, ref _yawVel, nitroOn ? 0.055f : 0.082f, 720f, Mathf.Max(0.001f, dt));
+            _currentYawDeg = Mathf.SmoothDampAngle(_currentYawDeg, targetYaw, ref _yawVel, nitroOn ? 0.040f : 0.056f, 840f, Mathf.Max(0.001f, dt));
+
+            if (_useTurntable2D)
+            {
+                SyncTurntable2DFrame(dt, truckWorldPos, truckVel, hitFlash, goldDozer, shieldOn, nitroOn);
+                return;
+            }
+
             _yawRoot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
 
-            // 2. 前双轮 Ackermann 转向偏角（转向差角直接驱动前轮左右摆头！）
+            // 2. 前双轮 Ackermann 转向 + 漂移反打方向偏角（同时响应转向角速度与车尾侧滑！）
             float yawDelta = Mathf.DeltaAngle(prevYaw, targetYaw);
-            float wantSteer = Mathf.Clamp(yawDelta * 1.35f, -30f, 30f);
-            _steerVisualDeg = Mathf.Lerp(_steerVisualDeg, wantSteer, Mathf.Min(1f, dt * 14f));
+            float driftSteer = 0f;
+            if (truckVel.sqrMagnitude > 0.35f)
+            {
+                Vector3 vel3D = new Vector3(truckVel.x, 0f, truckVel.y * 2.0f).normalized;
+                float velYaw = Mathf.Atan2(vel3D.x, vel3D.z) * Mathf.Rad2Deg;
+                driftSteer = Mathf.Clamp(Mathf.DeltaAngle(_currentYawDeg, velYaw) * 0.45f, -18f, 18f);
+            }
+            float wantSteer = Mathf.Clamp(yawDelta * 1.45f + driftSteer, -34f, 34f);
+            _steerVisualDeg = Mathf.Lerp(_steerVisualDeg, wantSteer, Mathf.Min(1f, dt * 16f));
             for (int i = 0; i < 2; i++)
                 if (_wheelSteerPivots[i] != null)
                     _wheelSteerPivots[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg, 0f);
 
             // 3. 四轮真实滚动角速度（车轮沿 +Z 前进对应绕 +X 正向滚动）
             float speed3D = new Vector2(truckVel.x, truckVel.y * 2.0f).magnitude;
-            _wheelSpinDeg = (_wheelSpinDeg + speed3D * 240f * dt) % 360f;
+            _wheelSpinDeg = (_wheelSpinDeg + speed3D * 255f * dt) % 360f;
             for (int w = 0; w < 4; w++)
                 if (_wheelSpinPivots[w] != null)
                     _wheelSpinPivots[w].localRotation = Quaternion.Euler(_wheelSpinDeg, 0f, 0f);
 
-            // 4. 弹簧悬挂动态：转弯离心外倾 (Roll) + 加速抬头/刹车点头 (Pitch) + V8 怠速微震
+            // 4. 弹簧悬挂动态：转弯离心外倾 (Roll) + 加速抬头/货箱压沉 (Pitch) + 猛撞弹性压缩 + V8 怠速微震
             Vector2 accel = dt > 0.0005f ? (truckVel - _lastVel) / dt : Vector2.zero;
             _lastVel = truckVel;
             float fwdAccel = Vector2.Dot(accel, dir2D);
-            float targetPitch = Mathf.Clamp(-fwdAccel * 0.42f - (nitroOn ? 3.2f : 0f), -5.5f, 5.0f);
-            float targetRoll = Mathf.Clamp(-_yawVel * 0.032f, -9.0f, 9.0f);
+            _cargoSlamDip = Mathf.MoveTowards(_cargoSlamDip, 0f, dt * 0.95f);
+            if (_ramSquashTimer > 0f) _ramSquashTimer = Mathf.Max(0f, _ramSquashTimer - dt);
 
-            _bodyPitchDeg = Mathf.Lerp(_bodyPitchDeg, targetPitch, Mathf.Min(1f, dt * 10f));
-            _bodyRollDeg = Mathf.Lerp(_bodyRollDeg, targetRoll, Mathf.Min(1f, dt * 10f));
+            float cargoPitch = _cargoSlamDip * 34f; // 物资砸入后斗：车尾下沉、车头微翘
+            float targetPitch = Mathf.Clamp(-fwdAccel * 0.55f - (nitroOn ? 4.4f : 0f) - cargoPitch, -8.5f, 6.5f);
+            float targetRoll = Mathf.Clamp(-_yawVel * 0.048f - driftSteer * 0.35f, -13.5f, 13.5f);
 
-            float v8Rumble = Mathf.Sin(Time.time * (speed3D > 0.4f ? 38f : 18f)) * (speed3D > 0.4f ? 0.014f : 0.006f);
-            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble, 0f);
+            _bodyPitchDeg = Mathf.Lerp(_bodyPitchDeg, targetPitch, Mathf.Min(1f, dt * 11f));
+            _bodyRollDeg = Mathf.Lerp(_bodyRollDeg, targetRoll, Mathf.Min(1f, dt * 11f));
+
+            float v8Rumble = Mathf.Sin(Time.time * (speed3D > 0.4f ? 40f : 18f)) * (speed3D > 0.4f ? 0.016f : 0.007f);
+            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble - _cargoSlamDip * 0.38f, 0f);
             _suspBody.localRotation = Quaternion.Euler(_bodyPitchDeg, 0f, _bodyRollDeg);
+
+            if (_ramSquashTimer > 0f)
+            {
+                float sq = Mathf.Sin((_ramSquashTimer / 0.14f) * Mathf.PI);
+                _suspBody.localScale = new Vector3(1f + sq * 0.08f, 1f + sq * 0.06f, 1f - sq * 0.10f);
+            }
+            else
+            {
+                _suspBody.localScale = Vector3.one;
+            }
 
             // 5. 前置滚筒与双侧圆锯 3D 高速旋转
             if (_frontRamGroup != null && goldDozer && !_frontRamGroup.activeSelf)
@@ -706,14 +1007,74 @@ namespace Mori.ForestSlice
             }
 
             // 8. 材质状态闪光（保留纯黑漫画外轮廓线不变灰！）
-            if (_toonMat != null)
+            Color flash = new Color(1f, 1f, 1f, 0f);
+            if (hitFlash) flash = new Color(1f, 0.42f, 0.32f, 0.58f);
+            else if (goldDozer) flash = new Color(1f, 0.88f, 0.32f, 0.42f);
+            else if (shieldOn) flash = new Color(0.45f, 1f, 0.86f, 0.34f);
+            else if (nitroOn) flash = new Color(1f, 0.84f, 0.46f, 0.20f);
+            if (_toonMat != null) _toonMat.SetColor("_FlashColor", flash);
+            if (_modelToonMat != null) _modelToonMat.SetColor("_FlashColor", flash);
+            if (_turretToonMat != null) _turretToonMat.SetColor("_FlashColor", flash);
+        }
+
+        void SyncTurntable2DFrame(
+            float dt,
+            Vector2 truckWorldPos,
+            Vector2 truckVel,
+            bool hitFlash,
+            bool goldDozer,
+            bool shieldOn,
+            bool nitroOn)
+        {
+            _cargoSlamDip = Mathf.MoveTowards(_cargoSlamDip, 0f, dt * 0.95f);
+            if (_ramSquashTimer > 0f) _ramSquashTimer = Mathf.Max(0f, _ramSquashTimer - dt);
+
+            float wrapped = Mathf.Repeat(_currentYawDeg, 360f);
+            int frame = Mathf.RoundToInt(wrapped / (360f / TurntableFrames)) % TurntableFrames;
+            if (frame != _lastTurntableFrame && _displayQuadMesh != null)
             {
-                Color flash = new Color(1f, 1f, 1f, 0f);
-                if (hitFlash) flash = new Color(1f, 0.42f, 0.32f, 0.58f);
-                else if (goldDozer) flash = new Color(1f, 0.88f, 0.32f, 0.42f);
-                else if (shieldOn) flash = new Color(0.45f, 1f, 0.86f, 0.34f);
-                else if (nitroOn) flash = new Color(1f, 0.84f, 0.46f, 0.20f);
-                _toonMat.SetColor("_FlashColor", flash);
+                _lastTurntableFrame = frame;
+                int col = frame % TurntableCols;
+                int rowFromTop = frame / TurntableCols;
+                int rowFromBottom = (TurntableRows - 1) - rowFromTop;
+                float u0 = (float)col / TurntableCols;
+                float u1 = (float)(col + 1) / TurntableCols;
+                float v0 = (float)rowFromBottom / TurntableRows;
+                float v1 = (float)(rowFromBottom + 1) / TurntableRows;
+                _displayQuadMesh.uv = new[]
+                {
+                    new Vector2(u0, v0),
+                    new Vector2(u0, v1),
+                    new Vector2(u1, v1),
+                    new Vector2(u1, v0),
+                };
+            }
+
+            float speed = truckVel.magnitude;
+            float rumbleY = Mathf.Sin(Time.time * (speed > 0.4f ? 38f : 16f)) * (speed > 0.4f ? 0.020f : 0.008f);
+            float dipY = -_cargoSlamDip * 0.28f;
+            _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y + rumbleY + dipY, 0f);
+
+            float sx = 1f;
+            float sy = 1f - _cargoSlamDip * 0.14f;
+            if (_ramSquashTimer > 0f)
+            {
+                float sq = Mathf.Sin((_ramSquashTimer / 0.14f) * Mathf.PI);
+                sx += sq * 0.09f;
+                sy -= sq * 0.07f;
+            }
+            _displayQuadMr.transform.localScale = new Vector3(sx, sy, 1f);
+            float tiltZ = Mathf.Clamp(-_yawVel * 0.015f, -5f, 5f);
+            _displayQuadMr.transform.localRotation = Quaternion.Euler(0f, 0f, tiltZ);
+
+            if (_displayMat != null)
+            {
+                Color tint = Color.white;
+                if (hitFlash) tint = new Color(1f, 0.55f, 0.48f, 1f);
+                else if (goldDozer) tint = new Color(1f, 0.94f, 0.68f, 1f);
+                else if (shieldOn) tint = new Color(0.75f, 1f, 0.94f, 1f);
+                else if (nitroOn) tint = new Color(1f, 0.95f, 0.82f, 1f);
+                _displayMat.color = tint;
             }
         }
 
@@ -723,6 +1084,11 @@ namespace Mori.ForestSlice
             {
                 KillGo(_displayQuadMr.gameObject);
                 _displayQuadMr = null;
+            }
+            if (_displayQuadMesh != null)
+            {
+                KillObj(_displayQuadMesh);
+                _displayQuadMesh = null;
             }
             if (_studioRoot != null)
             {
@@ -735,9 +1101,16 @@ namespace Mori.ForestSlice
                 KillObj(_rt);
                 _rt = null;
             }
+            for (int i = 0; i < _clonedModelMeshes.Count; i++)
+                KillObj(_clonedModelMeshes[i]);
+            _clonedModelMeshes.Clear();
             if (_toonMat != null) { KillObj(_toonMat); _toonMat = null; }
+            if (_modelToonMat != null) { KillObj(_modelToonMat); _modelToonMat = null; }
+            if (_turretToonMat != null) { KillObj(_turretToonMat); _turretToonMat = null; }
             if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }
             _cargoCrateGos.Clear();
+            _useTurntable2D = false;
+            _lastTurntableFrame = -1;
         }
 
         static void EnsureStaticResources()

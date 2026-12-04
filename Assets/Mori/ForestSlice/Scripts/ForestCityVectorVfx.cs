@@ -220,22 +220,22 @@ namespace Mori.ForestSlice
 
             const float curbH = 0.16f;
 
-            // 1. 统一左上阳光向右下投射的赛璐璐路沿石阴影（非对称斜向咬合沥青路面！）
-            BuildIsoQuadMesh(blockRoot, "DropShadow", u0 - 0.18f, u1 + 0.36f, v0 - 0.42f, v1 + 0.10f,
-                -0.02f, 1f, GetSolidMaterial(), new Color(0.04f, 0.06f, 0.11f, 0.44f), baseOrder - 30);
+            // 1. 统一左上阳光向右下投射的赛璐璐路沿石浓重 AO 投影（彻底消除人行道与沥青的硬切浮空感！）
+            BuildIsoQuadMesh(blockRoot, "DropShadow", u0 - 0.28f, u1 + 0.48f, v0 - 0.56f, v1 + 0.16f,
+                -0.02f, 1f, GetSolidMaterial(), new Color(0.03f, 0.05f, 0.09f, 0.62f), baseOrder - 30);
 
-            // 2. 西南侧 & 东南侧 手绘砖缝破损路沿立面（GetCurbTrimMaterial 平铺）
+            // 2. 西南侧 & 东南侧 冷暗手绘砖缝破损路沿立面（GetCurbTrimMaterial 平铺）
             BuildCurbSkirt(blockRoot, "CurbSkirt", u0, u1, v0, v1, curbH, baseOrder - 15);
 
-            // 3. 抬高混凝土铺砖顶面（贴图按 (u, v) 直接平铺，砖缝 100% 沿 2:1 角度对齐！）
+            // 3. 抬高冷青灰混凝土铺砖顶面（贴图按 (u, v) 直接平铺，砖缝 100% 沿 2:1 角度对齐！）
             BuildIsoQuadMesh(blockRoot, "ConcreteTop", u0, u1, v0, v1,
                 curbH, 0.42f, concreteMat, topTint, baseOrder);
 
-            // 4. 顶面边缘漫画墨线与受光内沿
-            BuildIsoOutlineLoop(blockRoot, "TopOutline", u0, u1, v0, v1, curbH, 0.040f,
-                new Color32(22, 22, 26, 235), baseOrder + 5);
-            BuildIsoOutlineLoop(blockRoot, "InnerRimHighlight", u0 + 0.12f, u1 - 0.12f, v0 + 0.12f, v1 - 0.12f, curbH, 0.026f,
-                new Color(1f, 0.97f, 0.90f, 0.20f), baseOrder + 4);
+            // 4. 顶面边缘漫画厚墨线与柔和冷受光内沿
+            BuildIsoOutlineLoop(blockRoot, "TopOutline", u0, u1, v0, v1, curbH, 0.048f,
+                new Color32(16, 18, 24, 242), baseOrder + 5);
+            BuildIsoOutlineLoop(blockRoot, "InnerRimHighlight", u0 + 0.12f, u1 - 0.12f, v0 + 0.12f, v1 - 0.12f, curbH, 0.024f,
+                new Color(0.76f, 0.84f, 0.94f, 0.18f), baseOrder + 4);
         }
 
         static void BuildCurbSkirt(Transform parent, string name, float u0, float u1, float v0, float v1, float h, int sortingOrder)
@@ -252,8 +252,8 @@ namespace Mori.ForestSlice
             Vector2 p10 = Iso(u1, v0);
             Vector2 p01 = Iso(u0, v1);
 
-            Color cSw = new Color32(236, 232, 224, 255); // 右下背阴微冷
-            Color cSe = new Color32(186, 184, 192, 255); // 左下暗面赛璐璐分层
+            Color cSw = new Color32(142, 150, 162, 255); // 冷灰水泥立面受光侧
+            Color cSe = new Color32(96, 104, 118, 255);  // 冷深灰背阴立面赛璐璐分层
 
             float tileU = Mathf.Max(1f, (u1 - u0) * 0.45f);
             float tileV = Mathf.Max(1f, (v1 - v0) * 0.45f);
@@ -730,18 +730,88 @@ namespace Mori.ForestSlice
             mr.sortingOrder = sortingOrder;
 
             Color farCol = new Color(nearCol.r, nearCol.g, nearCol.b, 0f);
+            Color edgeCol = new Color(nearCol.r, nearCol.g, nearCol.b, 0f);
+            Color midCore = new Color(nearCol.r, nearCol.g, nearCol.b, nearCol.a * 0.55f);
             var mesh = new Mesh { name = name + "_Mesh" };
+            // 软羽化 3 纵带车灯体积光束（消除硬边三角形塑料膜感！）
             mesh.vertices = new[]
             {
-                new Vector3(0f, -0.14f, 0f),
-                new Vector3(0f, 0.14f, 0f),
-                new Vector3(length, spread, 0f),
+                new Vector3(0f, -0.18f, 0f),
+                new Vector3(0f,  0.00f, 0f),
+                new Vector3(0f,  0.18f, 0f),
+                new Vector3(length * 0.55f, -spread * 0.62f, 0f),
+                new Vector3(length * 0.55f,  0.00f,          0f),
+                new Vector3(length * 0.55f,  spread * 0.62f, 0f),
                 new Vector3(length, -spread, 0f),
+                new Vector3(length,  0.00f,  0f),
+                new Vector3(length,  spread, 0f),
             };
-            mesh.colors = new[] { nearCol, nearCol, farCol, farCol };
-            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.colors = new[]
+            {
+                edgeCol, nearCol, edgeCol,
+                edgeCol, midCore, edgeCol,
+                farCol,  farCol,  farCol,
+            };
+            mesh.triangles = new[]
+            {
+                0, 1, 4, 0, 4, 3,
+                1, 2, 5, 1, 5, 4,
+                3, 4, 7, 3, 7, 6,
+                4, 5, 8, 4, 8, 7,
+            };
             mesh.RecalculateBounds();
             mf.sharedMesh = mesh;
+            return mr;
+        }
+
+        /// <summary>构建挂载于主相机四周的氮气冲刺漫画放射速度线（极低开销单 Mesh，按速度/氮气动态淡入）。</summary>
+        public static MeshRenderer BuildNitroSpeedLines(Transform camTransform)
+        {
+            var go = new GameObject("CityNitroSpeedLines");
+            go.transform.SetParent(camTransform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 9.5f);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = new Material(GetAdditiveMaterial()) { name = "CityNitroSpeedLinesMat" };
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = 14900;
+
+            const int rays = 26;
+            var verts = new List<Vector3>(rays * 3);
+            var cols = new List<Color>(rays * 3);
+            var tris = new List<int>(rays * 3);
+            var rng = new System.Random(7731);
+
+            for (int i = 0; i < rays; i++)
+            {
+                float ang = (i / (float)rays) * Mathf.PI * 2f + ((float)rng.NextDouble() - 0.5f) * 0.14f;
+                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                // 适配 9:19.5 竖屏椭圆外环，只占边缘不挡中央视野
+                float rx = 4.6f, ry = 8.4f;
+                float innerMul = 0.72f + (float)rng.NextDouble() * 0.18f;
+                float outerMul = 1.38f + (float)rng.NextDouble() * 0.18f;
+                Vector2 pIn = new Vector2(dir.x * rx * innerMul, dir.y * ry * innerMul);
+                Vector2 pOut = new Vector2(dir.x * rx * outerMul, dir.y * ry * outerMul);
+                float halfW = 0.08f + (float)rng.NextDouble() * 0.10f;
+
+                int b = verts.Count;
+                verts.Add(new Vector3(pIn.x, pIn.y, 0f));
+                verts.Add(new Vector3(pOut.x + perp.x * halfW, pOut.y + perp.y * halfW, 0f));
+                verts.Add(new Vector3(pOut.x - perp.x * halfW, pOut.y - perp.y * halfW, 0f));
+                Color tip = new Color(1f, 0.94f, 0.72f, 0f);
+                Color outer = new Color(1f, 0.86f, 0.45f, 0.48f);
+                cols.Add(tip); cols.Add(outer); cols.Add(outer);
+                tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
+            }
+
+            var mesh = new Mesh { name = "NitroSpeedLinesMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            go.SetActive(false);
             return mr;
         }
 

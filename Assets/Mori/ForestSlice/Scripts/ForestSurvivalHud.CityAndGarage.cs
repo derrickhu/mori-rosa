@@ -19,11 +19,13 @@ namespace Mori.ForestSlice
         public RectTransform JoyBaseRt;
         public RectTransform JoyKnobRt;
         public CanvasGroup JoyCg;
-        public float MaxRadius = 50f;
+        public float MaxRadius = 68f;
+        public float DeadzoneRatio = 0.12f;
         public Action<Vector2> OnDirectionChanged;
 
         int _activePointerId = -999;
         Vector2 _originCanvasPos;
+        float _lastSyncedCanvasH;
 
         public bool IsTouchDragging => _activePointerId != -999;
 
@@ -31,16 +33,28 @@ namespace Mori.ForestSlice
             ? OwnerCanvas.worldCamera
             : null;
 
+        void LateUpdate()
+        {
+            if (_activePointerId != -999 || JoyBaseRt == null || CanvasRt == null) return;
+            float curH = CanvasRt.rect.height;
+            if (curH > 100f && Mathf.Abs(curH - _lastSyncedCanvasH) > 1f)
+            {
+                _lastSyncedCanvasH = curH;
+                JoyBaseRt.anchoredPosition = GetRestBottomLeftPos();
+            }
+        }
+
         Vector2 GetRestBottomLeftPos()
         {
             float halfW = (CanvasRt != null && CanvasRt.rect.width > 100f) ? CanvasRt.rect.width * 0.5f : 360f;
             float halfH = (CanvasRt != null && CanvasRt.rect.height > 100f) ? CanvasRt.rect.height * 0.5f : 640f;
-            return new Vector2(-halfW + 106f, -halfH + 114f);
+            return new Vector2(-halfW + 108f, -halfH + 124f);
         }
 
         public void ResetJoystick()
         {
             _activePointerId = -999;
+            if (CanvasRt != null) _lastSyncedCanvasH = CanvasRt.rect.height;
             if (JoyBaseRt != null) JoyBaseRt.anchoredPosition = GetRestBottomLeftPos();
             if (JoyKnobRt != null) JoyKnobRt.anchoredPosition = Vector2.zero;
             if (JoyCg != null) JoyCg.alpha = 0.34f;
@@ -71,9 +85,37 @@ namespace Mori.ForestSlice
             if (RectTransformUtility.ScreenPointToLocalPointInRectangle(CanvasRt, eventData.position, EventCam, out Vector2 lp))
             {
                 Vector2 delta = lp - _originCanvasPos;
-                Vector2 clamped = Vector2.ClampMagnitude(delta, MaxRadius);
+                float radius = Mathf.Max(1f, MaxRadius);
+                float dist = delta.magnitude;
+
+                // 浮动跟随底座（Trailing Base）：手指拖出半径外时底座随手平滑平移，反打方向瞬间响应零粘滞！
+                if (dist > radius)
+                {
+                    float halfW = (CanvasRt != null && CanvasRt.rect.width > 100f) ? CanvasRt.rect.width * 0.5f : 360f;
+                    float halfH = (CanvasRt != null && CanvasRt.rect.height > 100f) ? CanvasRt.rect.height * 0.5f : 640f;
+                    Vector2 shiftedOrigin = lp - (delta / dist) * radius;
+                    shiftedOrigin.x = Mathf.Clamp(shiftedOrigin.x, -halfW + 76f, 80f);
+                    shiftedOrigin.y = Mathf.Clamp(shiftedOrigin.y, -halfH + 80f, 160f);
+                    _originCanvasPos = shiftedOrigin;
+                    if (JoyBaseRt != null) JoyBaseRt.anchoredPosition = _originCanvasPos;
+                    delta = lp - _originCanvasPos;
+                    dist = delta.magnitude;
+                }
+
+                Vector2 clamped = Vector2.ClampMagnitude(delta, radius);
                 if (JoyKnobRt != null) JoyKnobRt.anchoredPosition = clamped;
-                OnDirectionChanged?.Invoke(clamped / Mathf.Max(1f, MaxRadius));
+
+                float raw01 = Mathf.Clamp01(dist / radius);
+                if (raw01 <= DeadzoneRatio)
+                {
+                    OnDirectionChanged?.Invoke(Vector2.zero);
+                }
+                else
+                {
+                    // 微调精准、推满爆发的柔和非线性曲线
+                    float curved01 = Mathf.Pow((raw01 - DeadzoneRatio) / Mathf.Max(0.01f, 1f - DeadzoneRatio), 1.22f);
+                    OnDirectionChanged?.Invoke((delta / Mathf.Max(0.0001f, dist)) * curved01);
+                }
             }
         }
 

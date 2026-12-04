@@ -14,6 +14,7 @@ namespace Mori.ForestSlice.EditorTools
     public sealed class ForestArtPostprocessor : AssetPostprocessor
     {
         const string Root = "Assets/Mori/ForestSlice/Resources/ForestArt/";
+        const string ModelsRoot = "Assets/Mori/ForestSlice/Resources/Models/";
         const string AudioRoot = "Assets/Mori/ForestSlice/Resources/Audio/";
         const string DefaultAppIconPath = "Assets/Mori/AppIcon/app_icon_hoarder_512.png";
 
@@ -91,8 +92,33 @@ namespace Mori.ForestSlice.EditorTools
             }
         }
 
+        void OnPreprocessModel()
+        {
+            if (!assetPath.StartsWith(ModelsRoot)) return;
+            var mi = (ModelImporter)assetImporter;
+            mi.isReadable = true; // 供 ForestCityToonTruckRig 运行时烘焙平滑描边法线至 Tangent，防止微信真机报不可读！
+            mi.materialImportMode = ModelImporterMaterialImportMode.None;
+            mi.importAnimation = false;
+            mi.importCameras = false;
+            mi.importLights = false;
+            mi.meshCompression = ModelImporterMeshCompression.Low;
+        }
+
         void OnPreprocessTexture()
         {
+            if (assetPath.StartsWith(ModelsRoot))
+            {
+                string mKey = Path.GetFileNameWithoutExtension(assetPath);
+                var mImp = (TextureImporter)assetImporter;
+                mImp.textureType = TextureImporterType.Default;
+                mImp.mipmapEnabled = false;
+                mImp.filterMode = FilterMode.Bilinear;
+                mImp.wrapMode = TextureWrapMode.Clamp;
+                mImp.alphaIsTransparency = false;
+                mImp.maxTextureSize = 1024;
+                ApplyWeixinCompression(mImp, mKey, 1024);
+                return;
+            }
             if (!assetPath.StartsWith(Root)) return;
             string key = Path.GetFileNameWithoutExtension(assetPath);
             var imp = (TextureImporter)assetImporter;
@@ -111,13 +137,13 @@ namespace Mori.ForestSlice.EditorTools
                 return;
             }
 
-            if (key == "trees_atlas" || key.Contains("_puppet_atlas"))
+            if (key == "trees_atlas" || key.Contains("_puppet_atlas") || key.Contains("_turntable"))
             {
                 imp.npotScale = TextureImporterNPOTScale.None;
                 imp.textureType = TextureImporterType.Default;
                 imp.wrapMode = TextureWrapMode.Clamp;
                 imp.alphaIsTransparency = true;
-                ApplyWeixinCompression(imp, key, key == "trees_atlas" ? 2048 : 1024);
+                ApplyWeixinCompression(imp, key, (key == "trees_atlas" || key.Contains("_turntable")) ? 2048 : 1024);
                 return;
             }
 
@@ -163,7 +189,7 @@ namespace Mori.ForestSlice.EditorTools
         public static bool IsAtlasPackedKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
-            if (key.EndsWith("_tile") || key.Contains("_atlas") || key.StartsWith("anim_")
+            if (key.EndsWith("_tile") || key.Contains("_atlas") || key.Contains("_turntable") || key.StartsWith("anim_")
                 || key.StartsWith("fullbody_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_")
                 || key.StartsWith("city_") || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg"
                 || key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "crisis_horde_bg")
@@ -192,7 +218,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.Contains("_puppet_atlas") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
+            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.Contains("_puppet_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;

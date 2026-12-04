@@ -43,9 +43,11 @@ npm-debug.log*
 /Packages/com.qq.weixin.minigame/
 /TextToolDatas/
 
-# 本地自检截图与临时缓存
+# 本地自检截图、AI 3D 原始大体积缓存与临时文件
 /Screenshots/
+/Captures/
 /Assets/Screenshots/
 /Assets/Screenshots.meta
+/tools/ai3d/out/
 /game_assets_tmp/
 __pycache__/

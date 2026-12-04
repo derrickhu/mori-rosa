@@ -281,11 +281,23 @@ namespace Mori.ForestSlice
             }
         }
 
-        public void TickRagdoll(float dt, float fadeAlpha)
+        public void TickRagdoll(float dt, float fadeAlpha, float airHeight = 0f, float spinDir = 1f)
         {
-            Root.Rotate(0f, 0f, 540f * dt);
+            // 仅让躯体在空中翻滚抬升，保留投影紧贴地面轨迹，彻底消除“漂浮剪纸感”！
+            _bodyFlipRoot.localPosition = new Vector3(0f, Mathf.Max(0f, airHeight), 0f);
+            _bodyFlipRoot.Rotate(0f, 0f, 560f * spinDir * dt);
             if (_armFrontTr != null) _armFrontTr.Rotate(0f, 0f, 720f * dt);
             if (_legFrontTr != null) _legFrontTr.Rotate(0f, 0f, -640f * dt);
+
+            if (_castShadowMr != null)
+            {
+                if (!_castShadowMr.gameObject.activeSelf) _castShadowMr.gameObject.SetActive(true);
+                float hNorm = Mathf.Clamp01(airHeight / 2.2f);
+                float shScale = Mathf.Lerp(1.0f, 0.46f, hNorm) * Mathf.Lerp(0.45f, 1f, fadeAlpha);
+                _castShadowMr.transform.localScale = new Vector3(shScale, shScale, 1f);
+                _castShadowMr.transform.localPosition = new Vector3(0.10f + airHeight * 0.14f, -0.02f, 0f);
+            }
+
             if (fadeAlpha < 0.99f)
             {
                 for (int i = 0; i < _partRenderers.Count; i++)
