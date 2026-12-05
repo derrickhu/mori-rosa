@@ -1191,5 +1191,329 @@ namespace Mori.ForestSlice
                 _gateBay.SyncState(insideGate, extractProg01, false, new Color(0.24f, 1f, 0.58f, 1f));
             }
         }
+
+        // =====================================================================
+        // 5. 去贴图感 3D 透视能量信标底座（彻底取代平面贴片技能球！）
+        // =====================================================================
+        public sealed class SkillBeaconWidget
+        {
+            public readonly Transform Root;
+            public readonly Transform HoverIconTr;
+            readonly Transform _beamTr;
+            readonly MeshRenderer _beamMr;
+            readonly Transform _haloTr;
+            readonly LineRenderer _pullTetherLr;
+            readonly Color _themeCol;
+
+            public SkillBeaconWidget(Transform parent, string name, Color themeCol, Sprite iconSp, int sortOrder)
+            {
+                _themeCol = themeCol;
+                var rootGo = new GameObject(name);
+                rootGo.transform.SetParent(parent, false);
+                Root = rootGo.transform;
+
+                // 1. 贴地浓重 Contact AO 投影（彻底消除浮空贴片感）
+                var aoMr = BuildSoftGlowEllipse(Root, "BeaconAO", 0.62f, 0.31f, new Color(0.02f, 0.03f, 0.06f, 0.72f), -9560, additive: false);
+                aoMr.transform.localPosition = new Vector3(0.08f, -0.04f, 0f);
+
+                // 2. 2:1 等距立体装甲金属底座（深黑厚描边底圈 + 枪灰金属台面 + 主题色发光内环）
+                var baseGo = new GameObject("MetalPedestal");
+                baseGo.transform.SetParent(Root, false);
+                baseGo.AddComponent<MeshFilter>().sharedMesh = BuildPedestalMesh(themeCol);
+                var baseMr = baseGo.AddComponent<MeshRenderer>();
+                baseMr.sharedMaterial = GetSolidMaterial();
+                baseMr.sortingOrder = -9552;
+
+                // 3. 羽化垂直能量信标光柱（随呼吸脉动，在 2:1 战场中极有纵深立体感！）
+                _beamMr = BuildVerticalBeamColumn(Root, "EnergyBeam", 0.30f, 1.38f,
+                    new Color(themeCol.r, themeCol.g, themeCol.b, 0.38f), sortOrder - 2);
+                _beamTr = _beamMr.transform;
+                _beamTr.localPosition = new Vector3(0f, 0.04f, 0f);
+
+                // 4. 紧凑全息悬浮图标（比旧版大圆贴纸缩至精巧尺寸，配背后柔和投影光斑）
+                var iconGo = new GameObject("HoverIcon");
+                iconGo.transform.SetParent(Root, false);
+                iconGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+                iconGo.transform.localScale = new Vector3(0.56f, 0.56f, 1f);
+                HoverIconTr = iconGo.transform;
+                var sr = iconGo.AddComponent<SpriteRenderer>();
+                sr.sprite = iconSp;
+                sr.sortingOrder = sortOrder + 6;
+
+                var haloMr = BuildSoftGlowEllipse(HoverIconTr, "HoloGlow", 0.72f, 0.72f,
+                    new Color(themeCol.r, themeCol.g, themeCol.b, 0.36f), sortOrder + 4, additive: true);
+                _haloTr = haloMr.transform;
+
+                // 5. 磁吸牵引光束（战车接近时连接底座与车顶，强化空间互动感！）
+                var tGo = new GameObject("MagnetTether");
+                tGo.transform.SetParent(Root, false);
+                _pullTetherLr = tGo.AddComponent<LineRenderer>();
+                _pullTetherLr.useWorldSpace = true;
+                _pullTetherLr.sharedMaterial = GetAdditiveMaterial();
+                _pullTetherLr.sortingOrder = sortOrder + 8;
+                _pullTetherLr.startWidth = 0.09f;
+                _pullTetherLr.endWidth = 0.03f;
+                _pullTetherLr.startColor = new Color(themeCol.r, themeCol.g, themeCol.b, 0.92f);
+                _pullTetherLr.endColor = new Color(1f, 1f, 1f, 0.75f);
+                _pullTetherLr.positionCount = 2;
+                tGo.SetActive(false);
+            }
+
+            static Mesh BuildPedestalMesh(Color accent)
+            {
+                const int segs = 28;
+                var verts = new List<Vector3>(segs * 12);
+                var cols = new List<Color>(segs * 12);
+                var tris = new List<int>(segs * 18);
+
+                void AddEllipseBand(float rIn, float rOut, float yOff, Color cIn, Color cOut)
+                {
+                    int b = verts.Count;
+                    for (int i = 0; i <= segs; i++)
+                    {
+                        float a = (i / (float)segs) * Mathf.PI * 2f;
+                        float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                        verts.Add(new Vector3(ca * rIn, sa * rIn * 0.50f + yOff, 0f));
+                        verts.Add(new Vector3(ca * rOut, sa * rOut * 0.50f + yOff, 0f));
+                        cols.Add(cIn);
+                        cols.Add(cOut);
+                    }
+                    for (int i = 0; i < segs; i++)
+                    {
+                        int k = b + i * 2;
+                        tris.Add(k); tris.Add(k + 2); tris.Add(k + 3);
+                        tris.Add(k); tris.Add(k + 3); tris.Add(k + 1);
+                    }
+                }
+
+                // 底层厚黑漫画描边 + 金属侧壁厚度
+                AddEllipseBand(0.0f, 0.48f, -0.02f, new Color32(14, 16, 22, 255), new Color32(14, 16, 22, 255));
+                // 中层斜角枪灰金属台面
+                AddEllipseBand(0.0f, 0.42f, 0.03f, new Color32(62, 70, 86, 255), new Color32(42, 48, 60, 255));
+                // 顶面核心发光能量环
+                Color glowBright = new Color(Mathf.Min(1f, accent.r + 0.25f), Mathf.Min(1f, accent.g + 0.25f), Mathf.Min(1f, accent.b + 0.25f), 0.96f);
+                AddEllipseBand(0.22f, 0.34f, 0.045f, glowBright, accent);
+                AddEllipseBand(0.0f, 0.22f, 0.048f, new Color(1f, 1f, 1f, 0.55f), new Color(accent.r, accent.g, accent.b, 0.32f));
+
+                var m = new Mesh { name = "SkillBeaconPedestalMesh" };
+                m.SetVertices(verts);
+                m.SetColors(cols);
+                m.SetTriangles(tris, 0);
+                m.RecalculateBounds();
+                return m;
+            }
+
+            public void TickVisual(float phase, bool magnetPulling, Vector2 truckPos)
+            {
+                if (HoverIconTr != null)
+                {
+                    float bob = Mathf.Sin(phase) * 0.085f;
+                    HoverIconTr.localPosition = new Vector3(0f, 0.44f + bob, 0f);
+                    float pulse = 0.54f + Mathf.Sin(phase * 1.4f) * 0.035f;
+                    HoverIconTr.localScale = new Vector3(pulse, pulse, 1f);
+                }
+                if (_beamTr != null)
+                {
+                    float bp = 0.88f + Mathf.Sin(phase * 1.6f) * 0.14f;
+                    _beamTr.localScale = new Vector3(bp, 0.92f + Mathf.Sin(phase) * 0.12f, 1f);
+                }
+                if (_haloTr != null)
+                {
+                    float hp = 0.90f + Mathf.Sin(phase * 2f) * 0.14f;
+                    _haloTr.localScale = new Vector3(hp, hp, 1f);
+                }
+                if (_pullTetherLr != null)
+                {
+                    if (_pullTetherLr.gameObject.activeSelf != magnetPulling)
+                        _pullTetherLr.gameObject.SetActive(magnetPulling);
+                    if (magnetPulling && HoverIconTr != null)
+                    {
+                        _pullTetherLr.SetPosition(0, HoverIconTr.position);
+                        _pullTetherLr.SetPosition(1, new Vector3(truckPos.x, truckPos.y + 0.42f, 0f));
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // 6. GPU 矢量冲击波扩散环 + 低血量脉冲红边危险遮罩 + 水泥地裂纹做旧合批
+        // =====================================================================
+        public static MeshRenderer BuildExpandingShockwaveRing(Transform parent, string name, Color col, int sortingOrder)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = new Material(GetAdditiveMaterial()) { name = "ShockwaveRingMat", color = col };
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = sortingOrder;
+            mf.sharedMesh = BuildAnnulusMesh(40, 0.88f, 1.0f, 0.50f,
+                new Color(col.r, col.g, col.b, 0.0f),
+                new Color(col.r, col.g, col.b, 0.62f));
+            return mr;
+        }
+
+        static Material _lowHpDangerMat;
+
+        /// <summary>血量低于 35% 时在屏幕四周脉冲呼吸的红色危急警戒暗角遮罩。</summary>
+        public static MeshRenderer BuildLowHpDangerOverlay(Transform camTransform)
+        {
+            if (_lowHpDangerMat == null)
+            {
+                const int s = 128;
+                var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+                {
+                    name = "CityLowHpDangerTex",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    hideFlags = HideFlags.DontUnloadUnusedAsset,
+                };
+                var px = new Color32[s * s];
+                for (int y = 0; y < s; y++)
+                {
+                    for (int x = 0; x < s; x++)
+                    {
+                        float nx = (x + 0.5f) / s * 2f - 1f;
+                        float ny = (y + 0.5f) / s * 2f - 1f;
+                        float edgeDist = Mathf.Max(Mathf.Abs(nx) * 0.96f, Mathf.Abs(ny) * 0.94f);
+                        float rad = Mathf.Sqrt(nx * nx * 0.88f + ny * ny * 0.96f);
+                        float v = Mathf.SmoothStep(0.76f, 1.18f, Mathf.Max(edgeDist, rad * 0.86f));
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(v * 0.68f) * 255f);
+                        px[y * s + x] = new Color32(235, 22, 32, a);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply();
+                _lowHpDangerMat = new Material(GetSpriteShader()) { name = "CityLowHpDangerMat", mainTexture = tex };
+            }
+
+            var go = new GameObject("CityLowHpDangerVignette");
+            go.transform.SetParent(camTransform, false);
+            go.transform.localPosition = new Vector3(0f, 0f, 9.6f);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = new Material(_lowHpDangerMat);
+            mr.sortingOrder = 14860;
+
+            var mesh = new Mesh { name = "LowHpDangerQuad" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-9.5f, -14.5f, 0f),
+                new Vector3(-9.5f,  14.5f, 0f),
+                new Vector3( 9.5f,  14.5f, 0f),
+                new Vector3( 9.5f, -14.5f, 0f),
+            };
+            mesh.uv = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            go.SetActive(false);
+            return mr;
+        }
+
+        /// <summary>单 DrawCall 合批为 4 座抬高混凝土街区铺设非对称裂缝、焦黑污渍与破损地砖缝，彻底打破重复水泥板感！</summary>
+        public static MeshRenderer BuildConcreteWeatheringBatch(Transform parent, int seed, int sortingOrder = -9932)
+        {
+            var verts = new List<Vector3>(1024);
+            var cols = new List<Color>(1024);
+            var tris = new List<int>(1536);
+            var rng = new System.Random(seed);
+
+            void AddLineSeg(Vector2 a, Vector2 b, float w, Color c)
+            {
+                Vector2 d = b - a;
+                if (d.sqrMagnitude < 1e-5f) return;
+                Vector2 n = new Vector2(-d.y, d.x).normalized * (w * 0.5f);
+                int idx = verts.Count;
+                verts.Add(a - n); verts.Add(a + n); verts.Add(b + n); verts.Add(b - n);
+                cols.Add(c); cols.Add(c); cols.Add(c); cols.Add(c);
+                tris.Add(idx); tris.Add(idx + 2); tris.Add(idx + 1);
+                tris.Add(idx); tris.Add(idx + 3); tris.Add(idx + 2);
+            }
+
+            void AddSoftPatch(Vector2 center, float rx, float ry, Color cCenter)
+            {
+                const int segs = 12;
+                int b = verts.Count;
+                Color cEdge = new Color(cCenter.r, cCenter.g, cCenter.b, 0f);
+                verts.Add(center);
+                cols.Add(cCenter);
+                for (int i = 0; i <= segs; i++)
+                {
+                    float ang = (i / (float)segs) * Mathf.PI * 2f;
+                    float j = 0.85f + (float)rng.NextDouble() * 0.30f;
+                    verts.Add(center + new Vector2(Mathf.Cos(ang) * rx * j, Mathf.Sin(ang) * ry * j));
+                    cols.Add(cEdge);
+                }
+                for (int i = 0; i < segs; i++)
+                {
+                    tris.Add(b); tris.Add(b + i + 2); tris.Add(b + i + 1);
+                }
+            }
+
+            // 覆盖 4 大混凝土街区 Block_SW/NW/SE/NE (curbH = 0.16f)
+            Vector4[] blocks =
+            {
+                new Vector4(-11.8f, -3.6f, -11.8f, -3.6f),
+                new Vector4(-11.8f, -3.6f,   3.6f, 11.8f),
+                new Vector4(  3.6f, 11.8f, -11.8f, -3.6f),
+                new Vector4(  3.6f, 11.8f,   3.6f, 11.8f),
+            };
+            Color crackInk = new Color(0.07f, 0.08f, 0.11f, 0.58f);
+            Color stainDark = new Color(0.08f, 0.10f, 0.14f, 0.24f);
+            Color mossTint = new Color(0.16f, 0.24f, 0.15f, 0.20f);
+
+            for (int b = 0; b < blocks.Length; b++)
+            {
+                Vector4 r = blocks[b];
+                // 每座街区随机 7 处非对称深色油污/雨渍/荒苔斑块
+                for (int p = 0; p < 7; p++)
+                {
+                    float u = Mathf.Lerp(r.x, r.y, (float)rng.NextDouble());
+                    float v = Mathf.Lerp(r.z, r.w, (float)rng.NextDouble());
+                    Vector2 wp = Iso(u, v) + new Vector2(0f, 0.165f);
+                    float rx = 0.65f + (float)rng.NextDouble() * 1.10f;
+                    AddSoftPatch(wp, rx, rx * 0.50f, (p % 3 == 0) ? mossTint : stainDark);
+                }
+
+                // 每座街区 6 条分叉混凝土漫画裂纹
+                for (int c = 0; c < 6; c++)
+                {
+                    float u = Mathf.Lerp(r.x + 0.4f, r.y - 0.4f, (float)rng.NextDouble());
+                    float v = Mathf.Lerp(r.z + 0.4f, r.w - 0.4f, (float)rng.NextDouble());
+                    Vector2 cur = Iso(u, v) + new Vector2(0f, 0.166f);
+                    float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
+                    for (int s = 0; s < 4; s++)
+                    {
+                        float len = 0.24f + (float)rng.NextDouble() * 0.34f;
+                        ang += ((float)rng.NextDouble() - 0.5f) * 1.15f;
+                        Vector2 nxt = cur + new Vector2(Mathf.Cos(ang) * len, Mathf.Sin(ang) * len * 0.52f);
+                        AddLineSeg(cur, nxt, Mathf.Lerp(0.048f, 0.022f, s / 4f), crackInk);
+                        if (s == 1 && rng.NextDouble() < 0.72)
+                        {
+                            float bAng = ang + (rng.Next(0, 2) == 0 ? 0.78f : -0.78f);
+                            Vector2 br = nxt + new Vector2(Mathf.Cos(bAng) * 0.30f, Mathf.Sin(bAng) * 0.16f);
+                            AddLineSeg(nxt, br, 0.026f, crackInk);
+                        }
+                        cur = nxt;
+                    }
+                }
+            }
+
+            var go = new GameObject("CityConcreteWeatheringBatch");
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = GetSolidMaterial();
+            mr.sortingOrder = sortingOrder;
+            var mesh = new Mesh { name = "ConcreteWeatheringMesh" };
+            mesh.SetVertices(verts);
+            mesh.SetColors(cols);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            return mr;
+        }
     }
 }

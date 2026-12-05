@@ -245,6 +245,8 @@ namespace Mori.ForestSlice
         const int TurntableFrames = TurntableCols * TurntableRows; // 32 方向 (11.25° 步进)
 
         static Texture2D _trimTex;
+        static Texture2D _shadowSoftRectTex;
+        static Texture2D _shadowSoftOvalTex;
         static Shader _toonShader;
         static Shader _premulShader;
 
@@ -253,19 +255,24 @@ namespace Mori.ForestSlice
         RenderTexture _rt;
         Material _toonMat;
         Material _modelToonMat;
+        Material _wheelToonMat;
         Material _turretToonMat;
+        Material _groundShadowRectMat;
+        Material _groundShadowOvalMat;
         Material _displayMat;
         MeshRenderer _displayQuadMr;
         Mesh _displayQuadMesh;
-        readonly List<Mesh> _clonedModelMeshes = new List<Mesh>(8);
+        readonly List<Mesh> _clonedModelMeshes = new List<Mesh>(12);
         bool _useTurntable2D;
         int _lastTurntableFrame = -1;
 
         Transform _isoStage;
         Transform _yawRoot;
+        Transform _sunShadowPivot;
         Transform _suspBody;
         readonly Transform[] _wheelSteerPivots = new Transform[2]; // FL, FR
         readonly Transform[] _wheelSpinPivots = new Transform[4];  // FL, FR, RL, RR
+        readonly Transform[] _wheelAoShadows = new Transform[4];   // 4 轮贴地 Contact AO
         Transform _turretYawPivot;
         Transform _turretRecoilNode;
         Transform _leftSawSpin, _rightSawSpin;
@@ -284,6 +291,11 @@ namespace Mori.ForestSlice
         Vector2 _lastVel;
         float _cargoSlamDip;
         float _ramSquashTimer;
+        float _curbLiftTarget;
+        float _curbLiftCurrent;
+        float _curbBumpPhase;
+        float _curbBumpAmp;
+        bool _wreckedCharred;
 
         public Transform DisplayTransform => _displayQuadMr != null ? _displayQuadMr.transform : null;
 
@@ -297,6 +309,29 @@ namespace Mori.ForestSlice
         public void TriggerRamImpact()
         {
             _ramSquashTimer = 0.14f;
+        }
+
+        /// <summary>驶上/驶下抬高混凝土人行道时同步车身高度与一次真实的悬挂颠簸弹跳。</summary>
+        public void SetCurbTargetLift(float targetLiftWorldY)
+        {
+            _curbLiftTarget = Mathf.Clamp(targetLiftWorldY, 0f, 0.24f);
+        }
+
+        public void TriggerCurbBump(float strength = 0.12f)
+        {
+            _curbBumpAmp = Mathf.Max(_curbBumpAmp, Mathf.Clamp(strength, 0.04f, 0.20f));
+            _curbBumpPhase = 0f;
+        }
+
+        /// <summary>战车血量归零爆炸损毁时将车身涂装焦黑碳化。</summary>
+        public void SetWreckedCharred(bool charred)
+        {
+            _wreckedCharred = charred;
+            Color tint = charred ? new Color(0.24f, 0.22f, 0.23f, 1f) : Color.white;
+            if (_modelToonMat != null) _modelToonMat.SetColor("_Color", tint);
+            if (_wheelToonMat != null) _wheelToonMat.SetColor("_Color", tint);
+            if (_turretToonMat != null) _turretToonMat.SetColor("_Color", tint);
+            if (_toonMat != null) _toonMat.SetColor("_Color", tint);
         }
 
         public void Build(
@@ -389,11 +424,19 @@ namespace Mori.ForestSlice
             _yawRoot = new GameObject("TruckYawRoot").transform;
             _yawRoot.SetParent(_isoStage, false);
             _yawInitialized = false;
+            _curbLiftTarget = 0f;
+            _curbLiftCurrent = 0f;
+            _curbBumpAmp = 0f;
+            _curbBumpPhase = 0f;
+            _wreckedCharred = false;
 
             if (useExternalModel)
                 BuildExternalModelWarTruck(externalModelPrefab, clampedTier, turretType);
             else
                 BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
+
+            // 构建 360° 随动锁定的 3D 底盘投影 + 四轮超暗贴地 Contact AO（直接渲染进 _rt，彻底根治悬浮感！）
+            BuildGrounded3DContactShadows(useExternalModel);
 
             // 4. 主战场等大显示面片（完美融入 SpriteRenderer Y-Sort 队列！）
             var dispGo = new GameObject("PlayerWarTruck_3DDisplay");
@@ -464,6 +507,9 @@ namespace Mori.ForestSlice
 
         void BuildExternalModelWarTruck(GameObject modelPrefab, int tier, TruckTurretType turretType)
         {
+            for (int i = 0; i < 2; i++) _wheelSteerPivots[i] = null;
+            for (int i = 0; i < 4; i++) { _wheelSpinPivots[i] = null; _wheelAoShadows[i] = null; }
+
             _suspBody = new GameObject("SuspensionBody_External3D").transform;
             _suspBody.SetParent(_yawRoot, false);
             _suspBody.localPosition = new Vector3(0f, 0.24f, 0f);
@@ -500,38 +546,203 @@ namespace Mori.ForestSlice
             _modelToonMat.SetFloat("_OutlineWidth", 0.025f);
             _modelToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
 
-            // 用局部网格包围盒精确归一化（避免被 _isoStage 30° 俯仰扭曲包围盒！），并烘焙平滑法线到 Tangent 防止描边炸裂
-            Bounds localBounds = default;
+            // 独立 3D 越野轮专用漫画材质：保留 Blender 顶点色（深黑胎面 / 凹面金属轮毂 / 醒目亮黄转速标记螺栓）！
+            _wheelToonMat = new Material(_toonShader)
+            {
+                name = "CityToonExternalWheelMat",
+                mainTexture = Texture2D.whiteTexture,
+            };
+            _wheelToonMat.SetColor("_OutlineColor", new Color32(10, 12, 16, 255));
+            _wheelToonMat.SetFloat("_OutlineWidth", 0.017f);
+            _wheelToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+
+            // 用 inst 局部空间包围盒精确归一化（兼容 Blender FBX 子件 -90°X 旋转与多子网坐标！）
+            Bounds instBounds = default;
             bool hasBounds = false;
             var filters = inst.GetComponentsInChildren<MeshFilter>(true);
+            var wheelNodes = new List<(Transform tr, int slotIdx)>(4);
+
             foreach (var mf in filters)
             {
                 if (mf == null || mf.sharedMesh == null) continue;
-                Mesh cloned = BakeSmoothOutlineNormals(mf.sharedMesh);
+                int wSlot = ParseWheelSlotIndex(mf.gameObject.name);
+                bool isWheel = wSlot >= 0;
+
+                Mesh cloned = BakeSmoothOutlineNormals(mf.sharedMesh, preserveVertexColors: isWheel);
                 _clonedModelMeshes.Add(cloned);
                 mf.sharedMesh = cloned;
                 var mr = mf.GetComponent<MeshRenderer>();
-                if (mr != null) mr.sharedMaterial = _modelToonMat;
+                if (mr != null) mr.sharedMaterial = isWheel ? _wheelToonMat : _modelToonMat;
 
+                if (isWheel) wheelNodes.Add((mf.transform, wSlot));
+
+                // 将子网 8 个角点变换回 inst 局部空间计算真实总包围盒
                 Bounds b = cloned.bounds;
-                if (!hasBounds) { localBounds = b; hasBounds = true; }
-                else localBounds.Encapsulate(b);
+                Vector3 c = b.center;
+                Vector3 e = b.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 localV = c + new Vector3(e.x * sx, e.y * sy, e.z * sz);
+                    Vector3 inInst = inst.transform.InverseTransformPoint(mf.transform.TransformPoint(localV));
+                    if (!hasBounds) { instBounds = new Bounds(inInst, Vector3.zero); hasBounds = true; }
+                    else instBounds.Encapsulate(inInst);
+                }
             }
 
             if (hasBounds)
             {
-                Vector3 sz = localBounds.size;
+                Vector3 sz = instBounds.size;
                 float maxHoriz = Mathf.Max(0.01f, Mathf.Max(sz.x, sz.z));
                 float scale = 2.48f / maxHoriz;
                 inst.transform.localScale = Vector3.one * scale;
+                // 让轮胎最底面严丝合缝贴合 _yawRoot Y=0.01 地面（_suspBody 静止于 Y=0.24）
                 inst.transform.localPosition = new Vector3(
-                    -localBounds.center.x * scale,
-                    -0.22f - localBounds.min.y * scale,
-                    -localBounds.center.z * scale);
+                    -instBounds.center.x * scale,
+                    -0.23f - instBounds.min.y * scale,
+                    -instBounds.center.z * scale);
+            }
+
+            // 将 4 个独立 3D 车轮剥离至 _yawRoot 轴心挂点：车体随弹簧倾斜颠簸，四轮始终死死贴地且前轮真转向、四轮真滚转！
+            for (int i = 0; i < wheelNodes.Count; i++)
+            {
+                Transform wTr = wheelNodes[i].tr;
+                int slot = wheelNodes[i].slotIdx;
+                if (wTr == null || slot < 0 || slot >= 4) continue;
+
+                // wTr.position 是 Blender 导出的精准轮轴心坐标
+                Vector3 axleInYaw = _yawRoot.InverseTransformPoint(wTr.position);
+                var mount = new GameObject("ExtWheelMount_" + slot).transform;
+                mount.SetParent(_yawRoot, false);
+                mount.localPosition = axleInYaw;
+                mount.localRotation = Quaternion.identity;
+
+                Transform spinParent = mount;
+                if (slot < 2)
+                {
+                    var steer = new GameObject("ExtSteerPivot_" + slot).transform;
+                    steer.SetParent(mount, false);
+                    steer.localPosition = Vector3.zero;
+                    steer.localRotation = Quaternion.identity;
+                    _wheelSteerPivots[slot] = steer;
+                    spinParent = steer;
+                }
+
+                var spin = new GameObject("ExtSpinPivot_" + slot).transform;
+                spin.SetParent(spinParent, false);
+                spin.localPosition = Vector3.zero;
+                spin.localRotation = Quaternion.identity;
+                _wheelSpinPivots[slot] = spin;
+
+                // 保持世界姿态重挂至 SpinPivot：绕 SpinPivot 局部 +X 旋转即沿车身 +Z 正向完美滚动！
+                wTr.SetParent(spin, worldPositionStays: true);
             }
 
             // 在货斗炮台架位挂载可 360° 独立旋转索敌 + 后坐力回弹的 AI-3D 漫画炮塔（双联机枪 / 加特林榴弹）！
             MountExternalComicTurret(tier, turretType);
+        }
+
+        static int ParseWheelSlotIndex(string goName)
+        {
+            if (string.IsNullOrEmpty(goName)) return -1;
+            if (goName.StartsWith("Wheel_FL")) return 0;
+            if (goName.StartsWith("Wheel_FR")) return 1;
+            if (goName.StartsWith("Wheel_RL")) return 2;
+            if (goName.StartsWith("Wheel_RR")) return 3;
+            return -1;
+        }
+
+        /// <summary>在离屏 3D 舞台中直接构建 360° 锁定的【太阳斜投底盘影 + 底盘正下暗影 + 四轮贴地 Contact AO】，彻底消灭浮空感！</summary>
+        void BuildGrounded3DContactShadows(bool isExternalModel)
+        {
+            Shader spSh = Shader.Find("Sprites/Default");
+            if (spSh == null) return;
+
+            _groundShadowRectMat = new Material(spSh)
+            {
+                name = "TruckGroundShadowRectMat",
+                mainTexture = _shadowSoftRectTex,
+                renderQueue = 2990,
+            };
+            _groundShadowOvalMat = new Material(spSh)
+            {
+                name = "TruckGroundShadowOvalMat",
+                mainTexture = _shadowSoftOvalTex,
+                renderQueue = 2995,
+            };
+
+            // A. 统一左上阳光向右下 (+X, -Z) 投射的 360° 随动车体投影（永远顺着太阳光方向偏斜，又精准贴合车身朝向！）
+            var sunAnchor = new GameObject("SunCastShadowAnchor").transform;
+            sunAnchor.SetParent(_isoStage, false);
+            sunAnchor.localPosition = new Vector3(0.22f, -0.025f, -0.20f);
+            _sunShadowPivot = sunAnchor;
+
+            CreateHorizontalShadowQuad(_sunShadowPivot, "ChassisSunCastShadow",
+                Vector3.zero, 1.56f, 2.58f, new Color(0.02f, 0.03f, 0.08f, 0.68f), _groundShadowRectMat);
+
+            // B. 紧贴底盘正下方 (_yawRoot Y = -0.015) 的深邃车底 AO，死死把车体压在柏油与浅灰水泥路面上！
+            CreateHorizontalShadowQuad(_yawRoot, "ChassisUnderBellyAO",
+                new Vector3(0f, -0.015f, -0.04f), 1.24f, 2.24f, new Color(0.01f, 0.02f, 0.04f, 0.80f), _groundShadowRectMat);
+
+            // C. 4 个轮胎正底部的超暗 Contact AO（alpha 0.88），前两轮随转向角微微同步偏转！
+            Vector3[] fallbackAxles =
+            {
+                new Vector3(-0.46f, 0f,  0.58f),
+                new Vector3( 0.46f, 0f,  0.58f),
+                new Vector3(-0.46f, 0f, -0.66f),
+                new Vector3( 0.46f, 0f, -0.66f),
+            };
+            for (int w = 0; w < 4; w++)
+            {
+                Vector3 pos = fallbackAxles[w];
+                if (_wheelSpinPivots[w] != null)
+                {
+                    Vector3 p = _yawRoot.InverseTransformPoint(_wheelSpinPivots[w].position);
+                    pos = new Vector3(p.x, 0f, p.z);
+                }
+                Transform aoTr = CreateHorizontalShadowQuad(_yawRoot, "WheelContactAO_" + w,
+                    new Vector3(pos.x, -0.008f, pos.z),
+                    isExternalModel ? 0.44f : 0.38f,
+                    isExternalModel ? 0.68f : 0.56f,
+                    new Color(0.01f, 0.01f, 0.02f, 0.88f),
+                    _groundShadowOvalMat);
+                _wheelAoShadows[w] = aoTr;
+            }
+        }
+
+        Transform CreateHorizontalShadowQuad(Transform parent, string name, Vector3 localPos, float sizeX, float sizeZ, Color col, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+
+            float hx = sizeX * 0.5f;
+            float hz = sizeZ * 0.5f;
+            var m = new Mesh { name = name + "_Mesh" };
+            m.vertices = new[]
+            {
+                new Vector3(-hx, 0f, -hz),
+                new Vector3(-hx, 0f,  hz),
+                new Vector3( hx, 0f,  hz),
+                new Vector3( hx, 0f, -hz),
+            };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f),
+            };
+            m.colors = new[] { col, col, col, col };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateBounds();
+            mf.sharedMesh = m;
+            _clonedModelMeshes.Add(m);
+            return go.transform;
         }
 
         void MountExternalComicTurret(int tier, TruckTurretType turretType)
@@ -588,7 +799,7 @@ namespace Mori.ForestSlice
             }
         }
 
-        static Mesh BakeSmoothOutlineNormals(Mesh src)
+        static Mesh BakeSmoothOutlineNormals(Mesh src, bool preserveVertexColors = false)
         {
             var mesh = Object.Instantiate(src);
             mesh.name = src.name + "_ComicSmooth";
@@ -609,6 +820,8 @@ namespace Mori.ForestSlice
                 if (avgMap.TryGetValue(k, out var acc)) avgMap[k] = acc + normals[i];
                 else avgMap[k] = normals[i];
             }
+            var srcCols = preserveVertexColors ? mesh.colors32 : null;
+            bool hasSrcCols = preserveVertexColors && srcCols != null && srcCols.Length == verts.Length;
             var tangents = new Vector4[verts.Length];
             var colors = new Color32[verts.Length];
             var uv2 = new Vector2[verts.Length];
@@ -620,8 +833,16 @@ namespace Mori.ForestSlice
                     Mathf.RoundToInt(verts[i].z * 1000f));
                 Vector3 sn = avgMap[k].sqrMagnitude > 1e-6f ? avgMap[k].normalized : normals[i];
                 tangents[i] = new Vector4(sn.x, sn.y, sn.z, 1f);
-                colors[i] = new Color32(255, 255, 255, 220);
-                uv2[i] = new Vector2(0f, 0.25f);
+                if (hasSrcCols)
+                {
+                    Color32 sc = srcCols[i];
+                    colors[i] = new Color32(sc.r, sc.g, sc.b, 200);
+                }
+                else
+                {
+                    colors[i] = new Color32(255, 255, 255, 220);
+                }
+                uv2[i] = new Vector2(0f, preserveVertexColors ? 0.42f : 0.25f);
             }
             mesh.tangents = tangents;
             mesh.colors32 = colors;
@@ -896,7 +1117,19 @@ namespace Mori.ForestSlice
             if (_displayQuadMr == null) return;
             if (!_useTurntable2D && _yawRoot == null) return;
 
-            _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y, 0f);
+            // 平滑响应路沿台阶高度抬升 + 过坎弹簧颠簸
+            _curbLiftCurrent = Mathf.Lerp(_curbLiftCurrent, _curbLiftTarget, Mathf.Min(1f, dt * 16f));
+            float curbBounceY = 0f;
+            float curbPitchKick = 0f;
+            if (_curbBumpAmp > 0.002f)
+            {
+                _curbBumpPhase += dt * 26f;
+                curbBounceY = Mathf.Sin(_curbBumpPhase) * _curbBumpAmp;
+                curbPitchKick = Mathf.Cos(_curbBumpPhase) * _curbBumpAmp * 46f;
+                _curbBumpAmp = Mathf.Lerp(_curbBumpAmp, 0f, Mathf.Min(1f, dt * 8.5f));
+            }
+
+            _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y + _curbLiftCurrent, 0f);
             _displayQuadMr.sortingOrder = sortingOrder;
 
             // 1. 屏幕 2:1 车头朝向 (truckFacing) 精确逆投影为 3D 车身航向，让漂移侧滑角 (Drift Slip) 清晰可见！
@@ -921,6 +1154,8 @@ namespace Mori.ForestSlice
             }
 
             _yawRoot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+            if (_sunShadowPivot != null)
+                _sunShadowPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
 
             // 2. 前双轮 Ackermann 转向 + 漂移反打方向偏角（同时响应转向角速度与车尾侧滑！）
             float yawDelta = Mathf.DeltaAngle(prevYaw, targetYaw);
@@ -931,20 +1166,24 @@ namespace Mori.ForestSlice
                 float velYaw = Mathf.Atan2(vel3D.x, vel3D.z) * Mathf.Rad2Deg;
                 driftSteer = Mathf.Clamp(Mathf.DeltaAngle(_currentYawDeg, velYaw) * 0.45f, -18f, 18f);
             }
-            float wantSteer = Mathf.Clamp(yawDelta * 1.45f + driftSteer, -34f, 34f);
+            float wantSteer = Mathf.Clamp(yawDelta * 1.65f + driftSteer, -34f, 34f);
             _steerVisualDeg = Mathf.Lerp(_steerVisualDeg, wantSteer, Mathf.Min(1f, dt * 16f));
             for (int i = 0; i < 2; i++)
+            {
                 if (_wheelSteerPivots[i] != null)
                     _wheelSteerPivots[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg, 0f);
+                if (_wheelAoShadows[i] != null)
+                    _wheelAoShadows[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg * 0.7f, 0f);
+            }
 
-            // 3. 四轮真实滚动角速度（车轮沿 +Z 前进对应绕 +X 正向滚动）
+            // 3. 四轮真实滚动角速度（按车速精准换算轮胎周长滚动，让 12 枚胎块与亮黄螺栓转速肉眼清晰可见！）
             float speed3D = new Vector2(truckVel.x, truckVel.y * 2.0f).magnitude;
-            _wheelSpinDeg = (_wheelSpinDeg + speed3D * 255f * dt) % 360f;
+            _wheelSpinDeg = (_wheelSpinDeg + speed3D * 275f * dt) % 360f;
             for (int w = 0; w < 4; w++)
                 if (_wheelSpinPivots[w] != null)
                     _wheelSpinPivots[w].localRotation = Quaternion.Euler(_wheelSpinDeg, 0f, 0f);
 
-            // 4. 弹簧悬挂动态：转弯离心外倾 (Roll) + 加速抬头/货箱压沉 (Pitch) + 猛撞弹性压缩 + V8 怠速微震
+            // 4. 弹簧悬挂动态：转弯离心外倾 (Roll) + 加速抬头/货箱压沉/过路沿颠簸 (Pitch) + 猛撞弹性压缩 + V8 怠速微震
             Vector2 accel = dt > 0.0005f ? (truckVel - _lastVel) / dt : Vector2.zero;
             _lastVel = truckVel;
             float fwdAccel = Vector2.Dot(accel, dir2D);
@@ -952,14 +1191,14 @@ namespace Mori.ForestSlice
             if (_ramSquashTimer > 0f) _ramSquashTimer = Mathf.Max(0f, _ramSquashTimer - dt);
 
             float cargoPitch = _cargoSlamDip * 34f; // 物资砸入后斗：车尾下沉、车头微翘
-            float targetPitch = Mathf.Clamp(-fwdAccel * 0.55f - (nitroOn ? 4.4f : 0f) - cargoPitch, -8.5f, 6.5f);
+            float targetPitch = Mathf.Clamp(-fwdAccel * 0.55f - (nitroOn ? 4.4f : 0f) - cargoPitch - curbPitchKick, -10.5f, 8.5f);
             float targetRoll = Mathf.Clamp(-_yawVel * 0.048f - driftSteer * 0.35f, -13.5f, 13.5f);
 
             _bodyPitchDeg = Mathf.Lerp(_bodyPitchDeg, targetPitch, Mathf.Min(1f, dt * 11f));
             _bodyRollDeg = Mathf.Lerp(_bodyRollDeg, targetRoll, Mathf.Min(1f, dt * 11f));
 
-            float v8Rumble = Mathf.Sin(Time.time * (speed3D > 0.4f ? 40f : 18f)) * (speed3D > 0.4f ? 0.016f : 0.007f);
-            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble - _cargoSlamDip * 0.38f, 0f);
+            float v8Rumble = _wreckedCharred ? 0f : Mathf.Sin(Time.time * (speed3D > 0.4f ? 40f : 18f)) * (speed3D > 0.4f ? 0.016f : 0.007f);
+            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble - _cargoSlamDip * 0.38f + curbBounceY, 0f);
             _suspBody.localRotation = Quaternion.Euler(_bodyPitchDeg, 0f, _bodyRollDeg);
 
             if (_ramSquashTimer > 0f)
@@ -1014,6 +1253,7 @@ namespace Mori.ForestSlice
             else if (nitroOn) flash = new Color(1f, 0.84f, 0.46f, 0.20f);
             if (_toonMat != null) _toonMat.SetColor("_FlashColor", flash);
             if (_modelToonMat != null) _modelToonMat.SetColor("_FlashColor", flash);
+            if (_wheelToonMat != null) _wheelToonMat.SetColor("_FlashColor", flash);
             if (_turretToonMat != null) _turretToonMat.SetColor("_FlashColor", flash);
         }
 
@@ -1106,8 +1346,14 @@ namespace Mori.ForestSlice
             _clonedModelMeshes.Clear();
             if (_toonMat != null) { KillObj(_toonMat); _toonMat = null; }
             if (_modelToonMat != null) { KillObj(_modelToonMat); _modelToonMat = null; }
+            if (_wheelToonMat != null) { KillObj(_wheelToonMat); _wheelToonMat = null; }
             if (_turretToonMat != null) { KillObj(_turretToonMat); _turretToonMat = null; }
+            if (_groundShadowRectMat != null) { KillObj(_groundShadowRectMat); _groundShadowRectMat = null; }
+            if (_groundShadowOvalMat != null) { KillObj(_groundShadowOvalMat); _groundShadowOvalMat = null; }
             if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }
+            _sunShadowPivot = null;
+            for (int i = 0; i < 2; i++) _wheelSteerPivots[i] = null;
+            for (int i = 0; i < 4; i++) { _wheelSpinPivots[i] = null; _wheelAoShadows[i] = null; }
             _cargoCrateGos.Clear();
             _useTurntable2D = false;
             _lastTurntableFrame = -1;
@@ -1121,6 +1367,50 @@ namespace Mori.ForestSlice
                 _premulShader = Resources.Load<Shader>("Shaders/MoriPremulQuad") ?? Shader.Find("Mori/PremulQuad") ?? Shader.Find("Sprites/Default");
             if (_trimTex == null)
                 _trimTex = BuildComicTrimTexture();
+            if (_shadowSoftRectTex == null)
+                _shadowSoftRectTex = BuildSoftShadowTexture(roundedRect: true);
+            if (_shadowSoftOvalTex == null)
+                _shadowSoftOvalTex = BuildSoftShadowTexture(roundedRect: false);
+        }
+
+        static Texture2D BuildSoftShadowTexture(bool roundedRect)
+        {
+            const int s = 64;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false)
+            {
+                name = roundedRect ? "TruckShadowSoftRect" : "TruckShadowSoftOval",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontUnloadUnusedAsset,
+            };
+            var px = new Color32[s * s];
+            for (int y = 0; y < s; y++)
+            {
+                float ny = (y + 0.5f) / s * 2f - 1f;
+                for (int x = 0; x < s; x++)
+                {
+                    float nx = (x + 0.5f) / s * 2f - 1f;
+                    float a;
+                    if (roundedRect)
+                    {
+                        float qx = Mathf.Max(0f, Mathf.Abs(nx) - 0.42f);
+                        float qy = Mathf.Max(0f, Mathf.Abs(ny) - 0.56f);
+                        float d = Mathf.Sqrt(qx * qx + qy * qy) / 0.48f;
+                        a = Mathf.SmoothStep(1.0f, 0.0f, Mathf.Clamp01(d));
+                        a = Mathf.Pow(a, 1.15f);
+                    }
+                    else
+                    {
+                        float d = Mathf.Sqrt(nx * nx + ny * ny);
+                        a = Mathf.SmoothStep(1.0f, 0.0f, Mathf.Clamp01(d));
+                        a = Mathf.Pow(a, 1.35f);
+                    }
+                    px[y * s + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return tex;
         }
 
         /// <summary>生成 256x256 2x2 美漫机理贴图：(0,0)拉丝铆钉金属、(1,0)黄黑斜纹警示带、(0,1)货箱木板、(1,1)越野轮胎块纹。</summary>

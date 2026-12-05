@@ -257,7 +257,12 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _coCardLvBadges = new TextMeshProUGUI[3];
         readonly TextMeshProUGUI[] _coCardDescs = new TextMeshProUGUI[3];
 
-        // 结算弹窗字段
+        // 结算弹窗与中途放弃二次确认弹窗字段
+        GameObject _cityAbandonConfirmModal;
+        Image _lsModalBgImg;
+        GameObject _lsCongratsBannerGo;
+        GameObject _lsFailBannerGo;
+        TextMeshProUGUI _lsFailBannerTxt;
         TextMeshProUGUI _lsHeadlineTxt, _lsSubHintTxt;
         readonly GameObject[] _lsCards = new GameObject[6];
         readonly Image[] _lsCardIcons = new Image[6];
@@ -1090,7 +1095,7 @@ namespace Mori.ForestSlice
             exitImg.preserveAspect = (backSp != ForestComicUiSkin.BtnRed);
             var btnExit = exitRt.gameObject.AddComponent<Button>();
             btnExit.targetGraphic = exitImg;
-            btnExit.onClick.AddListener(() => _cityArena.TriggerManualSettlement());
+            btnExit.onClick.AddListener(OnCityExitButtonClicked);
 
             // 第一行：城区名 + 热度星级 + 据点进度
             _cdZoneTitleTxt = ForestUiWidgets.MakeText("ZoneTxt", topCard.transform, "旧城商业步行街 ★1 · 0/7据点", 14, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
@@ -1208,7 +1213,7 @@ namespace Mori.ForestSlice
 
             _cityDriveHud.SetActive(false);
 
-            // 3. 结算面板（区分 100% 完美撤离 vs 紧急弃车折损）
+            // 3. 结算面板（清晰区分：100% 完美撤离 vs 紧急弃车 vs 战车损毁探索失败！）
             _lootSettleModal = MakeModalMask("LootSettleModal", 0.90f, () =>
             {
                 _lootSettleModal.SetActive(false);
@@ -1220,18 +1225,28 @@ namespace Mori.ForestSlice
                 ForestAudioManager.SetBgm(GameBgm.CampDay, 0.75f);
                 ForestAudioManager.SetAmbience(GameAmbience.ForestCamp, 0.75f);
             });
-            _lootSettleModal.GetComponent<Image>().color = new Color32(18, 24, 52, 236);
+            _lsModalBgImg = _lootSettleModal.GetComponent<Image>();
+            _lsModalBgImg.color = new Color32(18, 24, 52, 236);
             _lsSunburst = ForestUiWidgets.MakeIcon("Sunburst", _lootSettleModal.transform, ForestComicUiSkin.Sunburst, new Vector2(0f, 60f), new Vector2(660f, 660f));
             Image congratsBanner = ForestUiWidgets.MakeIcon("CongratsBanner", _lootSettleModal.transform, ForestComicUiSkin.GetUiArt("ww_banner_congrats"),
                 new Vector2(0f, 340f), new Vector2(420f, 140f));
+            _lsCongratsBannerGo = congratsBanner.gameObject;
             if (!HasRawForestArtAsset("ww_banner_congrats"))
             {
                 ForestUiWidgets.MakeText("CongratsTitle", congratsBanner.transform, "搜刮结算", 42, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero);
             }
 
-            _lsHeadlineTxt = ForestUiWidgets.MakeText("Headline", _lootSettleModal.transform, "完美撤离 · 100% 满载入库", 24, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 210f), new Vector2(600f, 40f));
+            // 探索失败 / 紧急弃车专用猩红警示标题横幅（绝不把“战车爆炸失败”套在金色 CONGRATS 上！）
+            Image failBanner = ForestUiWidgets.MakeSlicedImage("FailBanner", _lootSettleModal.transform, ForestComicUiSkin.BtnRed, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 336f), new Vector2(448f, 92f), false);
+            _lsFailBannerGo = failBanner.gameObject;
+            _lsFailBannerTxt = ForestUiWidgets.MakeText("FailTitle", failBanner.transform, "探索失败 · 战车损毁", 32, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero);
+            _lsFailBannerGo.SetActive(false);
+
+            _lsHeadlineTxt = ForestUiWidgets.MakeText("Headline", _lootSettleModal.transform, "完美撤离 · 100% 满载入库", 22, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 224f), new Vector2(620f, 44f));
 
             for (int i = 0; i < 6; i++)
             {
@@ -1246,12 +1261,83 @@ namespace Mori.ForestSlice
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(-6f, -6f), outline: true);
             }
 
-            _lsSubHintTxt = ForestUiWidgets.MakeText("Hint", _lootSettleModal.transform, "点击空白区域满载回营", 20, ForestComicUiSkin.InkHeaderLight, TextAnchor.LowerCenter,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 160f), new Vector2(0f, 36f));
+            _lsSubHintTxt = ForestUiWidgets.MakeText("Hint", _lootSettleModal.transform, "点击空白区域满载回营", 18, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 138f), new Vector2(600f, 64f));
+            _lsSubHintTxt.lineSpacing = 1.25f;
             _lootSettleModal.SetActive(false);
+
+            // 3b. 中途未到撤离口点击返回钮时的防误触确认弹窗
+            BuildCityAbandonConfirmModal();
 
             // 4. 局内【战地超频改装 · 三选一】肉鸽芯片选择弹窗（与营地养成/战车车库联动！）
             BuildCityOverclockModal();
+        }
+
+        void BuildCityAbandonConfirmModal()
+        {
+            _cityAbandonConfirmModal = MakeModalMask("CityAbandonConfirmModal", 0.78f, () =>
+            {
+                if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
+            });
+            Image panel = ForestUiWidgets.MakeSlicedImage("Panel", _cityAbandonConfirmModal.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560f, 344f), false);
+
+            ForestUiWidgets.MakeText("Title", panel.transform, "确认放弃本次探索？", 26, new Color32(255, 118, 96, 255), TextAnchor.UpperCenter,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(-32f, 40f));
+
+            TextMeshProUGUI body = ForestUiWidgets.MakeText("Body", panel.transform,
+                "当前尚未驶入【绿色安全撤离高速口】！\n强行弃车返营将遗失 100% 稀有蓝图/芯片，\n且仅能抢救带回 25% 基础散料！", 18,
+                new Color32(236, 242, 255, 255), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(-48f, 130f));
+            body.lineSpacing = 1.32f;
+
+            ForestUiWidgets.MakeJellyButton("BtnStay", panel.transform, ForestComicUiSkin.BtnGreen, "继续搜刮", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-128f, 28f), new Vector2(216f, 62f),
+                () => { if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false); }, out _);
+
+            ForestUiWidgets.MakeJellyButton("BtnConfirmAbandon", panel.transform, ForestComicUiSkin.BtnRed, "确认放弃", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(128f, 28f), new Vector2(216f, 62f),
+                () =>
+                {
+                    if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
+                    _cityArena?.TriggerManualSettlement();
+                }, out _);
+
+            _cityAbandonConfirmModal.SetActive(false);
+        }
+
+        void OnCityExitButtonClicked()
+        {
+            if (_cityArena == null || !_cityArena.IsRunning || _cityArena.IsSettling || _cityArena.IsWreckingCinematic) return;
+            if (_cityArena.IsNearExtractionGate())
+            {
+                _cityArena.TriggerManualSettlement();
+                return;
+            }
+            if (_cityAbandonConfirmModal != null)
+            {
+                _cityTouchZone?.ResetJoystick();
+                ClearFloatingPopupsAndBannerForModal();
+                _cityAbandonConfirmModal.transform.SetAsLastSibling();
+                _cityAbandonConfirmModal.SetActive(true);
+            }
+            else
+            {
+                _cityArena.TriggerManualSettlement();
+            }
+        }
+
+        void ClearFloatingPopupsAndBannerForModal()
+        {
+            for (int i = _dmgPopups.Count - 1; i >= 0; i--)
+                if (_dmgPopups[i].rt != null) SafeDestroy(_dmgPopups[i].rt.gameObject);
+            _dmgPopups.Clear();
+            for (int i = _cityLootPops.Count - 1; i >= 0; i--)
+                if (_cityLootPops[i].rt != null) SafeDestroy(_cityLootPops[i].rt.gameObject);
+            _cityLootPops.Clear();
+            for (int i = _worldToasts.Count - 1; i >= 0; i--)
+                if (_worldToasts[i].rt != null) SafeDestroy(_worldToasts[i].rt.gameObject);
+            _worldToasts.Clear();
         }
 
         void BuildCityOverclockModal()
@@ -1497,6 +1583,7 @@ namespace Mori.ForestSlice
             if (_cdStreakBadgeGo != null) _cdStreakBadgeGo.SetActive(false);
             if (_cdNavSingleRt != null) _cdNavSingleRt.gameObject.SetActive(false);
             if (_cityOverclockModal != null) _cityOverclockModal.SetActive(false);
+            if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
             _lastObservedKillStreak = 0;
             _streakPopTimer = 0f;
         }
@@ -1684,12 +1771,16 @@ namespace Mori.ForestSlice
             float hpMax = Mathf.Max(1f, _cityArena.MaxTruckHp);
             float hpRatio = Mathf.Clamp01(_cityArena.TruckHp / hpMax);
             _cdArmorFill.fillAmount = hpRatio;
-            _cdArmorFill.color = hpRatio > 0.32f ? (Color)new Color32(58, 212, 102, 255) : (Color)new Color32(236, 62, 74, 255);
+            _cdArmorFill.color = hpRatio >= 0.65f ? (Color)new Color32(58, 212, 102, 255)
+                               : (hpRatio >= 0.35f ? (Color)new Color32(246, 178, 48, 255)
+                                                   : (Color)new Color32(236, 62, 74, 255));
 
             if (_cityArena.NitroActiveTimer > 0f)
                 _cdArmorTxt.text = $"★霸体 {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}";
+            else if (hpRatio < 0.35f)
+                _cdArmorTxt.text = $"[危急] {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}";
             else if (_cityArena.InToxicHazardNow && _sim.LeaderHazardResistPct < 100)
-                _cdArmorTxt.text = $"☠毒雾 {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}";
+                _cdArmorTxt.text = $"[毒雾] {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}";
             else
                 _cdArmorTxt.text = $"装甲 {Mathf.CeilToInt(_cityArena.TruckHp)}/{Mathf.CeilToInt(hpMax)}";
 
@@ -1870,13 +1961,29 @@ namespace Mori.ForestSlice
 
         void ShowCityLootSettlement()
         {
+            if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
+            ClearFloatingPopupsAndBannerForModal();
+            bool ok = _cityArena.LastExtractSuccess;
+            bool wrecked = _cityArena.IsWreckedFailure;
+
+            if (_lsModalBgImg != null)
+                _lsModalBgImg.color = ok ? new Color32(18, 24, 52, 236) : new Color32(42, 16, 22, 242);
+            if (_lsSunburst != null)
+                _lsSunburst.color = ok ? Color.white : new Color(0.88f, 0.18f, 0.22f, 0.36f);
+            if (_lsCongratsBannerGo != null) _lsCongratsBannerGo.SetActive(ok);
+            if (_lsFailBannerGo != null) _lsFailBannerGo.SetActive(!ok);
+            if (_lsFailBannerTxt != null)
+                _lsFailBannerTxt.text = wrecked ? "探索失败 · 战车损毁" : "中途放弃 · 紧急撤离";
+
             _lsHeadlineTxt.text = _cityArena.SettlementHeadline;
-            _lsHeadlineTxt.color = _cityArena.LastExtractSuccess
+            _lsHeadlineTxt.color = ok
                 ? (Color)ForestComicUiSkin.AccentGold
-                : new Color32(255, 132, 98, 255);
-            _lsSubHintTxt.text = _cityArena.LastExtractSuccess
+                : new Color32(255, 138, 108, 255);
+            _lsSubHintTxt.text = ok
                 ? "成功撤离！已解锁下一高危城区，点击空白处满载回营"
-                : "提示：前往改装车间强化装甲/防化服或携带【纳米修车扳手】可稳抢尾箱安全撤离！";
+                : (wrecked
+                    ? "战车耐久归零损毁，稀有蓝图/芯片已遗失，仅抢救回约 12% 极少量保底残骸。\n点击空白处返营，建议在车间升级装甲或携带【纳米快修】再战！"
+                    : "未到达绿色撤离口，稀有蓝图/芯片已遗失，仅保留 25% 基础散料。\n点击空白处返回营地。");
 
             var pairs = new List<KeyValuePair<SurvRes, int>>(_cityArena.SessionGains);
             pairs.Sort((a, b) =>
@@ -1885,17 +1992,27 @@ namespace Mori.ForestSlice
                 int pb = b.Key == SurvRes.MutantChip ? 3000 : (b.Key == SurvRes.HeroMedal ? 2000 : (b.Key == SurvRes.Blueprint ? 1500 : b.Value));
                 return pb.CompareTo(pa);
             });
+            int visibleCount = Mathf.Min(pairs.Count, _lsCards.Length);
             for (int i = 0; i < _lsCards.Length; i++)
             {
-                bool show = i < pairs.Count;
+                bool show = i < visibleCount;
                 _lsCards[i].SetActive(show);
                 if (!show) continue;
+                int row = i / 3;
+                int col = i % 3;
+                int rowCount = Mathf.Min(3, visibleCount - row * 3);
+                float cx = (col - (rowCount - 1) * 0.5f) * 150f;
+                float cy = (visibleCount <= 3 ? 28f : 88f) - row * 134f;
+                var rt = _lsCards[i].GetComponent<RectTransform>();
+                if (rt != null) rt.anchoredPosition = new Vector2(cx, cy);
+
                 Image cardBg = _lsCards[i].GetComponent<Image>();
                 if (cardBg != null)
                     cardBg.sprite = ForestComicUiSkin.GetClippedCard(GetEconResRarity(pairs[i].Key));
                 _lsCardIcons[i].sprite = GetEconResIcon(pairs[i].Key);
                 _lsCardTxts[i].text = $"{ForestSurvivalSim.ResName(pairs[i].Key)} +{pairs[i].Value}";
             }
+            _lootSettleModal.transform.SetAsLastSibling();
             _lootSettleModal.SetActive(true);
         }
     }
