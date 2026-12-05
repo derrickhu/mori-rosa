@@ -244,8 +244,8 @@ namespace Mori.ForestSlice
             _footRateTxt = ForestUiWidgets.MakeText("Rate", ratePill.transform, "储水上限 +10", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
-            _footBtnPrimary = CreateCircleActionBtn("PrimaryRingBtn", _footMenuRt, new Vector2(0f, -92f), 84f, out _footIconPrimary, out _footLblPrimary);
-            _footBtnSecondary = CreateCircleActionBtn("SecondaryRingBtn", _footMenuRt, new Vector2(92f, -92f), 74f, out _footIconSecondary, out _footLblSecondary);
+            _footBtnPrimary = CreateCircleActionBtn("PrimaryRingBtn", _footMenuRt, new Vector2(0f, -94f), 92f, out _footIconPrimary, out _footLblPrimary);
+            _footBtnSecondary = CreateCircleActionBtn("SecondaryRingBtn", _footMenuRt, new Vector2(96f, -94f), 84f, out _footIconSecondary, out _footLblSecondary);
             _footMenuRt.gameObject.SetActive(false);
         }
 
@@ -255,12 +255,26 @@ namespace Mori.ForestSlice
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), pos, new Vector2(diameter, diameter));
             var ringImg = rt.gameObject.AddComponent<Image>();
             ringImg.sprite = ForestComicUiSkin.CircleActionRing;
+            ringImg.preserveAspect = true;
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = ringImg;
+            ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, haptic: true);
 
-            innerIcon = ForestUiWidgets.MakeIcon("Ico", rt, ForestComicUiSkin.GetArt("ico_fish_cast"), new Vector2(0f, 4f), new Vector2(diameter * 0.58f, diameter * 0.58f));
-            bottomLabel = ForestUiWidgets.MakeText("Lbl", rt, "钓鱼", 17, Color.white, TextAnchor.LowerCenter,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 8f), new Vector2(120f, 26f), outline: true);
+            innerIcon = ForestUiWidgets.MakeIcon("Ico", rt, ForestComicUiSkin.GetArt("ico_fish_cast"), new Vector2(0f, 2f), new Vector2(diameter * 0.50f, diameter * 0.50f));
+            innerIcon.raycastTarget = false;
+
+            // 底缘精致深色圆角铭牌胶囊，告别悬空散字！
+            float pillW = Mathf.Max(diameter + 12f, 96f);
+            Image lblPill = ForestUiWidgets.MakeSlicedImage("LblPill", rt, ForestComicUiSkin.SlimDarkPill, new Color32(18, 26, 46, 238),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f), new Vector2(pillW, 25f), false);
+            lblPill.raycastTarget = false;
+            bottomLabel = ForestUiWidgets.MakeText("Lbl", lblPill.transform, "钓鱼", 14, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, 0f), outline: true);
+            bottomLabel.enableWordWrapping = false;
+            bottomLabel.enableAutoSizing = true;
+            bottomLabel.fontSizeMin = 11f;
+            bottomLabel.fontSizeMax = 15f;
+            bottomLabel.raycastTarget = false;
             return btn;
         }
 

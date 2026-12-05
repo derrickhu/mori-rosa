@@ -1069,14 +1069,25 @@ namespace Mori.ForestSlice
             _fishArcFill.raycastTarget = false;
             _fishArcRoot = arcRt.gameObject;
 
-            Button castBtn = CreateCircleActionBtn("BtnCastReel", _fishingHud.transform, new Vector2(0f, -330f), 150f, out _fishBtnIcon, out _fishBtnMainLbl);
-            _fishBtnIcon.rectTransform.anchoredPosition = new Vector2(0f, 14f);
-            _fishBtnMainLbl.fontSize = 24;
-            _fishBtnMainLbl.rectTransform.anchoredPosition = new Vector2(0f, 42f);
+            // 钓鱼主操大圆钮升级为手绘金属炽橙卡槽 + 一体集成弧形铭牌槽
+            RectTransform castRt = ForestUiWidgets.MakeRect("BtnCastReel", _fishingHud.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -330f), new Vector2(158f, 158f));
+            Image castBg = castRt.gameObject.AddComponent<Image>();
+            castBg.sprite = ForestComicUiSkin.GetArt("ui_skill_socket_nitro", ForestComicUiSkin.CircleActionRing);
+            castBg.preserveAspect = true;
+            Button castBtn = castRt.gameObject.AddComponent<Button>();
+            castBtn.targetGraphic = castBg;
+            ForestUiWidgets.AttachButtonFeedback(castBtn, GameSfx.UiClick, haptic: true);
+            _fishBtnIcon = ForestUiWidgets.MakeIcon("Ico", castRt, ForestComicUiSkin.GetArt("ico_fish_cast"), new Vector2(0f, 10f), new Vector2(74f, 74f));
+            _fishBtnIcon.raycastTarget = false;
+            _fishBtnMainLbl = ForestUiWidgets.MakeText("Lbl", castRt, "抛竿", 21, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -50f), new Vector2(96f, 28f), outline: true);
+            _fishBtnMainLbl.enableWordWrapping = false;
+            _fishBtnMainLbl.raycastTarget = false;
             castBtn.onClick.AddListener(OnFishingMainBtnClicked);
 
             Image fastPill = ForestUiWidgets.MakeSlicedImage("FastTapTag", castBtn.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -18f), new Vector2(142f, 36f), false);
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(142f, 34f), false);
             _fishFastTapTag = ForestUiWidgets.MakeText("FastTxt", fastPill.transform, "快速点击", 19, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
             _fishFastTapPill = fastPill.gameObject;
@@ -1811,24 +1822,29 @@ namespace Mori.ForestSlice
 
         void SpawnFloatingDamageNumber(Vector3 worldPos, int dmg, bool isCrit)
         {
-            if (_dmgPopups.Count > 26) return;
+            bool isCityWide = _cityArena != null && _cityArena.IsRunning;
+            if (_dmgPopups.Count > (isCityWide ? 10 : 26)) return;
             Vector2 baseCp = WorldToCanvas(worldPos);
             // 按屏幕网格分桶并扇形错开，彻底杜绝多段暴击数字重叠遮挡！
             int nearbyCount = 0;
             for (int i = 0; i < _dmgPopups.Count; i++)
             {
-                if (_dmgPopups[i].age < 0.45f && Vector2.Distance(_dmgPopups[i].startPos, baseCp) < 120f)
+                if (_dmgPopups[i].age < 0.45f && Vector2.Distance(_dmgPopups[i].startPos, baseCp) < (isCityWide ? 88f : 120f))
                     nearbyCount++;
             }
-            float xOff = ((nearbyCount % 3) - 1) * 68f + (isCrit ? 12f : 0f);
-            float yOff = (nearbyCount % 5) * 34f + (isCrit ? 22f : 4f);
+            float xOff = ((nearbyCount % 3) - 1) * (isCityWide ? 48f : 68f) + (isCrit ? 8f : 0f);
+            float yOff = (nearbyCount % 5) * (isCityWide ? 24f : 34f) + (isCrit ? 16f : 4f);
             Vector2 cp = baseCp + new Vector2(xOff, yOff);
 
             Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
             RectTransform rt = ForestUiWidgets.MakeRect("DmgNum", fxParent,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(180f, 44f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(isCityWide ? 136f : 180f, isCityWide ? 32f : 44f));
             Color col = isCrit ? new Color32(255, 214, 62, 255) : new Color32(255, 248, 236, 255);
-            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, isCrit ? $"暴击 -{dmg}" : $"-{dmg}", isCrit ? 28 : 22, col, TextAnchor.MiddleCenter,
+            int fSize = isCityWide ? (isCrit ? 20 : 15) : (isCrit ? 28 : 22);
+            string label = isCityWide
+                ? (isCrit ? $"!-{dmg}" : $"-{dmg}")
+                : (isCrit ? $"暴击 -{dmg}" : $"-{dmg}");
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, label, fSize, col, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             txt.enableWordWrapping = false;
             txt.overflowMode = TextOverflowModes.Overflow;

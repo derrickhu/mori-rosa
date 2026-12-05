@@ -57,7 +57,7 @@ namespace Mori.ForestSlice
             if (CanvasRt != null) _lastSyncedCanvasH = CanvasRt.rect.height;
             if (JoyBaseRt != null) JoyBaseRt.anchoredPosition = GetRestBottomLeftPos();
             if (JoyKnobRt != null) JoyKnobRt.anchoredPosition = Vector2.zero;
-            if (JoyCg != null) JoyCg.alpha = 0.34f;
+            if (JoyCg != null) JoyCg.alpha = 0.56f;
             OnDirectionChanged?.Invoke(Vector2.zero);
         }
 
@@ -256,8 +256,8 @@ namespace Mori.ForestSlice
         CityTouchJoystickZone _cityTouchZone;
         RectTransform _joyBaseRt, _joyKnobRt;
         CanvasGroup _joyCg;
-        TextMeshProUGUI _cdZoneTitleTxt, _cdCargoTxt, _cdArmorTxt, _cdAutoBtnLbl;
-        Image _cdCargoFill, _cdArmorFill, _cdAutoBtnImg;
+        TextMeshProUGUI _cdZoneTitleTxt, _cdCargoTxt, _cdArmorTxt, _cdAutoBtnLbl, _cdZoomBtnLbl;
+        Image _cdCargoFill, _cdArmorFill, _cdAutoBtnImg, _cdZoomBtnImg;
 
         // 左上对齐的单行动态进度条（复用承载：撤离绿条 / 商铺搜刮橙条 / 近战首领红条，绝不多条堆叠！）
         GameObject _cdStatusStripGo;
@@ -288,12 +288,33 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _cdBuffTimeTxts = new TextMeshProUGUI[5];
         readonly List<ActiveCityBuffView> _activeBuffBuf = new List<ActiveCityBuffView>(6);
 
-        // 右上角微缩街区圆形点雷达
+        // 右上角手绘金属雷达（136×136：手绘十字街区底图 + 36枚柔和热力尸潮红点 + 淡青视野扫框 + 铆钉金属外框 + 点击展开全城总览！）
         RectTransform _cdRadarBoxRt;
         RectTransform _cdRadarPlayerDot;
+        RectTransform _cdRadarCamFrameRt;
+        TextMeshProUGUI _cdRadarHordeCntTxt;
+        readonly List<Image> _cdRadarZombiePool = new List<Image>(36);
         readonly List<Image> _cdRadarBlipPool = new List<Image>(24);
         readonly List<ForestCityScavengeArena.RadarBlip> _radarBlipBuf = new List<ForestCityScavengeArena.RadarBlip>(24);
+        readonly List<Vector2> _radarZombiePosBuf = new List<Vector2>(48);
         static Sprite _radarCircleDotSprite;
+        static Sprite _radarRingedDotSprite;
+        static Sprite _radarHeatDotSprite;
+
+        // 全城战术总览浮层（点击右上角小地图展开，暂停作战：手绘街区底图 + 真实物资图标据点徽章 + 柔光尸潮热区 + 视野扫区！）
+        GameObject _cityTacMapModal;
+        TextMeshProUGUI _tacMapSubTxt;
+        RectTransform _tacMapBoardRt;
+        RectTransform _tacMapCamFrameRt;
+        RectTransform _tacMapPlayerDot;
+        readonly List<Image> _tacMapZombiePool = new List<Image>(48);
+        readonly List<RectTransform> _tacMapPoiRoots = new List<RectTransform>(8);
+        readonly List<Image> _tacMapPoiDots = new List<Image>(8);
+        readonly List<Image> _tacMapPoiIcons = new List<Image>(8);
+        readonly List<TextMeshProUGUI> _tacMapPoiLbls = new List<TextMeshProUGUI>(8);
+        readonly List<RectTransform> _tacMapGateRoots = new List<RectTransform>(4);
+        readonly List<RectTransform> _tacMapPodRoots = new List<RectTransform>(4);
+        RectTransform _tacMapBossRoot;
 
         // 世界空间搜刮据点常驻三态屋顶标牌池（待搜/读条中/已搜空）+ 青色超频舱浮标池
         readonly List<RectTransform> _cityPoiWorldTags = new List<RectTransform>(8);
@@ -338,9 +359,22 @@ namespace Mori.ForestSlice
         TextMeshProUGUI _cdTopRibbonTxt;
         float _cdTopRibbonTimer;
 
-        RectTransform _cdNavSingleRt, _cdNavSingleArrow;
-        Image _cdNavSingleArrowImg, _cdNavSingleBg;
-        TextMeshProUGUI _cdNavSingleTxt;
+        // 多目标智能屏边战术指引（最多 4 枚互不重叠：主目标据点/撤离、首领、超频舱、次要撤离门）+ 屏外尸潮来袭红警弧
+        struct CityEdgeNavPin
+        {
+            public RectTransform rootRt;
+            public RectTransform arrowRt;
+            public Image arrowImg;
+            public Image bgImg;
+            public TextMeshProUGUI txt;
+        }
+        readonly CityEdgeNavPin[] _cdNavPins = new CityEdgeNavPin[4];
+        RectTransform _cdHordeThreatRt;
+        RectTransform _cdHordeThreatArrowRt;
+        Image _cdHordeThreatBgImg;
+        Image _cdHordeThreatArrowImg;
+        TextMeshProUGUI _cdHordeThreatTxt;
+        readonly List<Vector2> _placedEdgePinBuf = new List<Vector2>(6);
         static Sprite _navChevronSprite;
 
         // 局内战地超频三选一弹窗 (_cityOverclockModal)
@@ -1191,11 +1225,23 @@ namespace Mori.ForestSlice
                 _cityPodWorldTags.Add(podBg.rectTransform);
             }
 
-            // 2b. 单枚智能屏边主目标指引箭（最多只显示 1 个最关键方向，绝不满屏贴标签！）
+            // 2b. 多目标智能屏边战术指引（最多 4 枚互不重叠：主目标据点/撤离、首领、超频舱、次要撤离口）+ 屏外尸潮红警指示
             RectTransform navLayer = ForestUiWidgets.Stretch("CityNavWaypoints", _cityDriveHud.transform);
-            BuildCityNavPointer(navLayer, "NavPrimary", new Color32(255, 206, 68, 255), "目标",
-                out _cdNavSingleRt, out _cdNavSingleArrow, out _cdNavSingleTxt, out _cdNavSingleBg);
-            _cdNavSingleArrowImg = _cdNavSingleArrow.GetComponent<Image>();
+            Color32[] pinAccents =
+            {
+                new Color32(255, 208, 68, 255),  // 0: 主目标（金据点 / 橙金库 / 绿撤离）
+                new Color32(220, 112, 255, 255), // 1: 区域首领
+                new Color32(118, 244, 255, 255), // 2: 超频芯片舱
+                new Color32(58, 244, 132, 255),  // 3: 次要安全撤离门
+            };
+            string[] pinNames = { "NavPrimary", "NavBoss", "NavPod", "NavSecondaryGate" };
+            for (int p = 0; p < _cdNavPins.Length; p++)
+            {
+                BuildCityNavPointer(navLayer, pinNames[p], pinAccents[p], "据点",
+                    out _cdNavPins[p].rootRt, out _cdNavPins[p].arrowRt, out _cdNavPins[p].txt, out _cdNavPins[p].bgImg);
+                _cdNavPins[p].arrowImg = _cdNavPins[p].arrowRt.GetComponent<Image>();
+            }
+            BuildCityHordeThreatPointer(navLayer);
 
             // 2c. 独立触控虚拟摇杆响应区（未按压时左下角半透明轻盈停靠，拖拽时高亮跟随，绝不抢戏！）
             RectTransform touchZoneRt = ForestUiWidgets.MakeRect("JoystickTouchArea", _cityDriveHud.transform,
@@ -1204,13 +1250,13 @@ namespace Mori.ForestSlice
             touchCatcherImg.color = new Color(0f, 0f, 0f, 0f);
             touchCatcherImg.raycastTarget = true;
 
-            Image joyBase = ForestUiWidgets.MakeIcon("JoystickBase", _cityDriveHud.transform, ForestComicUiSkin.JoystickRing, new Vector2(-248f, -518f), new Vector2(118f, 118f));
+            Image joyBase = ForestUiWidgets.MakeIcon("JoystickBase", _cityDriveHud.transform, ForestComicUiSkin.JoystickRing, new Vector2(-248f, -518f), new Vector2(126f, 126f));
             joyBase.raycastTarget = false;
             _joyBaseRt = joyBase.rectTransform;
             _joyCg = joyBase.gameObject.AddComponent<CanvasGroup>();
             _joyCg.blocksRaycasts = false;
-            _joyCg.alpha = 0.34f;
-            Image joyKnob = ForestUiWidgets.MakeIcon("JoystickKnob", _joyBaseRt, ForestComicUiSkin.JoystickThumb, Vector2.zero, new Vector2(52f, 52f));
+            _joyCg.alpha = 0.56f;
+            Image joyKnob = ForestUiWidgets.MakeIcon("JoystickKnob", _joyBaseRt, ForestComicUiSkin.JoystickThumb, Vector2.zero, new Vector2(58f, 58f));
             joyKnob.raycastTarget = false;
             _joyKnobRt = joyKnob.rectTransform;
 
@@ -1295,22 +1341,24 @@ namespace Mori.ForestSlice
             _cdStatusStripGo = stripBg.gameObject;
             _cdStatusStripGo.SetActive(false);
 
-            // 2e-2. 实时状态 Buff / Debuff 图标栏（最多 5 枚，附带扇形倒计时与增益/减益边框色，零遮挡！）
+            // 2e-2. 精简高质感八边切角金属 Buff / Debuff 徽章栏（纯图标 + 切角钢框 + 扇形冷却 + 底部微标，彻底告别圆球挤框！）
             _cdBuffBarRt = ForestUiWidgets.MakeRect("CityActiveBuffBar", _cityDriveHud.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 84f), new Vector2(280f, 48f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 84f), new Vector2(266f, 48f));
             for (int b = 0; b < 5; b++)
             {
-                Image bBg = ForestUiWidgets.MakeSlicedImage("BuffSlot_" + b, _cdBuffBarRt, ForestComicUiSkin.ClippedCardBlue, Color.white,
-                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(b * 52f, 0f), new Vector2(46f, 46f), false);
+                Image bBg = ForestUiWidgets.MakeSlicedImage("BuffSlot_" + b, _cdBuffBarRt, ForestComicUiSkin.BuffSocket, Color.white,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(b * 50f, 0f), new Vector2(46f, 46f), false);
+                bBg.type = Image.Type.Simple;
+                bBg.preserveAspect = true;
                 bBg.raycastTarget = false;
 
-                Image bIco = ForestUiWidgets.MakeIcon("Ico", bBg.transform, ForestComicUiSkin.GetArt("ico_nitro"), new Vector2(0f, 2f), new Vector2(30f, 30f));
+                Image bIco = ForestUiWidgets.MakeIcon("Ico", bBg.transform, ForestComicUiSkin.GetArt("ico_nitro"), new Vector2(0f, 6f), new Vector2(30f, 30f));
                 bIco.raycastTarget = false;
 
-                RectTransform cdRt = ForestUiWidgets.MakeRect("CdSweep", bBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, -4f));
+                RectTransform cdRt = ForestUiWidgets.MakeRect("CdSweep", bBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(-8f, -10f));
                 Image cdMask = cdRt.gameObject.AddComponent<Image>();
                 cdMask.sprite = ForestComicUiSkin.WhiteSoftCircle;
-                cdMask.color = new Color(0.05f, 0.08f, 0.14f, 0.56f);
+                cdMask.color = new Color(0.04f, 0.07f, 0.14f, 0.62f);
                 cdMask.type = Image.Type.Filled;
                 cdMask.fillMethod = Image.FillMethod.Radial360;
                 cdMask.fillOrigin = (int)Image.Origin360.Top;
@@ -1318,12 +1366,17 @@ namespace Mori.ForestSlice
                 cdMask.fillAmount = 0f;
                 cdMask.raycastTarget = false;
 
-                TextMeshProUGUI nmTxt = ForestUiWidgets.MakeText("Name", bBg.transform, "氮气", 10, ForestComicUiSkin.AccentGold, TextAnchor.UpperCenter,
-                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(0f, 14f));
-                nmTxt.raycastTarget = false;
+                // 隐藏旧版压在图标上的顶字，保留字段零空引用
+                TextMeshProUGUI nmTxt = ForestUiWidgets.MakeText("Name", bBg.transform, "", 9, ForestComicUiSkin.AccentGold, TextAnchor.UpperCenter,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -1f), new Vector2(0f, 10f));
+                nmTxt.gameObject.SetActive(false);
 
-                TextMeshProUGUI tmTxt = ForestUiWidgets.MakeText("Time", bBg.transform, "2.1s", 10, Color.white, TextAnchor.LowerCenter,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(0f, 14f));
+                Image tmPill = ForestUiWidgets.MakeSlicedImage("TimeBg", bBg.transform, ForestComicUiSkin.SlimDarkPill, new Color32(10, 14, 26, 232),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(36f, 14f), false);
+                tmPill.raycastTarget = false;
+                TextMeshProUGUI tmTxt = ForestUiWidgets.MakeText("Time", tmPill.transform, "2.1s", 10, Color.white, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+                tmTxt.enableWordWrapping = false;
                 tmTxt.raycastTarget = false;
 
                 bBg.gameObject.SetActive(false);
@@ -1335,73 +1388,143 @@ namespace Mori.ForestSlice
                 _cdBuffTimeTxts[b] = tmTxt;
             }
 
-            // 关键节点快闪横条（播报搜空完整获得清单 / 技能施放 / 击毙首领，宽 436 附自动缩字绝不截断！）
-            Image ribbonBg = ForestUiWidgets.MakeSlicedImage("CityTopTacticalRibbon", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color(0.96f, 0.98f, 1f, 0.94f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 134f), new Vector2(436f, 32f), false);
+            // 轻量化关键事件快闪条（精巧半透深蓝底，自动退让，绝不压战区！）
+            Image ribbonBg = ForestUiWidgets.MakeSlicedImage("CityTopTacticalRibbon", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(18, 28, 52, 218),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 130f), new Vector2(376f, 28f), false);
             _cdTopRibbonGo = ribbonBg.gameObject;
             _cdTopRibbonRt = ribbonBg.rectTransform;
             _cdTopRibbonCg = ribbonBg.gameObject.AddComponent<CanvasGroup>();
             _cdTopRibbonCg.blocksRaycasts = false;
-            _cdTopRibbonTxt = ForestUiWidgets.MakeText("Txt", ribbonBg.transform, "", 14, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+            _cdTopRibbonTxt = ForestUiWidgets.MakeText("Txt", ribbonBg.transform, "", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-14f, 0f));
             _cdTopRibbonTxt.enableWordWrapping = false;
             _cdTopRibbonTxt.enableAutoSizing = true;
             _cdTopRibbonTxt.fontSizeMin = 10.5f;
-            _cdTopRibbonTxt.fontSizeMax = 14f;
+            _cdTopRibbonTxt.fontSizeMax = 13f;
             _cdTopRibbonTxt.raycastTarget = false;
             _cdTopRibbonGo.SetActive(false);
 
-            // 2f. 右上角精致圆点小雷达（108×108，严格避让微信胶囊 _capsuleClearPad + 10px！）
-            Image radarFrame = ForestUiWidgets.MakeSlicedImage("CityMiniRadar", _cityDriveHud.transform, ForestComicUiSkin.WwHeaderShell, new Color(1f, 1f, 1f, 0.92f),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -(_capsuleClearPad + 10f)), new Vector2(108f, 108f), false);
-            _cdRadarBoxRt = radarFrame.rectTransform;
-            // 雷达微弱十字刻度线（替代杂乱底字说明，质感更像战术终端！）
-            Image rLineH = ForestUiWidgets.MakeSlicedImage("GridH", _cdRadarBoxRt, null, new Color(1f, 1f, 1f, 0.09f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(88f, 1.5f), false);
-            Image rLineV = ForestUiWidgets.MakeSlicedImage("GridV", _cdRadarBoxRt, null, new Color(1f, 1f, 1f, 0.09f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1.5f, 88f), false);
-            rLineH.raycastTarget = false;
-            rLineV.raycastTarget = false;
+            // 2f. 右上角手绘金属铆钉战术小地图（136×136：手绘俯视街区底图 + 柔光尸潮热区 + 淡青等距视野框 + 手绘铆钉外框 + 点击展开全城总览！）
+            RectTransform radarRoot = ForestUiWidgets.MakeRect("CityMiniRadar", _cityDriveHud.transform,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 8f)), new Vector2(136f, 136f));
+            _cdRadarBoxRt = radarRoot;
 
-            Sprite dotSp = GetRadarDotSprite();
+            // 内嵌手绘地图视窗（106×104，严丝合缝卡进 ui_radar_bezel 的透明窗格并开启 RectMask2D 裁切！）
+            RectTransform radarMapArea = ForestUiWidgets.MakeRect("RadarMapArea", radarRoot,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), new Vector2(106f, 104f));
+            radarMapArea.gameObject.AddComponent<RectMask2D>();
+            BuildRadarStreetUnderlay(radarMapArea, 52f, isFullMap: false);
+
+            // 当前屏幕视野淡青等距扫描区（置于所有据点/尸潮标记下方，柔和指示绝不刺眼！）
+            _cdRadarCamFrameRt = BuildHollowRectFrame("RadarCamViewport", radarMapArea, new Vector2(36f, 44f), 1.3f,
+                new Color(0.68f, 0.94f, 1f, 0.44f), new Color(0.52f, 0.88f, 1f, 0.08f));
+            _cdRadarCamFrameRt.localRotation = Quaternion.Euler(0f, 0f, -45f);
+
+            Sprite heatDotSp = GetRadarHeatDotSprite();
+            Sprite ringedDotSp = GetRadarRingedDotSprite();
+            // 36 枚柔和红热力尸潮光点
+            for (int z = 0; z < 36; z++)
+            {
+                RectTransform zRt = ForestUiWidgets.MakeRect("ZombieBlip_" + z, radarMapArea,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8.5f, 8.5f));
+                Image zImg = zRt.gameObject.AddComponent<Image>();
+                zImg.sprite = heatDotSp;
+                zImg.color = new Color32(255, 68, 72, 224);
+                zImg.raycastTarget = false;
+                zRt.gameObject.SetActive(false);
+                _cdRadarZombiePool.Add(zImg);
+            }
+
+            // 据点/撤离口/信标/超频舱/首领带暗墨描边高清标记点池
             for (int b = 0; b < 24; b++)
             {
-                RectTransform dotRt = ForestUiWidgets.MakeRect("Blip_" + b, _cdRadarBoxRt,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(8f, 8f));
+                RectTransform dotRt = ForestUiWidgets.MakeRect("Blip_" + b, radarMapArea,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(9.5f, 9.5f));
                 Image dImg = dotRt.gameObject.AddComponent<Image>();
-                dImg.sprite = dotSp;
+                dImg.sprite = ringedDotSp;
                 dImg.raycastTarget = false;
                 dotRt.gameObject.SetActive(false);
                 _cdRadarBlipPool.Add(dImg);
             }
-            _cdRadarPlayerDot = ForestUiWidgets.MakeRect("PlayerDot", _cdRadarBoxRt,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10f, 10f));
+
+            // 实时随车头转向的明亮白金战车箭头
+            _cdRadarPlayerDot = ForestUiWidgets.MakeRect("PlayerArrow", radarMapArea,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(15f, 15f));
             var pDotImg = _cdRadarPlayerDot.gameObject.AddComponent<Image>();
-            pDotImg.sprite = dotSp;
-            pDotImg.color = Color.white;
+            pDotImg.sprite = GetNavChevronSprite();
+            pDotImg.color = new Color32(255, 252, 212, 255);
             pDotImg.raycastTarget = false;
 
-            // 雷达正下方紧凑【自动巡航】切换胶囊（108×36）
-            Button autoBtn = ForestUiWidgets.MakeJellyButton("BtnAutoDrive", _cityDriveHud.transform, ForestComicUiSkin.BtnBlue, "自动:关", 15,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -(_capsuleClearPad + 124f)), new Vector2(108f, 36f),
-                () => { _cityArena.AutoPilot = !_cityArena.AutoPilot; }, out _cdAutoBtnLbl);
-            _cdAutoBtnImg = autoBtn.GetComponent<Image>();
+            // 覆盖顶层手绘美漫铆钉金属外框（自带透明窗格 + 底部内嵌铭牌凹槽，点击打开全城战术总览！）
+            Sprite bezelSp = ForestComicUiSkin.GetArt("ui_radar_bezel");
+            Image bezelImg = ForestUiWidgets.Stretch("BezelOverlay", radarRoot).gameObject.AddComponent<Image>();
+            bezelImg.sprite = bezelSp != null ? bezelSp : ForestComicUiSkin.WwHeaderShell;
+            bezelImg.type = bezelSp != null ? Image.Type.Simple : Image.Type.Sliced;
+            bezelImg.preserveAspect = bezelSp != null;
+            bezelImg.raycastTarget = true;
+            Button radarBtn = radarRoot.gameObject.AddComponent<Button>();
+            radarBtn.targetGraphic = bezelImg;
+            radarBtn.onClick.AddListener(OpenCityTacMapModal);
+            ForestUiWidgets.AttachButtonFeedback(radarBtn, GameSfx.UiClick, haptic: false);
 
-            // 自动开关下方紧凑【连斩徽章】（114×28）
-            Image streakBg = ForestUiWidgets.MakeSlicedImage("CityKillStreakBadge", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color(1f, 0.74f, 0.25f, 0.94f),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -(_capsuleClearPad + 166f)), new Vector2(114f, 28f), false);
+            // 严丝合缝嵌入金属雷达底部凹槽的紧凑状态铭牌（尸潮实时数 + 全图展开提示，绝不撞角落铆钉！）
+            _cdRadarHordeCntTxt = ForestUiWidgets.MakeText("HordeCnt", radarRoot, "尸潮0·全图", 9, new Color32(255, 198, 128, 255), TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(76f, 15f), outline: true);
+            _cdRadarHordeCntTxt.enableWordWrapping = false;
+            _cdRadarHordeCntTxt.enableAutoSizing = true;
+            _cdRadarHordeCntTxt.fontSizeMin = 8f;
+            _cdRadarHordeCntTxt.fontSizeMax = 10f;
+            _cdRadarHordeCntTxt.raycastTarget = false;
+
+            // 雷达正下方硬朗扁平战术双开关行（彻底替换被压扁的高光泡泡钮，总宽 136px 与雷达严丝合缝！）
+            Image autoBg = ForestUiWidgets.MakeSlicedImage("BtnAutoDrive", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(158, 186, 242, 248),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-78f, -(_capsuleClearPad + 148f)), new Vector2(70f, 30f), true);
+            var autoBtn = autoBg.gameObject.AddComponent<Button>();
+            autoBtn.targetGraphic = autoBg;
+            autoBtn.onClick.AddListener(() => { if (_cityArena != null) _cityArena.AutoPilot = !_cityArena.AutoPilot; });
+            ForestUiWidgets.AttachButtonFeedback(autoBtn, GameSfx.UiClick, haptic: false);
+            _cdAutoBtnImg = autoBg;
+            _cdAutoBtnLbl = ForestUiWidgets.MakeText("Lbl", autoBg.transform, "自动:关", 12, new Color32(236, 244, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 0f), outline: true);
+            _cdAutoBtnLbl.enableWordWrapping = false;
+            _cdAutoBtnLbl.enableAutoSizing = true;
+            _cdAutoBtnLbl.fontSizeMin = 10f;
+            _cdAutoBtnLbl.fontSizeMax = 12.5f;
+            _cdAutoBtnLbl.raycastTarget = false;
+
+            Image zoomBg = ForestUiWidgets.MakeSlicedImage("BtnCameraZoom", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(106, 206, 255, 252),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 148f)), new Vector2(60f, 30f), true);
+            var zoomBtn = zoomBg.gameObject.AddComponent<Button>();
+            zoomBtn.targetGraphic = zoomBg;
+            zoomBtn.onClick.AddListener(() =>
+            {
+                if (_cityArena == null) return;
+                _cityArena.WideCameraMode = !_cityArena.WideCameraMode;
+                ShowCityTopRibbon(_cityArena.WideCameraMode ? "切换至全局广角视野" : "切换至标准近景视野");
+            });
+            ForestUiWidgets.AttachButtonFeedback(zoomBtn, GameSfx.UiClick, haptic: false);
+            _cdZoomBtnImg = zoomBg;
+            _cdZoomBtnLbl = ForestUiWidgets.MakeText("Lbl", zoomBg.transform, "广角", 12, new Color32(218, 248, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
+            _cdZoomBtnLbl.enableWordWrapping = false;
+            _cdZoomBtnLbl.raycastTarget = false;
+
+            // 双开关行下方紧凑【连斩徽章】（136×26，与雷达齐平）
+            Image streakBg = ForestUiWidgets.MakeSlicedImage("CityKillStreakBadge", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(42, 30, 14, 236),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 184f)), new Vector2(136f, 26f), false);
             _cdStreakBadgeGo = streakBg.gameObject;
             _cdStreakBadgeRt = streakBg.rectTransform;
             _cdStreakBadgeTxt = ForestUiWidgets.MakeText("Txt", streakBg.transform, "连斩×6", 12, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f));
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
             _cdStreakBadgeGo.SetActive(false);
 
-            // 2g. 右下角双主动战斗技能键（抬高安全区 + 内嵌深色名牌永不裁切 + 360° 扇形冷却遮罩 + 按压弹性反馈 + 长按技能说明浮卡！）
+            // 2g. 右下角双主动战斗技能键（专属手绘金属铆钉漫画圆形卡槽 + 一体集成弧形底铭牌 + 360° 扇形冷却遮罩 + 长按说明浮卡！）
             _cdNitroBtn = BuildCityActiveSkillCircleButton(
                 "BtnNitroRam", _cityDriveHud.transform,
-                new Vector2(-78f, 168f + _bottomSafePad), 112f,
+                new Vector2(-80f, 168f + _bottomSafePad), 124f,
+                ForestComicUiSkin.GetArt("ui_skill_socket_nitro", ForestComicUiSkin.CircleActionRing),
                 ForestComicUiSkin.GetArt("ico_nitro", ForestComicUiSkin.GetArt("ico_wheel_go")),
-                "氮气冲撞", "霸体前冲",
+                "氮气冲撞", "霸体前冲", -0.315f,
                 out _cdNitroRing, out _, out _cdNitroCdMask, out _cdNitroCdNum, out _cdNitroLbl, out _cdNitroIntroTag, out _, out _cdNitroPressHint);
             _cdNitroBtn.onClick.AddListener(() =>
             {
@@ -1415,9 +1538,10 @@ namespace Mori.ForestSlice
 
             _cdLeaderSkillBtn = BuildCityActiveSkillCircleButton(
                 "BtnLeaderSkill", _cityDriveHud.transform,
-                new Vector2(-204f, 128f + _bottomSafePad), 100f,
+                new Vector2(-210f, 128f + _bottomSafePad), 112f,
+                ForestComicUiSkin.GetArt("ui_skill_socket_leader", ForestComicUiSkin.CircleActionRing),
                 ForestComicUiSkin.GetArt("ico_skill_thermobaric"),
-                "温压集束雷", "三连爆雷",
+                "温压集束雷", "三连爆雷", -0.302f,
                 out _cdLeaderSkillRing, out _cdLeaderSkillIco, out _cdLeaderCdMask, out _cdLeaderCdNum, out _cdLeaderSkillLbl, out _cdLeaderIntroTag, out _cdLeaderIntroTxt, out _cdLeaderPressHint);
             _cdLeaderSkillBtn.onClick.AddListener(() =>
             {
@@ -1443,8 +1567,17 @@ namespace Mori.ForestSlice
             _cdSkillTipDescTxt.raycastTarget = false;
             _cdSkillTipGo.SetActive(false);
 
-            AttachCompactAudioButton(_cityDriveHud.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-134f, -(_capsuleClearPad + 20f)), new Vector2(54f, 50f), showSubLabel: false);
+            // 音量入口同步八边切角深钢金属底槽，与雷达及 Buff 芯片质感 100% 一体！
+            RectTransform cityAudioRt = AttachCompactAudioButton(_cityDriveHud.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-156f, -(_capsuleClearPad + 12f)), new Vector2(48f, 48f), showSubLabel: false);
+            Image cityAudioBg = cityAudioRt != null ? cityAudioRt.GetComponent<Image>() : null;
+            if (cityAudioBg != null)
+            {
+                cityAudioBg.sprite = ForestComicUiSkin.BuffSocket;
+                cityAudioBg.type = Image.Type.Simple;
+                cityAudioBg.preserveAspect = true;
+                cityAudioBg.color = new Color(1f, 1f, 1f, 0.96f);
+            }
 
             _cityDriveHud.SetActive(false);
 
@@ -1509,32 +1642,37 @@ namespace Mori.ForestSlice
 
             // 5. 局内【战车实时数值面板 & 已装超频芯片】详情抽屉（点击左上战况卡查看！）
             BuildCityStatSheetModal();
+
+            // 6. 局内【全城战术总览】可展开大地图浮层（点击右上小雷达展开，暂停作战，一屏掌控全城街区/据点/撤离口/首领与尸潮热区！）
+            BuildCityTacMapModal();
         }
 
         Button BuildCityActiveSkillCircleButton(
-            string name, Transform parent, Vector2 anchoredPos, float diameter, Sprite iconSp, string labelText, string introHint,
+            string name, Transform parent, Vector2 anchoredPos, float diameter, Sprite socketSp, Sprite iconSp, string labelText, string introHint, float labelYOffsetRatio,
             out Image ringImg, out Image icoImg, out Image cdMaskImg, out TextMeshProUGUI cdNumTxt,
             out TextMeshProUGUI pillLbl, out GameObject introTagGo, out TextMeshProUGUI introTagTxt, out CitySkillLongPressHint pressHint)
         {
             RectTransform rt = ForestUiWidgets.MakeRect(name, parent,
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), anchoredPos, new Vector2(diameter, diameter));
             ringImg = rt.gameObject.AddComponent<Image>();
-            ringImg.sprite = ForestComicUiSkin.CircleActionRing;
+            ringImg.sprite = socketSp != null ? socketSp : ForestComicUiSkin.CircleActionRing;
+            ringImg.preserveAspect = true;
             ringImg.raycastTarget = true;
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = ringImg;
             ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, haptic: true);
             pressHint = rt.gameObject.AddComponent<CitySkillLongPressHint>();
 
-            icoImg = ForestUiWidgets.MakeIcon("Ico", rt, iconSp, new Vector2(0f, 5f), new Vector2(diameter * 0.56f, diameter * 0.56f));
+            // 居中嵌入凹陷深蓝战术镜片正中，精准避开底部一体集成金属铭牌！
+            icoImg = ForestUiWidgets.MakeIcon("Ico", rt, iconSp, new Vector2(0f, diameter * 0.065f), new Vector2(diameter * 0.50f, diameter * 0.50f));
             icoImg.raycastTarget = false;
 
-            // 360° 扇形冷却旋转遮罩 + 中央醒目秒数
+            // 360° 扇形冷却旋转遮罩（严丝合缝贴合内圆镜片）+ 醒目倒计时秒数
             RectTransform cdRt = ForestUiWidgets.MakeRect("CdRadialMask", rt,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(diameter * 0.84f, diameter * 0.84f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, diameter * 0.06f), new Vector2(diameter * 0.66f, diameter * 0.66f));
             cdMaskImg = cdRt.gameObject.AddComponent<Image>();
             cdMaskImg.sprite = ForestComicUiSkin.WhiteSoftCircle;
-            cdMaskImg.color = new Color(0.05f, 0.08f, 0.14f, 0.72f);
+            cdMaskImg.color = new Color(0.04f, 0.07f, 0.14f, 0.74f);
             cdMaskImg.type = Image.Type.Filled;
             cdMaskImg.fillMethod = Image.FillMethod.Radial360;
             cdMaskImg.fillOrigin = (int)Image.Origin360.Top;
@@ -1542,24 +1680,25 @@ namespace Mori.ForestSlice
             cdMaskImg.fillAmount = 0f;
             cdMaskImg.raycastTarget = false;
 
-            cdNumTxt = ForestUiWidgets.MakeText("CdNum", rt, "", 28, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), Vector2.zero);
+            cdNumTxt = ForestUiWidgets.MakeText("CdNum", rt, "", 26, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, diameter * 0.07f), Vector2.zero, outline: true);
             cdNumTxt.raycastTarget = false;
 
-            // 内嵌底边深色名牌胶囊（完全位于圆钮下缘内侧安全区，绝不截断底字！）
-            Image lblPill = ForestUiWidgets.MakeSlicedImage("LblPill", rt, ForestComicUiSkin.SlimDarkPill, new Color32(18, 24, 40, 238),
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 4f), new Vector2(diameter + 14f, 26f), false);
-            lblPill.raycastTarget = false;
-            pillLbl = ForestUiWidgets.MakeText("Lbl", lblPill.transform, labelText, 13, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 0f));
+            // 直接坐落于手绘金属底座自带的一体弧形铭牌槽中，彻底告别生硬贴黑条！
+            pillLbl = ForestUiWidgets.MakeText("Lbl", rt, labelText, 12, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, diameter * labelYOffsetRatio), new Vector2(diameter * 0.52f, 19f), outline: true);
             pillLbl.enableWordWrapping = false;
+            pillLbl.enableAutoSizing = true;
+            pillLbl.fontSizeMin = 8.5f;
+            pillLbl.fontSizeMax = 12f;
             pillLbl.raycastTarget = false;
 
-            // 开局 4.5s 轻巧引导微标（让首次进城玩家 1 秒看懂两个键干嘛用，随后自动淡隐）
-            Image introPill = ForestUiWidgets.MakeSlicedImage("IntroTag", rt, ForestComicUiSkin.SlimDarkPill, new Color32(42, 68, 114, 235),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(92f, 22f), false);
+            // 开局 4.5s 轻巧引导微标（随后自动淡隐）
+            Image introPill = ForestUiWidgets.MakeSlicedImage("IntroTag", rt, ForestComicUiSkin.SlimDarkPill, new Color32(34, 56, 98, 232),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(88f, 20f), false);
             introPill.raycastTarget = false;
-            introTagTxt = ForestUiWidgets.MakeText("Txt", introPill.transform, introHint, 11, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+            introTagTxt = ForestUiWidgets.MakeText("Txt", introPill.transform, introHint, 10, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f));
             introTagTxt.raycastTarget = false;
             introTagGo = introPill.gameObject;
@@ -1669,6 +1808,7 @@ namespace Mori.ForestSlice
         public void OpenCityStatSheetModal()
         {
             if (_cityArena == null || !_cityArena.IsRunning || _cityArena.IsSettling || _cityArena.IsPausedForOverclock || _cityStatSheetModal == null) return;
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
             _cityTouchZone?.ResetJoystick();
             HideCitySkillTooltip();
             ClearFloatingPopupsAndBannerForModal();
@@ -1736,6 +1876,407 @@ namespace Mori.ForestSlice
         {
             if (_cityStatSheetModal != null) _cityStatSheetModal.SetActive(false);
             if (_cityArena != null) _cityArena.IsPausedForStats = false;
+        }
+
+        // =====================================================================
+        // 全城战术总览浮层（点击右上角手绘雷达展开：手绘俯视街区 + 真实物资图标据点 + 柔光尸潮热区 + 视野扫区！）
+        // =====================================================================
+        static void BuildRadarStreetUnderlay(Transform parent, float mapHalf, bool isFullMap)
+        {
+            Sprite artBg = ForestComicUiSkin.GetArt("city_tactical_map_bg");
+            if (artBg != null)
+            {
+                RectTransform artRt = ForestUiWidgets.Stretch("TacticalMapArtBg", parent);
+                Image artImg = artRt.gameObject.AddComponent<Image>();
+                artImg.sprite = artBg;
+                artImg.color = isFullMap ? new Color(0.96f, 0.98f, 1f, 1f) : new Color(0.92f, 0.95f, 1f, 1f);
+                artImg.raycastTarget = false;
+                return;
+            }
+
+            float span = mapHalf * 2f;
+            Image bg = ForestUiWidgets.MakeSlicedImage("AsphaltBg", parent, null, new Color32(16, 22, 36, 232),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
+            bg.raycastTarget = false;
+
+            float roadW = span * 0.22f;
+            Color32 roadCol = new Color32(34, 46, 68, 240);
+            Image roadH = ForestUiWidgets.MakeSlicedImage("RoadH", parent, null, roadCol,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(span, roadW), false);
+            Image roadV = ForestUiWidgets.MakeSlicedImage("RoadV", parent, null, roadCol,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(roadW, span), false);
+            roadH.raycastTarget = roadV.raycastTarget = false;
+        }
+
+        static RectTransform BuildHollowRectFrame(string name, Transform parent, Vector2 size, float thickness, Color borderColor, Color? fillColor = null)
+        {
+            RectTransform rt = ForestUiWidgets.MakeRect(name, parent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size);
+            if (fillColor.HasValue && fillColor.Value.a > 0.001f)
+            {
+                Image fill = ForestUiWidgets.MakeSlicedImage("Fill", rt, null, fillColor.Value,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
+                fill.raycastTarget = false;
+            }
+            Image top = ForestUiWidgets.MakeSlicedImage("Top", rt, null, borderColor,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, thickness), false);
+            Image bot = ForestUiWidgets.MakeSlicedImage("Bot", rt, null, borderColor,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, thickness), false);
+            Image left = ForestUiWidgets.MakeSlicedImage("Left", rt, null, borderColor,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(thickness, 0f), false);
+            Image right = ForestUiWidgets.MakeSlicedImage("Right", rt, null, borderColor,
+                new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(thickness, 0f), false);
+            top.raycastTarget = bot.raycastTarget = left.raycastTarget = right.raycastTarget = false;
+            return rt;
+        }
+
+        void BuildCityTacMapModal()
+        {
+            _cityTacMapModal = MakeModalMask("CityTacMapModal", 0.80f, CloseCityTacMapModal);
+            Image panel = ForestUiWidgets.MakeSlicedImage("Panel", _cityTacMapModal.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(640f, 764f), true);
+
+            ForestUiWidgets.MakeText("Title", panel.transform, "全城战术总览", 25, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(-100f, 34f));
+
+            _tacMapSubTxt = ForestUiWidgets.MakeText("Sub", panel.transform, "丧尸城 · 尸潮 0只 · 据点 0/7", 13, ForestComicUiSkin.InkHeaderLight, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -52f), new Vector2(-100f, 22f));
+
+            ForestUiWidgets.MakeJellyButton("BtnClose", panel.transform, ForestComicUiSkin.BtnRed, "×", 25,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -14f), new Vector2(46f, 46f), CloseCityTacMapModal, out _);
+
+            // 中央 528×528 手绘铆钉金属雷达大棋盘（内部 408×398 手绘俯视街区窗格 + RectMask2D 严格裁切！）
+            RectTransform boardShell = ForestUiWidgets.MakeRect("TacMapShell", panel.transform,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 16f), new Vector2(528f, 528f));
+
+            _tacMapBoardRt = ForestUiWidgets.MakeRect("TacMapBoard", boardShell,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(410f, 400f));
+            _tacMapBoardRt.gameObject.AddComponent<RectMask2D>();
+            BuildRadarStreetUnderlay(_tacMapBoardRt, 205f, isFullMap: true);
+
+            // 1. 当前屏幕视野淡青等距扫描区（置于所有据点/文字下方，柔和不刺眼且绝不割字！）
+            _tacMapCamFrameRt = BuildHollowRectFrame("TacCamViewport", _tacMapBoardRt, new Vector2(140f, 180f), 1.8f,
+                new Color(0.68f, 0.94f, 1f, 0.36f), new Color(0.48f, 0.88f, 1f, 0.08f));
+            _tacMapCamFrameRt.localRotation = Quaternion.Euler(0f, 0f, -45f);
+
+            Sprite heatDotSp = GetRadarHeatDotSprite();
+            Sprite ringedDotSp = GetRadarRingedDotSprite();
+
+            // 2. 48 枚柔和红热力尸潮光点
+            for (int z = 0; z < 48; z++)
+            {
+                RectTransform zRt = ForestUiWidgets.MakeRect("TacZombie_" + z, _tacMapBoardRt,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(18f, 18f));
+                Image zImg = zRt.gameObject.AddComponent<Image>();
+                zImg.sprite = heatDotSp;
+                zImg.color = new Color32(255, 62, 68, 224);
+                zImg.raycastTarget = false;
+                zRt.gameObject.SetActive(false);
+                _tacMapZombiePool.Add(zImg);
+            }
+
+            // 3. 7 座搜刮据点标牌（圆形漫画图标徽章 + 真实物资图标 + 紧凑深色底标，在细腻屋顶图上 100% 清晰！）
+            for (int i = 0; i < 8; i++)
+            {
+                RectTransform pRoot = ForestUiWidgets.MakeRect("TacPoi_" + i, _tacMapBoardRt,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 46f));
+                RectTransform badgeRt = ForestUiWidgets.MakeRect("Badge", pRoot,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(28f, 28f));
+                Image badgeImg = badgeRt.gameObject.AddComponent<Image>();
+                badgeImg.sprite = ringedDotSp;
+                badgeImg.color = new Color32(255, 206, 68, 255);
+                badgeImg.raycastTarget = false;
+                Image resIco = ForestUiWidgets.MakeIcon("ResIco", badgeRt, ForestComicUiSkin.ResIcon(SurvRes.Scrap), Vector2.zero, new Vector2(18f, 18f));
+                resIco.raycastTarget = false;
+
+                Image lblPill = ForestUiWidgets.MakeSlicedImage("LblBg", pRoot, ForestComicUiSkin.SlimDarkPill, new Color32(12, 18, 32, 224),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(92f, 18f), false);
+                lblPill.raycastTarget = false;
+                TextMeshProUGUI lbl = ForestUiWidgets.MakeText("Lbl", lblPill.transform, "据点", 11, Color.white, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 0f), outline: true);
+                lbl.enableWordWrapping = false;
+                lbl.enableAutoSizing = true;
+                lbl.fontSizeMin = 9f;
+                lbl.fontSizeMax = 11f;
+                lbl.raycastTarget = false;
+
+                pRoot.gameObject.SetActive(false);
+                _tacMapPoiRoots.Add(pRoot);
+                _tacMapPoiDots.Add(badgeImg);
+                _tacMapPoiIcons.Add(resIco);
+                _tacMapPoiLbls.Add(lbl);
+            }
+
+            // 4. 双侧高速撤离门绿标（亮翠绿徽章 + 深色绿边底标）
+            for (int g = 0; g < 4; g++)
+            {
+                RectTransform gRoot = ForestUiWidgets.MakeRect("TacGate_" + g, _tacMapBoardRt,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(56f, 42f));
+                RectTransform dRt = ForestUiWidgets.MakeRect("Dot", gRoot,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(24f, 24f));
+                Image dImg = dRt.gameObject.AddComponent<Image>();
+                dImg.sprite = ringedDotSp;
+                dImg.color = new Color32(46, 242, 118, 255);
+                dImg.raycastTarget = false;
+                Image gIco = ForestUiWidgets.MakeIcon("Ico", dRt, ForestComicUiSkin.GetArt("ico_wheel_go", GetNavChevronSprite()), Vector2.zero, new Vector2(15f, 15f));
+                gIco.raycastTarget = false;
+
+                Image gPill = ForestUiWidgets.MakeSlicedImage("LblBg", gRoot, ForestComicUiSkin.SlimDarkPill, new Color32(14, 48, 28, 232),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(46f, 17f), false);
+                gPill.raycastTarget = false;
+                TextMeshProUGUI lbl = ForestUiWidgets.MakeText("Lbl", gPill.transform, "撤离", 11, new Color32(124, 255, 176, 255), TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+                lbl.enableWordWrapping = false;
+                lbl.raycastTarget = false;
+                gRoot.gameObject.SetActive(false);
+                _tacMapGateRoots.Add(gRoot);
+            }
+
+            // 5. 青色超频芯片舱标（电磁图标徽章 + 深青底标）
+            for (int c = 0; c < 4; c++)
+            {
+                RectTransform cRoot = ForestUiWidgets.MakeRect("TacPod_" + c, _tacMapBoardRt,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(54f, 38f));
+                RectTransform dRt = ForestUiWidgets.MakeRect("Dot", cRoot,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(22f, 22f));
+                Image dImg = dRt.gameObject.AddComponent<Image>();
+                dImg.sprite = ringedDotSp;
+                dImg.color = new Color32(118, 246, 255, 255);
+                dImg.raycastTarget = false;
+                Image cIco = ForestUiWidgets.MakeIcon("Ico", dRt, ForestComicUiSkin.GetArt("orb_tesla_storm"), Vector2.zero, new Vector2(15f, 15f));
+                cIco.raycastTarget = false;
+
+                Image cPill = ForestUiWidgets.MakeSlicedImage("LblBg", cRoot, ForestComicUiSkin.SlimDarkPill, new Color32(14, 44, 58, 228),
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(44f, 16f), false);
+                cPill.raycastTarget = false;
+                TextMeshProUGUI lbl = ForestUiWidgets.MakeText("Lbl", cPill.transform, "超频", 10, new Color32(154, 248, 255, 255), TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+                lbl.enableWordWrapping = false;
+                lbl.raycastTarget = false;
+                cRoot.gameObject.SetActive(false);
+                _tacMapPodRoots.Add(cRoot);
+            }
+
+            // 6. 区域首领紫标（狂暴徽章 + 深紫底标）
+            _tacMapBossRoot = ForestUiWidgets.MakeRect("TacBoss", _tacMapBoardRt,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(62f, 46f));
+            RectTransform bDotRt = ForestUiWidgets.MakeRect("Dot", _tacMapBossRoot,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(28f, 28f));
+            Image bDotImg = bDotRt.gameObject.AddComponent<Image>();
+            bDotImg.sprite = ringedDotSp;
+            bDotImg.color = new Color32(218, 86, 255, 255);
+            bDotImg.raycastTarget = false;
+            Image bIco = ForestUiWidgets.MakeIcon("Ico", bDotRt, ForestComicUiSkin.GetArt("ico_badge_berserk"), Vector2.zero, new Vector2(18f, 18f));
+            bIco.raycastTarget = false;
+
+            Image bPill = ForestUiWidgets.MakeSlicedImage("LblBg", _tacMapBossRoot, ForestComicUiSkin.SlimDarkPill, new Color32(48, 16, 62, 236),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(46f, 17f), false);
+            bPill.raycastTarget = false;
+            TextMeshProUGUI bLbl = ForestUiWidgets.MakeText("Lbl", bPill.transform, "首领", 11, new Color32(246, 176, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+            bLbl.enableWordWrapping = false;
+            bLbl.raycastTarget = false;
+            _tacMapBossRoot.gameObject.SetActive(false);
+
+            // 7. 战车当前方位大箭头（附柔和白金定位光环）
+            _tacMapPlayerDot = ForestUiWidgets.MakeRect("TacPlayerArrow", _tacMapBoardRt,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+            Image pHalo = ForestUiWidgets.MakeRect("Halo", _tacMapPlayerDot,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(36f, 36f)).gameObject.AddComponent<Image>();
+            pHalo.sprite = heatDotSp;
+            pHalo.color = new Color32(255, 238, 138, 135);
+            pHalo.raycastTarget = false;
+            Image pImg = _tacMapPlayerDot.gameObject.AddComponent<Image>();
+            pImg.sprite = GetNavChevronSprite();
+            pImg.color = new Color32(255, 252, 218, 255);
+            pImg.raycastTarget = false;
+
+            // 覆盖手绘美漫铆钉金属外框（528×528，透明内窗严密框住手绘街区地图！）
+            Sprite modalBezelSp = ForestComicUiSkin.GetArt("ui_radar_bezel");
+            Image modalBezel = ForestUiWidgets.Stretch("TacBezelOverlay", boardShell).gameObject.AddComponent<Image>();
+            modalBezel.sprite = modalBezelSp != null ? modalBezelSp : ForestComicUiSkin.DarkPill;
+            modalBezel.type = modalBezelSp != null ? Image.Type.Simple : Image.Type.Sliced;
+            modalBezel.preserveAspect = modalBezelSp != null;
+            modalBezel.raycastTarget = false;
+
+            // 底部清晰带描边圆点图例栏
+            Color32[] legCols =
+            {
+                new Color32(255, 206, 68, 255),
+                new Color32(46, 242, 118, 255),
+                new Color32(255, 62, 70, 255),
+                new Color32(218, 92, 255, 255),
+                new Color32(118, 246, 255, 255),
+            };
+            string[] legTxts = { "据点", "撤离", "尸潮", "首领", "超频" };
+            for (int l = 0; l < legTxts.Length; l++)
+            {
+                float lx = -208f + l * 104f;
+                RectTransform itemRt = ForestUiWidgets.MakeRect("Legend_" + l, panel.transform,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(lx, -276f), new Vector2(96f, 24f));
+                RectTransform dotL = ForestUiWidgets.MakeRect("Dot", itemRt,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(14f, 14f));
+                Image dL = dotL.gameObject.AddComponent<Image>();
+                dL.sprite = ringedDotSp;
+                dL.color = legCols[l];
+                dL.raycastTarget = false;
+                TextMeshProUGUI tL = ForestUiWidgets.MakeText("Txt", itemRt, legTxts[l], 14, new Color32(236, 244, 255, 255), TextAnchor.MiddleLeft,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(15f, 0f), new Vector2(-28f, 0f));
+                tL.enableWordWrapping = false;
+                tL.raycastTarget = false;
+            }
+
+            ForestUiWidgets.MakeJellyButton("BtnResumeFromMap", panel.transform, ForestComicUiSkin.BtnGreen, "继续作战", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(228f, 48f), CloseCityTacMapModal, out _);
+
+            _cityTacMapModal.SetActive(false);
+        }
+
+        public void OpenCityTacMapModal()
+        {
+            if (_cityArena == null || !_cityArena.IsRunning || _cityArena.IsSettling || _cityArena.IsPausedForOverclock || _cityTacMapModal == null) return;
+            if (_cityStatSheetModal != null) _cityStatSheetModal.SetActive(false);
+            _cityTouchZone?.ResetJoystick();
+            HideCitySkillTooltip();
+            ClearFloatingPopupsAndBannerForModal();
+            _cityArena.IsPausedForStats = true;
+            RefreshCityTacMapModal();
+            _cityTacMapModal.transform.SetAsLastSibling();
+            _cityTacMapModal.SetActive(true);
+            RefreshCityNavWaypoints();
+        }
+
+        public void CloseCityTacMapModal()
+        {
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
+            if (_cityArena != null) _cityArena.IsPausedForStats = false;
+        }
+
+        void RefreshCityTacMapModal()
+        {
+            if (_cityArena == null || _tacMapBoardRt == null) return;
+            const float halfBoard = 186f;
+            string siteName = _cityArena.CurrentSite != null ? _cityArena.CurrentSite.name : "丧尸城";
+            _tacMapSubTxt.text = $"{siteName} ★{_cityArena.HeatLevel}  ·  尸潮 {_cityArena.LiveZombieCount}只  ·  据点 {_cityArena.ClearedPoiCount}/{_cityArena.TotalPoiCount}";
+
+            // 1. 尸潮热力红点分布
+            _cityArena.FillZombieHeatBlips(_radarZombiePosBuf, _tacMapZombiePool.Count);
+            for (int i = 0; i < _tacMapZombiePool.Count; i++)
+            {
+                bool show = i < _radarZombiePosBuf.Count;
+                _tacMapZombiePool[i].gameObject.SetActive(show);
+                if (show) _tacMapZombiePool[i].rectTransform.anchoredPosition = _radarZombiePosBuf[i] * halfBoard;
+            }
+
+            // 2. 当前屏幕可见视野淡青扫描区
+            _cityArena.GetCameraRadarViewport(out Vector2 camC, out Vector2 camHalf);
+            if (_tacMapCamFrameRt != null)
+            {
+                _tacMapCamFrameRt.anchoredPosition = camC * halfBoard;
+                _tacMapCamFrameRt.sizeDelta = new Vector2(
+                    Mathf.Clamp(camHalf.x * 2f * halfBoard, 44f, halfBoard * 1.92f),
+                    Mathf.Clamp(camHalf.y * 2f * halfBoard, 44f, halfBoard * 1.92f));
+            }
+
+            // 3. 所有 7 座搜刮据点（配真实物资图标徽章，已搜空变暗绿灰）
+            var pois = _cityArena.Pois;
+            for (int i = 0; i < _tacMapPoiRoots.Count; i++)
+            {
+                if (i >= pois.Count) { _tacMapPoiRoots[i].gameObject.SetActive(false); continue; }
+                var p = pois[i];
+                _tacMapPoiRoots[i].gameObject.SetActive(true);
+                Vector2 uv = ForestCityVectorVfx.WorldToIso(p.pos) / 14.8f;
+                Vector2 norm = new Vector2(Mathf.Clamp(uv.x, -0.82f, 0.82f), Mathf.Clamp(uv.y, -0.82f, 0.82f));
+                _tacMapPoiRoots[i].anchoredPosition = norm * halfBoard;
+                if (i < _tacMapPoiIcons.Count && _tacMapPoiIcons[i] != null)
+                {
+                    _tacMapPoiIcons[i].sprite = p.tier == 2
+                        ? ForestComicUiSkin.ResIcon(SurvRes.MutantChip)
+                        : ForestComicUiSkin.ResIcon(p.mainRes);
+                    _tacMapPoiIcons[i].color = p.completed ? new Color(0.65f, 0.72f, 0.70f, 0.65f) : Color.white;
+                }
+                if (p.completed)
+                {
+                    _tacMapPoiDots[i].color = new Color32(96, 126, 118, 196);
+                    _tacMapPoiLbls[i].color = new Color32(150, 184, 174, 210);
+                    _tacMapPoiLbls[i].text = "已搜空";
+                }
+                else if (p.tier == 2)
+                {
+                    _tacMapPoiDots[i].color = new Color32(255, 86, 64, 255);
+                    _tacMapPoiLbls[i].color = new Color32(255, 196, 152, 255);
+                    _tacMapPoiLbls[i].text = "重宝金库";
+                }
+                else
+                {
+                    _tacMapPoiDots[i].color = new Color32(255, 206, 68, 255);
+                    _tacMapPoiLbls[i].color = new Color32(255, 240, 178, 255);
+                    _tacMapPoiLbls[i].text = p.title;
+                }
+            }
+
+            // 4. 撤离口、超频舱、首领
+            _cityArena.FillRadarBlips(_radarBlipBuf);
+            int gateIdx = 0, podIdx = 0;
+            bool bossShown = false;
+            for (int i = 0; i < _radarBlipBuf.Count; i++)
+            {
+                var b = _radarBlipBuf[i];
+                if (b.kind == 2 && gateIdx < _tacMapGateRoots.Count)
+                {
+                    _tacMapGateRoots[gateIdx].gameObject.SetActive(true);
+                    Vector2 clamped = new Vector2(Mathf.Clamp(b.normPos.x, -0.84f, 0.84f), Mathf.Clamp(b.normPos.y, -0.84f, 0.84f));
+                    _tacMapGateRoots[gateIdx].anchoredPosition = clamped * halfBoard;
+                    gateIdx++;
+                }
+                else if (b.kind == 5 && podIdx < _tacMapPodRoots.Count)
+                {
+                    _tacMapPodRoots[podIdx].gameObject.SetActive(true);
+                    Vector2 clamped = new Vector2(Mathf.Clamp(b.normPos.x, -0.84f, 0.84f), Mathf.Clamp(b.normPos.y, -0.84f, 0.84f));
+                    _tacMapPodRoots[podIdx].anchoredPosition = clamped * halfBoard;
+                    podIdx++;
+                }
+                else if (b.kind == 4 && _tacMapBossRoot != null)
+                {
+                    _tacMapBossRoot.gameObject.SetActive(true);
+                    _tacMapBossRoot.anchoredPosition = b.normPos * halfBoard + new Vector2(0f, 18f);
+                    bossShown = true;
+                }
+            }
+            for (int g = gateIdx; g < _tacMapGateRoots.Count; g++) _tacMapGateRoots[g].gameObject.SetActive(false);
+            for (int c = podIdx; c < _tacMapPodRoots.Count; c++) _tacMapPodRoots[c].gameObject.SetActive(false);
+            if (_tacMapBossRoot != null && !bossShown) _tacMapBossRoot.gameObject.SetActive(false);
+
+            // 5. 玩家战车位置与精准等距朝向箭头
+            Vector2 pUv = ForestCityVectorVfx.WorldToIso(_cityArena.TruckWorldPos) / 14.8f;
+            Vector2 pNorm = new Vector2(Mathf.Clamp(pUv.x, -0.88f, 0.88f), Mathf.Clamp(pUv.y, -0.88f, 0.88f));
+            _tacMapPlayerDot.anchoredPosition = pNorm * halfBoard;
+            Vector2 isoFacing = ForestCityVectorVfx.WorldToIso(_cityArena.TruckFacingDir);
+            if (isoFacing.sqrMagnitude > 1e-4f)
+                _tacMapPlayerDot.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(isoFacing.y, isoFacing.x) * Mathf.Rad2Deg);
+        }
+
+        void BuildCityHordeThreatPointer(Transform parent)
+        {
+            Image bg = ForestUiWidgets.MakeSlicedImage("NavHordeThreat", parent, ForestComicUiSkin.SlimDarkPill, new Color32(148, 22, 32, 232),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(96f, 28f), false);
+            bg.raycastTarget = false;
+            _cdHordeThreatRt = bg.rectTransform;
+            _cdHordeThreatBgImg = bg;
+
+            RectTransform aRt = ForestUiWidgets.MakeRect("Arrow", bg.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(15f, 0f), new Vector2(18f, 18f));
+            _cdHordeThreatArrowImg = aRt.gameObject.AddComponent<Image>();
+            _cdHordeThreatArrowImg.sprite = GetNavChevronSprite();
+            _cdHordeThreatArrowImg.color = new Color32(255, 92, 92, 255);
+            _cdHordeThreatArrowImg.raycastTarget = false;
+            _cdHordeThreatArrowRt = aRt;
+
+            _cdHordeThreatTxt = ForestUiWidgets.MakeText("Txt", bg.transform, "尸潮 12", 12, new Color32(255, 222, 214, 255), TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(14f, 0f), new Vector2(-30f, 0f));
+            _cdHordeThreatTxt.enableWordWrapping = false;
+            _cdHordeThreatTxt.raycastTarget = false;
+            _cdHordeThreatRt.gameObject.SetActive(false);
         }
 
         void BuildCityAbandonConfirmModal()
@@ -1950,6 +2491,65 @@ namespace Mori.ForestSlice
             return _radarCircleDotSprite;
         }
 
+        static Sprite GetRadarRingedDotSprite()
+        {
+            if (_radarRingedDotSprite != null) return _radarRingedDotSprite;
+            int s = 32;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[s * s];
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float d = Mathf.Sqrt((x + 0.5f - half) * (x + 0.5f - half) + (y + 0.5f - half) * (y + 0.5f - half)) / half;
+                    if (d <= 0.72f)
+                    {
+                        float spec = Mathf.Clamp01(1f - d * 0.45f);
+                        byte c = (byte)Mathf.RoundToInt(Mathf.Lerp(218f, 255f, spec));
+                        px[y * s + x] = new Color32(c, c, c, 255);
+                    }
+                    else if (d <= 0.94f)
+                    {
+                        float a = Mathf.Clamp01((0.96f - d) * 18f);
+                        px[y * s + x] = new Color32(16, 22, 36, (byte)Mathf.RoundToInt(a * 245f));
+                    }
+                    else
+                    {
+                        px[y * s + x] = new Color32(0, 0, 0, 0);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            _radarRingedDotSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect);
+            return _radarRingedDotSprite;
+        }
+
+        static Sprite GetRadarHeatDotSprite()
+        {
+            if (_radarHeatDotSprite != null) return _radarHeatDotSprite;
+            int s = 32;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[s * s];
+            float half = s * 0.5f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float d = Mathf.Sqrt((x + 0.5f - half) * (x + 0.5f - half) + (y + 0.5f - half) * (y + 0.5f - half)) / half;
+                    float halo = Mathf.Pow(Mathf.Clamp01(1f - d), 1.9f) * 0.65f;
+                    float core = Mathf.Clamp01((0.46f - d) * 6.5f);
+                    float a = Mathf.Clamp01(halo + core * 0.85f);
+                    px[y * s + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            _radarHeatDotSprite = Sprite.Create(tex, new Rect(0, 0, s, s), new Vector2(0.5f, 0.5f), 32f, 0, SpriteMeshType.FullRect);
+            return _radarHeatDotSprite;
+        }
+
         public void OpenCityDistrictSelector()
         {
             CloseAllModals();
@@ -2041,6 +2641,7 @@ namespace Mori.ForestSlice
             }
             HideCitySkillTooltip();
             if (_cityStatSheetModal != null) _cityStatSheetModal.SetActive(false);
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
 
             ForestAudioManager.SetBgm(GameBgm.CityScavenge, 0.70f);
             ForestAudioManager.SetAmbience(GameAmbience.TruckEngine, 0.60f);
@@ -2068,10 +2669,13 @@ namespace Mori.ForestSlice
             if (_cdTopRibbonGo != null) _cdTopRibbonGo.SetActive(false);
             if (_cdStatusStripGo != null) _cdStatusStripGo.SetActive(false);
             if (_cdStreakBadgeGo != null) _cdStreakBadgeGo.SetActive(false);
-            if (_cdNavSingleRt != null) _cdNavSingleRt.gameObject.SetActive(false);
+            for (int p = 0; p < _cdNavPins.Length; p++)
+                if (_cdNavPins[p].rootRt != null) _cdNavPins[p].rootRt.gameObject.SetActive(false);
+            if (_cdHordeThreatRt != null) _cdHordeThreatRt.gameObject.SetActive(false);
             if (_cityOverclockModal != null) _cityOverclockModal.SetActive(false);
             if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
             if (_cityStatSheetModal != null) _cityStatSheetModal.SetActive(false);
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
             if (_cdSkillTipGo != null) _cdSkillTipGo.SetActive(false);
             if (_cdNitroIntroTag != null) _cdNitroIntroTag.SetActive(false);
             if (_cdLeaderIntroTag != null) _cdLeaderIntroTag.SetActive(false);
@@ -2125,6 +2729,7 @@ namespace Mori.ForestSlice
             _cityTouchZone?.ResetJoystick();
             HideCitySkillTooltip();
             if (_cityStatSheetModal != null) _cityStatSheetModal.SetActive(false);
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
             if (_cityArena != null) _cityArena.IsPausedForStats = false;
 
             int locked = CityRunModifierContext.CountLockedEquipmentPerks(_sim);
@@ -2267,7 +2872,7 @@ namespace Mori.ForestSlice
                 }
                 else
                 {
-                    if (_joyCg != null) _joyCg.alpha = Mathf.Lerp(_joyCg.alpha, 0.34f, 0.18f);
+                    if (_joyCg != null) _joyCg.alpha = Mathf.Lerp(_joyCg.alpha, 0.56f, 0.18f);
                     if (Input.GetKeyUp(KeyCode.W) || Input.GetKeyUp(KeyCode.S) || Input.GetKeyUp(KeyCode.A) || Input.GetKeyUp(KeyCode.D) ||
                         Input.GetKeyUp(KeyCode.UpArrow) || Input.GetKeyUp(KeyCode.DownArrow) || Input.GetKeyUp(KeyCode.LeftArrow) || Input.GetKeyUp(KeyCode.RightArrow))
                     {
@@ -2320,7 +2925,7 @@ namespace Mori.ForestSlice
                 _cdStatusStripFill.fillAmount = p.progress01;
                 _cdStatusStripTxt.text = $"搜刮：{p.title}  {Mathf.RoundToInt(p.progress01 * 100f)}% · 读满获得";
             }
-            else if (_cityArena.IsBossAlive && Vector2.Distance(_cityArena.TruckWorldPos, Vector2.zero) < 9.2f)
+            else if (_cityArena.IsBossAlive && Vector2.Distance(_cityArena.TruckWorldPos, Vector2.zero) < 12.5f)
             {
                 _cdStatusStripGo.SetActive(true);
                 _cdStatusStripFill.sprite = ForestComicUiSkin.BtnRed;
@@ -2377,7 +2982,7 @@ namespace Mori.ForestSlice
                 if (_cdLeaderCdNum != null) _cdLeaderCdNum.text = string.Empty;
             }
 
-            // 刷新实时状态 Buff / Debuff 图标栏（增益蓝金边 / 减益红紫边 + 扇形倒计时）
+            // 刷新精简高质感 Buff / Debuff 徽章栏（纯图标 + 深色底框 + 扇形倒计时，无压字糊团！）
             _cityArena.Buffs.FillActiveViews(_activeBuffBuf, 5);
             for (int b = 0; b < _cdBuffSlots.Length; b++)
             {
@@ -2385,38 +2990,72 @@ namespace Mori.ForestSlice
                 _cdBuffSlots[b].SetActive(show);
                 if (!show) continue;
                 var bv = _activeBuffBuf[b];
-                _cdBuffBgs[b].sprite = bv.isDebuff ? ForestComicUiSkin.ClippedCardPurple : ForestComicUiSkin.ClippedCardBlue;
-                _cdBuffBgs[b].color = bv.isDebuff ? new Color(1f, 0.72f, 0.78f, 1f) : Color.white;
+                _cdBuffBgs[b].sprite = ForestComicUiSkin.BuffSocket;
+                _cdBuffBgs[b].color = bv.isDebuff ? new Color32(255, 134, 146, 255) : Color.white;
                 _cdBuffIcons[b].sprite = ForestComicUiSkin.GetArt(bv.iconKey, ForestComicUiSkin.GetArt("ico_nitro"));
-                _cdBuffNameTxts[b].text = bv.shortName;
-                _cdBuffNameTxts[b].color = bv.accentColor;
                 if (bv.isTimed)
                 {
                     _cdBuffCdMasks[b].fillAmount = 1f - Mathf.Clamp01(bv.remainingSec / Mathf.Max(0.01f, bv.maxSec));
                     _cdBuffTimeTxts[b].text = $"{bv.remainingSec:0.0}s";
+                    _cdBuffTimeTxts[b].color = Color.white;
                 }
                 else
                 {
                     _cdBuffCdMasks[b].fillAmount = 0f;
                     _cdBuffTimeTxts[b].text = bv.stacks > 1 ? $"×{bv.stacks}" : (bv.isDebuff ? "警报" : "生效");
+                    _cdBuffTimeTxts[b].color = bv.isDebuff ? (Color)new Color32(255, 138, 138, 255) : (Color)ForestComicUiSkin.AccentGold;
                 }
             }
 
             _cdAutoBtnLbl.text = _cityArena.AutoPilot ? "自动:开" : "自动:关";
+            _cdAutoBtnLbl.color = _cityArena.AutoPilot ? Color.white : (Color)new Color32(236, 244, 255, 255);
             if (_cdAutoBtnImg != null)
-                _cdAutoBtnImg.sprite = _cityArena.AutoPilot ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnBlue;
+                _cdAutoBtnImg.color = _cityArena.AutoPilot ? new Color32(82, 236, 138, 255) : new Color32(158, 186, 242, 248);
+
+            if (_cdZoomBtnLbl != null)
+            {
+                _cdZoomBtnLbl.text = _cityArena.WideCameraMode ? "广角" : "近景";
+                _cdZoomBtnLbl.color = _cityArena.WideCameraMode ? (Color)new Color32(236, 252, 255, 255) : (Color)new Color32(255, 246, 214, 255);
+            }
+            if (_cdZoomBtnImg != null)
+                _cdZoomBtnImg.color = _cityArena.WideCameraMode ? new Color32(106, 206, 255, 252) : new Color32(255, 182, 86, 252);
 
             RefreshCityMiniRadarAndWorldTags();
         }
 
         void RefreshCityMiniRadarAndWorldTags()
         {
-            // 1. 刷新右上角迷你雷达（104×104 精致圆点网格）
-            float halfBox = 42f;
+            // 1. 刷新右上角手绘金属雷达（136×136，内窗 106×104，halfBox = 47f）
+            const float halfBox = 47f;
             Vector2 pUv = ForestCityVectorVfx.WorldToIso(_cityArena.TruckWorldPos) / 14.8f;
-            Vector2 pNorm = new Vector2(Mathf.Clamp(pUv.x, -0.92f, 0.92f), Mathf.Clamp(pUv.y, -0.92f, 0.92f));
+            Vector2 pNorm = new Vector2(Mathf.Clamp(pUv.x, -0.90f, 0.90f), Mathf.Clamp(pUv.y, -0.90f, 0.90f));
             _cdRadarPlayerDot.anchoredPosition = pNorm * halfBox;
+            Vector2 isoFacing = ForestCityVectorVfx.WorldToIso(_cityArena.TruckFacingDir);
+            if (isoFacing.sqrMagnitude > 1e-4f)
+                _cdRadarPlayerDot.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(isoFacing.y, isoFacing.x) * Mathf.Rad2Deg);
 
+            // 1a. 刷新实时柔光红热力尸潮与凹槽铭牌文字
+            _cityArena.FillZombieHeatBlips(_radarZombiePosBuf, _cdRadarZombiePool.Count);
+            for (int z = 0; z < _cdRadarZombiePool.Count; z++)
+            {
+                bool show = z < _radarZombiePosBuf.Count;
+                _cdRadarZombiePool[z].gameObject.SetActive(show);
+                if (show) _cdRadarZombiePool[z].rectTransform.anchoredPosition = _radarZombiePosBuf[z] * halfBox;
+            }
+            if (_cdRadarHordeCntTxt != null)
+                _cdRadarHordeCntTxt.text = $"尸潮{_cityArena.LiveZombieCount}·全图";
+
+            // 1b. 刷新淡青等距相机视野扫区
+            if (_cdRadarCamFrameRt != null)
+            {
+                _cityArena.GetCameraRadarViewport(out Vector2 camC, out Vector2 camHalf);
+                _cdRadarCamFrameRt.anchoredPosition = camC * halfBox;
+                _cdRadarCamFrameRt.sizeDelta = new Vector2(
+                    Mathf.Clamp(camHalf.x * 2f * halfBox, 14f, halfBox * 1.92f),
+                    Mathf.Clamp(camHalf.y * 2f * halfBox, 14f, halfBox * 1.92f));
+            }
+
+            // 1c. 刷新带暗墨描边的据点/撤离门/信标/超频舱/首领点
             _cityArena.FillRadarBlips(_radarBlipBuf);
             for (int i = 0; i < _cdRadarBlipPool.Count; i++)
             {
@@ -2425,24 +3064,51 @@ namespace Mori.ForestSlice
                 if (!show) continue;
                 var b = _radarBlipBuf[i];
                 _cdRadarBlipPool[i].rectTransform.anchoredPosition = b.normPos * halfBox;
-                float dotSz = b.kind == 5 ? 9f : 7.5f;
+                float dotSz = b.kind == 4 ? 11.5f : (b.kind == 5 || b.kind == 2 ? 10.5f : 9.0f);
                 _cdRadarBlipPool[i].rectTransform.sizeDelta = new Vector2(dotSz, dotSz);
                 switch (b.kind)
                 {
                     case 0: _cdRadarBlipPool[i].color = new Color32(255, 206, 68, 255); break;  // 黄:商店
                     case 1: _cdRadarBlipPool[i].color = new Color32(255, 86, 64, 255); break;   // 红橙:重宝金库
                     case 2: _cdRadarBlipPool[i].color = new Color32(46, 242, 118, 255); break;  // 绿:安全撤离门
-                    case 3: _cdRadarBlipPool[i].color = new Color32(72, 226, 255, 255); break;  // 青:宫爆技能球
-                    case 5: _cdRadarBlipPool[i].color = new Color32(168, 255, 248, 255); break; // 亮冰青:超频芯片舱
+                    case 3: _cdRadarBlipPool[i].color = new Color32(72, 226, 255, 255); break;  // 青:能量信标
+                    case 5: _cdRadarBlipPool[i].color = new Color32(158, 252, 255, 255); break; // 亮冰青:超频芯片舱
                     default: _cdRadarBlipPool[i].color = new Color32(218, 92, 255, 255); break; // 紫:区域首领
                 }
             }
 
-            // 2. 刷新全屏动态视野内商铺【常驻三态屋顶搜刮标牌】（待搜刮/搜刮读条中/已搜空，绝不再裁掉下半屏建筑！）
+            // 2. 严格 HUD 禁入区计算（彻底根治世界标牌钻进左上 Buff/横条 或 右上雷达/自动广角钮后面！）
             float halfW = (_canvasRt != null && _canvasRt.rect.width > 100f) ? _canvasRt.rect.width * 0.5f : 360f;
             float halfH = (_canvasRt != null && _canvasRt.rect.height > 100f) ? _canvasRt.rect.height * 0.5f : 640f;
-            float minY = -halfH + 175f + _bottomSafePad * 0.4f;
-            float maxY = halfH - _topSafePad - 108f;
+            bool hasStrip = _cdStatusStripGo != null && _cdStatusStripGo.activeSelf;
+            bool hasBuffs = _activeBuffBuf.Count > 0;
+            bool hasRibbon = _cdTopRibbonGo != null && _cdTopRibbonGo.activeSelf;
+            bool hasStreak = _cdStreakBadgeGo != null && _cdStreakBadgeGo.activeSelf;
+
+            float topLeftHudBotY = halfH - _topSafePad - 104f - (hasStrip ? 34f : 0f) - (hasBuffs ? 50f : 0f) - (hasRibbon ? 36f : 0f);
+            float topRightHudBotY = halfH - (_capsuleClearPad + (hasStreak ? 226f : 194f));
+            float botRightHudTopY = -halfH + 260f + _bottomSafePad;
+            float botLeftHudTopY = -halfH + 210f + _bottomSafePad;
+
+            bool IsInsideHudExclusion(Vector2 pos, float tagHalfW, float tagH)
+            {
+                float topEdge = pos.y + tagH;
+                float botEdge = pos.y;
+                float leftEdge = pos.x - tagHalfW;
+                float rightEdge = pos.x + tagHalfW;
+                // 左上战况主卡 + 进度条 + Buff栏 + 事件横条禁入区
+                if (leftEdge < 126f && topEdge > topLeftHudBotY) return true;
+                // 右上音量 + 金属雷达 + 自动/广角开关 + 连斩徽章禁入区
+                if (rightEdge > halfW - 224f && topEdge > topRightHudBotY) return true;
+                // 右下双技能按钮禁入区
+                if (rightEdge > halfW - 292f && botEdge < botRightHudTopY) return true;
+                // 左下摇杆禁入区
+                if (leftEdge < -halfW + 190f && botEdge < botLeftHudTopY) return true;
+                return false;
+            }
+
+            float minY = -halfH + 170f + _bottomSafePad * 0.4f;
+            float maxY = halfH - _topSafePad - 104f;
 
             var pois = _cityArena.Pois;
             for (int i = 0; i < _cityPoiWorldTags.Count; i++)
@@ -2463,16 +3129,19 @@ namespace Mori.ForestSlice
                 Vector2 cp = WorldToCanvas(new Vector3(p.bldgPos.x, p.bldgPos.y + roofY, 0f));
                 bool isScavenging = _cityArena.ActivePoi == p;
                 bool onScreen = isScavenging
-                    ? (Mathf.Abs(cp.x) < halfW + 140f && cp.y > -halfH + 90f && cp.y < halfH - _topSafePad - 40f)
-                    : (Mathf.Abs(cp.x) < halfW + 24f && cp.y > minY && cp.y < maxY);
+                    ? (Mathf.Abs(cp.x) < halfW + 120f && cp.y > -halfH + 96f && cp.y < halfH - _topSafePad - 86f)
+                    : (Mathf.Abs(cp.x) < halfW - 12f && cp.y > minY && cp.y < maxY);
+                float clampedX = Mathf.Clamp(cp.x, -halfW + 102f, halfW - 102f);
+                float clampedY = Mathf.Clamp(cp.y, minY, maxY);
+                if (onScreen && !isScavenging && IsInsideHudExclusion(new Vector2(clampedX, clampedY), 92f, 48f))
+                    onScreen = false;
+
                 _cityPoiWorldTags[i].gameObject.SetActive(onScreen);
                 if (!onScreen) continue;
 
-                float clampedX = Mathf.Clamp(cp.x, -halfW + 102f, halfW - 102f);
-                float clampedY = Mathf.Clamp(cp.y, minY, maxY);
-                float bobY = (isScavenging || showJustDone) ? 0f : Mathf.Sin(Time.time * 3.4f + i * 1.1f) * 3.5f;
+                float bobY = (isScavenging || showJustDone) ? 0f : Mathf.Sin(Time.time * 3.4f + i * 1.1f) * 3.0f;
                 _cityPoiWorldTags[i].anchoredPosition = new Vector2(clampedX, clampedY + bobY);
-                float tagScale = isScavenging ? 1.10f : 1.0f;
+                float tagScale = isScavenging ? 1.08f : 0.96f;
                 _cityPoiWorldTags[i].localScale = new Vector3(tagScale, tagScale, 1f);
 
                 _cityPoiWorldTagIcons[i].sprite = p.tier == 2
@@ -2509,7 +3178,7 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 2b. 刷新视野内青色【超频芯片舱 · 3选1】悬浮标识（让玩家清晰区分 3选1 与 物资搜刮！）
+            // 2b. 刷新视野内青色【超频芯片舱 · 3选1】悬浮标识（严格避让所有 HUD 禁入区，绝不钻进按钮后面！）
             _cityArena.FillOverclockPodPositions(_podPosBuf);
             for (int i = 0; i < _cityPodWorldTags.Count; i++)
             {
@@ -2519,71 +3188,180 @@ namespace Mori.ForestSlice
                     continue;
                 }
                 Vector2 cp = WorldToCanvas(new Vector3(_podPosBuf[i].x, _podPosBuf[i].y + 0.85f, 0f));
-                bool onScreen = Mathf.Abs(cp.x) < halfW + 40f && cp.y > minY - 40f && cp.y < maxY + 30f;
-                _cityPodWorldTags[i].gameObject.SetActive(onScreen);
-                if (!onScreen) continue;
+                bool onScreen = Mathf.Abs(cp.x) < halfW - 12f && cp.y > minY && cp.y < maxY;
                 float clampedX = Mathf.Clamp(cp.x, -halfW + 84f, halfW - 84f);
                 float clampedY = Mathf.Clamp(cp.y, minY, maxY);
-                float bob = Mathf.Sin(Time.time * 4.2f + i) * 3.0f;
+                if (onScreen && IsInsideHudExclusion(new Vector2(clampedX, clampedY), 76f, 32f))
+                    onScreen = false;
+                _cityPodWorldTags[i].gameObject.SetActive(onScreen);
+                if (!onScreen) continue;
+                float bob = Mathf.Sin(Time.time * 4.2f + i) * 2.5f;
                 _cityPodWorldTags[i].anchoredPosition = new Vector2(clampedX, clampedY + bob);
             }
 
-            // 3. 刷新单枚智能主目标屏边指引（满载指绿门，未满指最近据点，最多仅显示 1 枚！）
+            // 3. 刷新多目标屏边战术指引（最多 4 枚互不重叠 + 屏外尸潮来袭红警）
             RefreshCityNavWaypoints();
         }
 
         void RefreshCityNavWaypoints()
         {
-            if (_cityArena == null || _cdNavSingleRt == null) return;
-            _cityArena.GetNearestNavigationTargets(out Vector2? nearPoi, out _, out Vector2? nearGate, out bool gateRec);
-
-            Vector2? target = gateRec ? nearGate : (nearPoi ?? nearGate);
-            bool isGate = gateRec || (!nearPoi.HasValue && nearGate.HasValue);
-            Color32 col = isGate ? new Color32(58, 244, 132, 255) : new Color32(255, 208, 68, 255);
-            if (_cdNavSingleArrowImg != null) _cdNavSingleArrowImg.color = col;
-            if (_cdNavSingleTxt != null) _cdNavSingleTxt.color = col;
-
-            UpdateOneCityNavPointer(_cdNavSingleRt, _cdNavSingleArrow, _cdNavSingleTxt, target, isGate ? "撤离" : "据点", alwaysShowOffscreen: true);
-        }
-
-        void UpdateOneCityNavPointer(RectTransform rootRt, RectTransform arrowRt, TextMeshProUGUI txt, Vector2? worldTarget, string prefix, bool alwaysShowOffscreen)
-        {
-            if (rootRt == null || !worldTarget.HasValue || !alwaysShowOffscreen)
+            if (_cityArena == null || _cdNavPins[0].rootRt == null) return;
+            // 任意局内大弹窗开启时自动隐藏屏边指示牌，避免箭头从弹窗遮罩外露头干扰视觉！
+            bool anyModalOpen = (_cityTacMapModal != null && _cityTacMapModal.activeSelf)
+                || (_cityStatSheetModal != null && _cityStatSheetModal.activeSelf)
+                || (_cityOverclockModal != null && _cityOverclockModal.activeSelf)
+                || (_lootSettleModal != null && _lootSettleModal.activeSelf)
+                || (_cityAbandonConfirmModal != null && _cityAbandonConfirmModal.activeSelf);
+            if (anyModalOpen)
             {
-                if (rootRt != null) rootRt.gameObject.SetActive(false);
+                for (int p = 0; p < _cdNavPins.Length; p++)
+                    if (_cdNavPins[p].rootRt != null) _cdNavPins[p].rootRt.gameObject.SetActive(false);
+                if (_cdHordeThreatRt != null) _cdHordeThreatRt.gameObject.SetActive(false);
                 return;
             }
+            _cityArena.GetOffscreenTacticalTargets(
+                out Vector2? nearPoi,
+                out bool nearPoiIsVault,
+                out Vector2? nearGate,
+                out bool gateRec,
+                out Vector2? bossPos,
+                out Vector2? nearPod,
+                out Vector2 threatDirWorld,
+                out int offscreenThreatCnt);
+
+            _placedEdgePinBuf.Clear();
+
+            // Pin 0: 主目标（满载/残血/全清指绿撤离门，否则指最近据点或重宝金库）
+            Vector2? primaryTarget = gateRec ? nearGate : (nearPoi ?? nearGate);
+            bool primaryIsGate = gateRec || (!nearPoi.HasValue && nearGate.HasValue);
+            Color32 col0 = primaryIsGate
+                ? new Color32(58, 244, 132, 255)
+                : (nearPoiIsVault ? new Color32(255, 112, 74, 255) : new Color32(255, 208, 68, 255));
+            string lbl0 = primaryIsGate ? "撤离" : (nearPoiIsVault ? "金库" : "据点");
+            SetNavPinColor(0, col0);
+            UpdateOneCityNavPointer(_cdNavPins[0], primaryTarget, lbl0);
+
+            // Pin 1: 区域首领（存活且在屏外时始终提示方位）
+            UpdateOneCityNavPointer(_cdNavPins[1], bossPos, "首领");
+
+            // Pin 2: 战地超频空投舱（场上有未拾取超频舱且在屏外时提示）
+            UpdateOneCityNavPointer(_cdNavPins[2], nearPod, "超频");
+
+            // Pin 3: 次要安全撤离门（当货斗 >= 35% 或 耐久 < 50% 且主目标尚未指向撤离门时，让玩家随时知道退路！）
+            bool showSecondaryGate = !primaryIsGate && nearGate.HasValue &&
+                (_cityArena.CurrentCargo >= Mathf.Max(1, _cityArena.MaxCargo) * 0.35f ||
+                 _cityArena.TruckHp < Mathf.Max(1f, _cityArena.MaxTruckHp) * 0.50f ||
+                 _cityArena.ClearedPoiCount >= 1);
+            UpdateOneCityNavPointer(_cdNavPins[3], showSecondaryGate ? nearGate : null, "撤离");
+
+            // 屏外尸潮来袭红警指示（>= 6 只屏外近邻尸潮逼近时脉动预警！）
+            if (_cdHordeThreatRt != null)
+            {
+                if (offscreenThreatCnt >= 6 && threatDirWorld.sqrMagnitude > 0.04f)
+                {
+                    Vector2 fakeFar = _cityArena.TruckWorldPos + threatDirWorld.normalized * 12f;
+                    Vector2 cp = WorldToCanvas(new Vector3(fakeFar.x, fakeFar.y, 0f));
+                    Vector2 edgePos = ProjectAndSeparateEdgePin(cp, out float angDeg);
+                    _cdHordeThreatRt.gameObject.SetActive(true);
+                    _cdHordeThreatRt.anchoredPosition = edgePos;
+                    if (_cdHordeThreatArrowRt != null)
+                        _cdHordeThreatArrowRt.localRotation = Quaternion.Euler(0f, 0f, angDeg);
+                    if (_cdHordeThreatTxt != null)
+                        _cdHordeThreatTxt.text = $"尸潮 {offscreenThreatCnt}";
+                    float pulse = 0.78f + 0.22f * Mathf.Sin(Time.time * 9.5f);
+                    if (_cdHordeThreatBgImg != null)
+                        _cdHordeThreatBgImg.color = new Color(0.68f * pulse + 0.14f, 0.10f, 0.14f, 0.92f);
+                    _cdHordeThreatRt.localScale = new Vector3(0.96f + 0.06f * pulse, 0.96f + 0.06f * pulse, 1f);
+                }
+                else
+                {
+                    _cdHordeThreatRt.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        void SetNavPinColor(int idx, Color32 col)
+        {
+            if (idx < 0 || idx >= _cdNavPins.Length) return;
+            if (_cdNavPins[idx].arrowImg != null) _cdNavPins[idx].arrowImg.color = col;
+            if (_cdNavPins[idx].txt != null) _cdNavPins[idx].txt.color = col;
+        }
+
+        void UpdateOneCityNavPointer(CityEdgeNavPin pin, Vector2? worldTarget, string prefix)
+        {
+            if (pin.rootRt == null || !worldTarget.HasValue)
+            {
+                if (pin.rootRt != null) pin.rootRt.gameObject.SetActive(false);
+                return;
+            }
+
+            float halfW = (_canvasRt != null && _canvasRt.rect.width > 100f) ? _canvasRt.rect.width * 0.5f : 360f;
+            float halfH = (_canvasRt != null && _canvasRt.rect.height > 100f) ? _canvasRt.rect.height * 0.5f : 640f;
 
             Vector2 tgt = worldTarget.Value;
             Vector2 cp = WorldToCanvas(new Vector3(tgt.x, tgt.y, 0f));
-            bool onScreen = Mathf.Abs(cp.x) < 305f && cp.y > -310f && cp.y < 310f;
+            bool onScreen = Mathf.Abs(cp.x) < halfW - 10f
+                         && cp.y > -halfH + 110f + _bottomSafePad * 0.4f
+                         && cp.y < halfH - _topSafePad - 76f;
             if (onScreen)
             {
-                rootRt.gameObject.SetActive(false);
+                pin.rootRt.gameObject.SetActive(false);
                 return;
             }
 
-            // 投影到中腰安全边界矩形内（100% 避开上方战况卡/雷达 与 下方摇杆/双技能键！）
-            Vector2 dir = cp.sqrMagnitude > 1f ? cp.normalized : Vector2.up;
-            float maxX = 278f;
-            float maxYTop = 265f;
-            float maxYBot = 235f;
+            Vector2 edgePos = ProjectAndSeparateEdgePin(cp, out float ang);
+            pin.rootRt.gameObject.SetActive(true);
+            pin.rootRt.anchoredPosition = edgePos;
+            pin.arrowRt.localRotation = Quaternion.Euler(0f, 0f, ang);
+            int distM = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(_cityArena.TruckWorldPos, tgt)));
+            pin.txt.text = $"{prefix} {distM}m";
+        }
+
+        Vector2 ProjectAndSeparateEdgePin(Vector2 canvasTargetPos, out float angDeg)
+        {
+            float halfW = (_canvasRt != null && _canvasRt.rect.width > 100f) ? _canvasRt.rect.width * 0.5f : 360f;
+            float halfH = (_canvasRt != null && _canvasRt.rect.height > 100f) ? _canvasRt.rect.height * 0.5f : 640f;
+
+            // 投影到中腰安全边界矩形内（动态适配 16:9 与 19.5:9，100% 避让上方战况卡/雷达与下方摇杆/技能钮！）
+            Vector2 dir = canvasTargetPos.sqrMagnitude > 1f ? canvasTargetPos.normalized : Vector2.up;
+            float maxX = halfW - 62f;
+            float maxYTop = Mathf.Max(220f, halfH - (_capsuleClearPad + 206f));
+            float maxYBot = Mathf.Max(215f, halfH - (262f + _bottomSafePad));
             float tx = Mathf.Abs(dir.x) > 0.001f ? maxX / Mathf.Abs(dir.x) : 9999f;
             float ty = dir.y > 0.001f ? maxYTop / dir.y : (dir.y < -0.001f ? maxYBot / -dir.y : 9999f);
             float t = Mathf.Min(tx, ty);
             Vector2 edgePos = dir * t;
 
-            rootRt.gameObject.SetActive(true);
-            rootRt.anchoredPosition = edgePos;
-            float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-            arrowRt.localRotation = Quaternion.Euler(0f, 0f, ang);
-            int distM = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(_cityArena.TruckWorldPos, tgt)));
-            txt.text = $"{prefix} {distM}m";
+            // 与已放置的其它屏边指示牌做轻量级防重叠错位
+            bool onVertEdge = tx < ty;
+            for (int iter = 0; iter < 3; iter++)
+            {
+                bool collided = false;
+                for (int j = 0; j < _placedEdgePinBuf.Count; j++)
+                {
+                    Vector2 other = _placedEdgePinBuf[j];
+                    if (Mathf.Abs(edgePos.x - other.x) < 92f && Mathf.Abs(edgePos.y - other.y) < 36f)
+                    {
+                        collided = true;
+                        if (onVertEdge)
+                            edgePos.y += (edgePos.y >= other.y ? 40f : -40f);
+                        else
+                            edgePos.x += (edgePos.x >= other.x ? 102f : -102f);
+                        edgePos.x = Mathf.Clamp(edgePos.x, -maxX, maxX);
+                        edgePos.y = Mathf.Clamp(edgePos.y, -maxYBot, maxYTop);
+                    }
+                }
+                if (!collided) break;
+            }
+            _placedEdgePinBuf.Add(edgePos);
+            angDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            return edgePos;
         }
 
         void ShowCityLootSettlement()
         {
             if (_cityAbandonConfirmModal != null) _cityAbandonConfirmModal.SetActive(false);
+            if (_cityTacMapModal != null) _cityTacMapModal.SetActive(false);
             ClearFloatingPopupsAndBannerForModal();
             bool ok = _cityArena.LastExtractSuccess;
             bool wrecked = _cityArena.IsWreckedFailure;

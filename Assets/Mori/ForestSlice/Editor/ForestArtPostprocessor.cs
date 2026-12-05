@@ -148,8 +148,8 @@ namespace Mori.ForestSlice.EditorTools
             }
 
             bool isAnimStrip = key.StartsWith("anim_");
-            bool isWwUi = key.StartsWith("ww_") || key.StartsWith("uikit_");
-            bool isLargeBg = key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "ww_hero_cabin_bg" || key == "uikit_chalkboard_bg";
+            bool isWwUi = key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_");
+            bool isLargeBg = key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "ww_hero_cabin_bg" || key == "uikit_chalkboard_bg" || key == "city_tactical_map_bg";
             bool useUiMipmaps = key.StartsWith("fullbody_") || key.StartsWith("bust_");
             imp.mipmapEnabled = useUiMipmaps;
             imp.filterMode = useUiMipmaps ? FilterMode.Trilinear : FilterMode.Bilinear;
@@ -218,7 +218,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
+            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "city_tactical_map_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;
@@ -231,7 +231,7 @@ namespace Mori.ForestSlice.EditorTools
 
         static Vector2 PivotFor(string key)
         {
-            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") ||
+            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") ||
                 key.StartsWith("dock_") || key.StartsWith("btn_") ||
                 key.StartsWith("rec_") || key.StartsWith("bust_") || key.StartsWith("fullbody_") || key.StartsWith("fx_") ||
                 key.StartsWith("proj_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_") ||

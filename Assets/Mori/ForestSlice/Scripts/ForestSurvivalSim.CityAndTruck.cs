@@ -103,7 +103,7 @@ namespace Mori.ForestSlice
             new CityOverclockPerkDef { id = CityOverclockPerkId.OverclockSaws, title = "超频侧舷锯焰", tag = "近战割草", desc = "已装侧舷圆锯/喷火器伤害 +40%，攻击半径扩大 22%", iconKey = "mod_side_saw", rarity = 2 },
             new CityOverclockPerkDef { id = CityOverclockPerkId.OrbMastery, title = "信标超频增幅", tag = "信标觉醒", desc = "街头能量信标时长 +35%、威力 +32%，激活额外回甲 6%", iconKey = "orb_ricochet_saw", rarity = 4 },
             new CityOverclockPerkDef { id = CityOverclockPerkId.FoldingCargoRack, title = "折叠扩容货斗", tag = "满载囤货", desc = "本局载重上限 +40%，磁吸范围 +2.0m，尾箱双倍暴击 +18%", iconKey = "orb_mega_magnet", rarity = 2 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.NanoReactiveArmor, title = "纳米反应装甲", tag = "铁壁续航", desc = "立即修复 35% 装甲，最大装甲 +20%，获得独立折算减伤 14%", iconKey = "ico_skill_repair", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.NanoReactiveArmor, title = "纳米反应装甲", tag = "铁壁续航", desc = "立即修复 35% 装甲，最大装甲 +20%，获得独立折算减伤 14%", iconKey = "ico_skill_nanowrench", rarity = 3 },
             new CityOverclockPerkDef { id = CityOverclockPerkId.BarrelChainMaster, title = "爆桶连锁专家", tag = "清屏奇谋", desc = "红油桶威力与范围大幅提升，引爆额外掉落 1 颗能量信标", iconKey = "city_barrel_boom", rarity = 2 },
             new CityOverclockPerkDef { id = CityOverclockPerkId.CoDriverAwaken, title = "副驾战术觉醒", tag = "阵营联动", desc = "副驾射速 +45%、主炮攻速 +14%，阵营被动增效至 1.35x/1.7x/2.0x", iconKey = "ico_skill_overdrive", rarity = 4 },
             new CityOverclockPerkDef { id = CityOverclockPerkId.CryoShrapnel, title = "液氮急冻破片", tag = "控场碎冰", desc = "每第 4 发主炮引爆急冻波冻结尸群，攻速 +10%，撞碎冰尸爆废铁", iconKey = "orb_cryo_nova", rarity = 3 },

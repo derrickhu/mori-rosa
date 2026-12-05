@@ -359,6 +359,7 @@ namespace Mori.ForestSlice
         readonly List<ShockwaveRingFx> _shockwaves = new List<ShockwaveRingFx>();
         readonly List<WeatherMote> _weatherMotes = new List<WeatherMote>();
         readonly List<GameObject> _spawnedStatic = new List<GameObject>();
+        readonly List<SpriteRenderer> _navChevronPool = new List<SpriteRenderer>(10);
 
         StreetZombie _bossZombie;
 
@@ -368,6 +369,7 @@ namespace Mori.ForestSlice
         static Sprite _shellCasingSprite;
         static Sprite _barCenterSprite;
         static Sprite _barLeftSprite;
+        static Sprite _navChevronSprite;
 
         public const float HalfBound = 16.5f;
         const float IsoClamp = 14.8f;
@@ -376,6 +378,19 @@ namespace Mori.ForestSlice
         public bool IsSettling { get; private set; }
         public bool IsPausedForOverclock { get; private set; }
         public bool IsPausedForStats { get; set; }
+        public bool WideCameraMode { get; set; } = true;
+        public int LiveZombieCount
+        {
+            get
+            {
+                int cnt = 0;
+                for (int i = 0; i < _zombies.Count; i++)
+                    if (_zombies[i] != null && !_zombies[i].launched) cnt++;
+                return cnt;
+            }
+        }
+        public Vector2 TruckFacingDir => _truckFacing;
+        public Vector2 CameraCenterWorld => _cam != null ? (Vector2)_cam.transform.position : _truckPos;
         public CityOverclockPerkId[] PendingOverclockChoices { get; private set; }
         public bool AutoPilot { get; set; }
         public CitySiteDef CurrentSite { get; private set; }
@@ -583,7 +598,7 @@ namespace Mori.ForestSlice
 
             _world.SliceRootGo.SetActive(false);
             _cam.backgroundColor = GetZoneAtmosphereBg(CurrentSite.zoneIndex);
-            _currentCamOrtho = 5.40f;
+            _currentCamOrtho = ComputeTargetOrthoSize(nitroOn: false);
             _cam.orthographicSize = _currentCamOrtho;
             _camTrauma = 0f;
             _camKickOffset = Vector2.zero;
@@ -1174,8 +1189,9 @@ namespace Mori.ForestSlice
             // 6. 构建 5 城区专属气象环境粒子
             BuildZoneWeatherMotes(zIdx);
 
-            // 7. 构建真四向可视化武装战车 + 车灯体积光锥 + 炮塔/枪口火光 + 货斗 + 副驾
+            // 7. 构建真四向可视化武装战车 + 车灯体积光锥 + 炮塔/枪口火光 + 货斗 + 副驾 + 地面脉冲导流虚线
             BuildModularPlayerTruck();
+            BuildGroundNavStream();
         }
 
         void BuildStructuredIsoCityGeometry(Transform parent, int zoneIdx)
@@ -1190,9 +1206,9 @@ namespace Mori.ForestSlice
             _asphaltMat = ForestCityVectorVfx.CreateTexturedMaterial(asphaltTex, GetZoneAsphaltTint(zoneIdx));
             _concreteMat = ForestCityVectorVfx.CreateTexturedMaterial(concreteTex, GetZoneSidewalkTint(zoneIdx));
 
-            // 1. 全境无缝 2:1 柏油马路基底（覆盖 [-22..+22] x [-22..+22]，绝对零镜像缝！）
+            // 1. 全境无缝 2:1 柏油马路基底（覆盖 [-32..+32] x [-32..+32]，广角视角到边角也绝对零黑边！）
             ForestCityVectorVfx.BuildIsoQuadMesh(_cityGeometryRoot.transform, "CityAsphaltBase",
-                -22f, 22f, -22f, 22f, 0f, 0.20f, _asphaltMat, Color.white, -10000);
+                -32f, 32f, -32f, 32f, 0f, 0.20f, _asphaltMat, Color.white, -10000);
 
             // 2. 四座严格对齐 2:1 主干大道的抬高混凝土街区广场（含投影阴影 + 3D 路沿立面 + 漫画粗黑边框）
             Color swTint = Color.white;
@@ -1201,11 +1217,11 @@ namespace Mori.ForestSlice
             ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Block_SE", 3.2f, 12.2f, -12.2f, -3.2f, _concreteMat, swTint);
             ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Block_NE", 3.2f, 12.2f, 3.2f, 12.2f, _concreteMat, swTint);
 
-            // 外圈人行道边界框（让玩家永不见地图黑边）
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NW", -18.5f, -15.4f, 3.2f, 18.5f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NE", 15.4f, 18.5f, 3.2f, 18.5f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SW", -18.5f, -15.4f, -18.5f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SE", 15.4f, 18.5f, -18.5f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
+            // 外圈人行道边界框（外扩至 ±28.5，广角视野开至地图四隅也永不见黑边）
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NW", -28.5f, -15.4f, 3.2f, 28.5f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NE", 15.4f, 28.5f, 3.2f, 28.5f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SW", -28.5f, -15.4f, -28.5f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SE", 15.4f, 28.5f, -28.5f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
 
             // 2b. 单 DrawCall 混凝土裂纹/雨渍/荒苔做旧合批（彻底打破大块水泥街区重复平铺贴图感！）
             ForestCityVectorVfx.BuildConcreteWeatheringBatch(_cityGeometryRoot.transform, 3107 + zoneIdx * 97, -9932);
@@ -2133,6 +2149,43 @@ namespace Mori.ForestSlice
             UpdateDynamicCamera(dt, nitroOn);
         }
 
+        float GetSafeCamAspect()
+        {
+            float a = (_cam != null && _cam.aspect > 0.1f)
+                ? _cam.aspect
+                : (Screen.width / Mathf.Max(1f, (float)Screen.height));
+            return Mathf.Clamp(a, 0.42f, 1.0f);
+        }
+
+        public Vector2 GetCameraHalfExtentsWorld()
+        {
+            float ortho = _cam != null ? _cam.orthographicSize : _currentCamOrtho;
+            float aspect = GetSafeCamAspect();
+            return new Vector2(ortho * aspect, ortho);
+        }
+
+        float ComputeTargetOrthoSize(bool nitroOn)
+        {
+            float aspect = GetSafeCamAspect();
+            float speed01 = Mathf.Clamp01(_isoVel.magnitude / 5.4f);
+            if (WideCameraMode)
+            {
+                // Width-First 黄金载具割草视距：锁定横向可见世界宽度 9.6~12.4u（战车占屏宽 ~21%，全面屏与 16:9 视野一致！）
+                float targetVisibleW = nitroOn
+                    ? 12.4f
+                    : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 9.6f : Mathf.Lerp(10.2f, 11.4f, speed01));
+                return Mathf.Clamp(targetVisibleW / (2f * aspect), 7.6f, 11.6f);
+            }
+            else
+            {
+                // 可选近景模式（便于近距离欣赏战车与 3D 丧尸细节，同样按 Width-First 避免全面屏过窄）
+                float targetVisibleW = nitroOn
+                    ? 7.2f
+                    : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 5.6f : Mathf.Lerp(6.0f, 6.8f, speed01));
+                return Mathf.Clamp(targetVisibleW / (2f * aspect), 5.2f, 7.6f);
+            }
+        }
+
         void UpdateDynamicCamera(float dt, bool nitroOn)
         {
             if (_cam == null) return;
@@ -2141,23 +2194,23 @@ namespace Mori.ForestSlice
             _camKickOffset = Vector2.Lerp(_camKickOffset, Vector2.zero, Mathf.Min(1f, dt * 13.5f));
 
             float shakePow = _camTrauma * _camTrauma;
-            float nx = (Mathf.PerlinNoise(Time.time * 28f, 1.3f) * 2f - 1f) * 0.42f * shakePow;
-            float ny = (Mathf.PerlinNoise(4.7f, Time.time * 28f) * 2f - 1f) * 0.42f * shakePow;
+            float nx = (Mathf.PerlinNoise(Time.time * 28f, 1.3f) * 2f - 1f) * 0.48f * shakePow;
+            float ny = (Mathf.PerlinNoise(4.7f, Time.time * 28f) * 2f - 1f) * 0.48f * shakePow;
             Vector3 shake = new Vector3(nx + _camKickOffset.x, ny + _camKickOffset.y, 0f);
 
-            float speed01 = Mathf.Clamp01(_isoVel.magnitude / 5.4f);
-            float targetOrtho = nitroOn
-                ? 6.55f
-                : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 5.18f : Mathf.Lerp(5.32f, 6.02f, speed01));
-            _currentCamOrtho = Mathf.Lerp(_currentCamOrtho, targetOrtho, Mathf.Min(1f, dt * 3.8f));
+            float targetOrtho = ComputeTargetOrthoSize(nitroOn);
+            _currentCamOrtho = Mathf.Lerp(_currentCamOrtho, targetOrtho, Mathf.Min(1f, dt * 4.2f));
             _cam.orthographicSize = _currentCamOrtho;
 
-            Vector2 desiredLead = _truckVel * 0.32f + _truckFacing * (0.42f + (nitroOn ? 0.58f : 0f));
-            desiredLead = Vector2.ClampMagnitude(desiredLead, 2.20f);
+            float leadScale = WideCameraMode ? 1.42f : 1.0f;
+            Vector2 desiredLead = (_truckVel * 0.36f + _truckFacing * (0.58f + (nitroOn ? 0.68f : 0f))) * leadScale;
+            desiredLead = Vector2.ClampMagnitude(desiredLead, WideCameraMode ? 3.15f : 2.20f);
             _camLeadOffset = Vector2.Lerp(_camLeadOffset, desiredLead, Mathf.Min(1f, dt * 4.8f));
 
             Vector3 targetCam = new Vector3(_truckPos.x + _camLeadOffset.x, _truckPos.y + 0.30f + _camLeadOffset.y, -20f) + shake;
             _cam.transform.position = Vector3.Lerp(_cam.transform.position, targetCam, Mathf.Min(1f, dt * 9.5f));
+
+            TickGroundNavStream(dt);
 
             if (_nitroSpeedLinesMr != null)
             {
@@ -2166,11 +2219,113 @@ namespace Mori.ForestSlice
                     _nitroSpeedLinesMr.gameObject.SetActive(showLines);
                 if (showLines)
                 {
-                    float pulse = 0.96f + Mathf.Abs(Mathf.Sin(Time.time * 26f)) * 0.08f;
+                    float camMul = Mathf.Clamp(_currentCamOrtho / 5.40f, 1f, 2.2f);
+                    float pulse = (0.96f + Mathf.Abs(Mathf.Sin(Time.time * 26f)) * 0.08f) * camMul;
                     _nitroSpeedLinesMr.transform.localScale = new Vector3(pulse, pulse, 1f);
                     if (_nitroSpeedLinesMr.sharedMaterial != null)
                         _nitroSpeedLinesMr.sharedMaterial.color = new Color(1f, 0.96f, 0.84f, nitroOn ? 0.56f : 0.28f);
                 }
+            }
+        }
+
+        static Sprite GetNavChevronSprite()
+        {
+            if (_navChevronSprite != null) return _navChevronSprite;
+            const int S = 64;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[S * S];
+            // 绘制清晰锐利向右（+X）的双层战术导引箭头（带深黑漫画外描边）
+            for (int y = 0; y < S; y++)
+            {
+                float ny = (y - S * 0.5f) / (S * 0.44f);
+                for (int x = 0; x < S; x++)
+                {
+                    float nx = (x - S * 0.5f) / (S * 0.44f);
+                    // 右指尖 chevron 距离场：x 在 [0.55 - |y|*0.85 - thick, 0.55 - |y|*0.85]
+                    float front = 0.62f - Mathf.Abs(ny) * 0.88f;
+                    float distFromBody = Mathf.Max(Mathf.Abs(ny) - 0.82f, Mathf.Max(nx - front, (front - 0.46f) - nx));
+                    if (distFromBody <= 0f)
+                        px[y * S + x] = new Color32(255, 255, 255, 245);
+                    else if (distFromBody <= 0.14f)
+                        px[y * S + x] = new Color32(16, 20, 28, 220);
+                    else
+                        px[y * S + x] = new Color32(0, 0, 0, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _navChevronSprite = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 110f);
+            _navChevronSprite.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return _navChevronSprite;
+        }
+
+        void BuildGroundNavStream()
+        {
+            _navChevronPool.Clear();
+            Sprite sp = GetNavChevronSprite();
+            for (int i = 0; i < 9; i++)
+            {
+                var go = new GameObject("GroundNavChevron_" + i);
+                go.transform.SetParent(_arenaRoot.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = sp;
+                sr.sortingOrder = -9820;
+                go.SetActive(false);
+                _navChevronPool.Add(sr);
+            }
+        }
+
+        void TickGroundNavStream(float dt)
+        {
+            if (_navChevronPool.Count == 0) return;
+            GetNearestNavigationTargets(out Vector2? nearPoi, out _, out Vector2? nearGate, out bool gateRec);
+            Vector2? target = gateRec ? nearGate : (nearPoi ?? nearGate);
+            bool isGate = gateRec || (!nearPoi.HasValue && nearGate.HasValue);
+
+            if (!target.HasValue || ActivePoi != null)
+            {
+                for (int i = 0; i < _navChevronPool.Count; i++)
+                    if (_navChevronPool[i] != null && _navChevronPool[i].gameObject.activeSelf)
+                        _navChevronPool[i].gameObject.SetActive(false);
+                return;
+            }
+
+            Vector2 diff = target.Value - _truckPos;
+            float totalDist = diff.magnitude;
+            if (totalDist < 2.65f)
+            {
+                for (int i = 0; i < _navChevronPool.Count; i++)
+                    if (_navChevronPool[i] != null && _navChevronPool[i].gameObject.activeSelf)
+                        _navChevronPool[i].gameObject.SetActive(false);
+                return;
+            }
+
+            Vector2 dir = diff / totalDist;
+            float angDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            float maxSpan = Mathf.Min(totalDist - 1.35f, WideCameraMode ? 7.8f : 4.6f);
+            float startOff = 1.65f;
+            int activeCnt = Mathf.Clamp(Mathf.FloorToInt(maxSpan / 0.92f), 2, _navChevronPool.Count);
+            float flow = (Time.time * 2.15f) % 1f;
+            Color baseCol = isGate ? new Color(0.26f, 0.98f, 0.56f, 1f) : new Color(0.32f, 0.96f, 0.86f, 1f);
+
+            for (int i = 0; i < _navChevronPool.Count; i++)
+            {
+                SpriteRenderer sr = _navChevronPool[i];
+                if (sr == null) continue;
+                bool show = i < activeCnt;
+                if (sr.gameObject.activeSelf != show) sr.gameObject.SetActive(show);
+                if (!show) continue;
+
+                float t = (i + flow) / activeCnt;
+                float d = startOff + t * Mathf.Max(0.4f, maxSpan - startOff);
+                Vector2 pos = _truckPos + dir * d;
+                sr.transform.localPosition = new Vector3(pos.x, pos.y - 0.14f, 0f);
+                sr.transform.localRotation = Quaternion.Euler(0f, 0f, angDeg);
+                float edgeFade = Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI);
+                float pulse = 0.62f + 0.38f * Mathf.Sin(Time.time * 6.5f - i * 0.75f);
+                float sc = Mathf.Lerp(0.68f, 0.94f, edgeFade);
+                sr.transform.localScale = new Vector3(sc, sc * 0.78f, 1f);
+                sr.color = new Color(baseCol.r, baseCol.g, baseCol.b, edgeFade * pulse * 0.92f);
             }
         }
 
@@ -2524,8 +2679,9 @@ namespace Mori.ForestSlice
             _turretFireCd -= dt;
             if (_turretFireCd <= 0f)
             {
-                StreetZombie target = FindBestTargetZombie(6.6f);
-                Transform hitBarrel = FindStrategicBarrel(5.6f);
+                // 广角全局射程：远距提前锁定扫射，彻底告别“贴到车脸才开火”！
+                StreetZombie target = FindBestTargetZombie(10.2f);
+                Transform hitBarrel = FindStrategicBarrel(8.8f);
                 if (hitBarrel != null || target != null)
                 {
                     int tLv = Mathf.Max(1, _sim.TruckTurretLvs[(int)_sim.EquippedTurret]);
@@ -2647,7 +2803,7 @@ namespace Mori.ForestSlice
                 _coDriverFireCd -= dt * Stats.CoDriverFireRateMul;
                 if (_coDriverFireCd <= 0f)
                 {
-                    StreetZombie tz = FindBestTargetZombie(5.8f);
+                    StreetZombie tz = FindBestTargetZombie(8.8f);
                     if (tz != null)
                     {
                         _coDriverFireCd = 0.50f;
@@ -2812,8 +2968,9 @@ namespace Mori.ForestSlice
                     continue;
                 }
                 s.pos += s.vel * dt;
-                if (Mathf.Abs(s.pos.x - _truckPos.x) > 7.5f) s.vel.x = -s.vel.x;
-                if (Mathf.Abs(s.pos.y - _truckPos.y) > 5.8f) s.vel.y = -s.vel.y;
+                Vector2 sawHalf = GetCameraHalfExtentsWorld();
+                if (Mathf.Abs(s.pos.x - _truckPos.x) > sawHalf.x + 1.2f) s.vel.x = -s.vel.x;
+                if (Mathf.Abs(s.pos.y - _truckPos.y) > sawHalf.y + 0.8f) s.vel.y = -s.vel.y;
                 s.tr.localPosition = s.pos;
                 s.tr.Rotate(0f, 0f, 1180f * dt);
                 s.hitCd -= dt;
@@ -3148,10 +3305,11 @@ namespace Mori.ForestSlice
 
                     if (z.frozenTimer <= 0f)
                     {
-                        float aggroRange = ActivePoi != null ? 9.5f : (4.8f + HeatLevel * 0.9f);
+                        // 广角联动仇恨半径：丧尸刚踏入广角视野即成群合围，展现震撼大片尸潮阵型！
+                        float aggroRange = ActivePoi != null ? 15.5f : (10.5f + HeatLevel * 1.1f);
                         if (z.isBoss)
                         {
-                            bool bossAwake = distToTruck < 7.2f || (ActivePoi != null && ActivePoi.tier == 2);
+                            bool bossAwake = distToTruck < 11.5f || (ActivePoi != null && ActivePoi.tier == 2);
                             if (z.slamTelegraphTimer > 0f)
                             {
                                 // 尸王蓄力高举工字钢巨锤 0.88s + 地面手绘红黑裂地靶标！
@@ -3188,7 +3346,7 @@ namespace Mori.ForestSlice
                                 Vector2 toA = anchor - p;
                                 if (toA.sqrMagnitude > 0.08f) z.vel = Vector2.Lerp(z.vel, toA.normalized * 1.05f, dt * 3.4f);
                                 p += z.vel * dt;
-                                if (bossAwake && distToTruck < 4.5f)
+                                if (bossAwake && distToTruck < 5.5f)
                                 {
                                     z.slamCd -= dt;
                                     if (z.slamCd <= 0f)
@@ -3211,8 +3369,8 @@ namespace Mori.ForestSlice
                             p += z.vel * dt;
                         }
 
-                        // Boids 尸群软体积排斥力（带近邻快速剔除，100 只同屏照样稳跑 60FPS！）
-                        if (!z.isBoss && distToTruck < 11.5f)
+                        // Boids 尸群软体积排斥力（广角同步扩至 16.0u，100+ 尸潮仍稳跑 60FPS！）
+                        if (!z.isBoss && distToTruck < 16.0f)
                         {
                             Vector2 sepPush = Vector2.zero;
                             for (int j = 0; j < _zombies.Count; j++)
@@ -3241,11 +3399,11 @@ namespace Mori.ForestSlice
                         p = ClampToIsoArena(p);
                     }
 
-                    // 屏外远距降频优化：10.5u 内满帧骨骼步态，屏外远怪降频同步保障 100 尸群 60FPS！
-                    if (distToTruck < 10.5f || z.isBoss || (++z.offscreenSkipCtr & 3) == 0)
+                    // 屏外远距降频优化：广角 17.5u 内满帧骨骼步态，屏外远怪降频保障 110+ 尸群 60FPS！
+                    if (distToTruck < 17.5f || z.isBoss || (++z.offscreenSkipCtr & 3) == 0)
                     {
                         z.puppet?.TickVisual(
-                            distToTruck < 10.5f || z.isBoss ? dt : dt * 4f,
+                            distToTruck < 17.5f || z.isBoss ? dt : dt * 4f,
                             p,
                             z.vel,
                             attacking: distToTruck < 1.65f,
@@ -3259,11 +3417,13 @@ namespace Mori.ForestSlice
                         z.tr.localPosition = new Vector3(p.x, p.y, 0f);
                     }
 
-                    // 世界血条策略：普通小怪满血默认隐藏免杂乱，受伤瞬间浮现精致细血条；精英与尸王常驻显示！
+                    // 世界血条策略：按实时相机视口动态判定屏内可见，普通怪受伤浮现、精英与尸王常驻显示！
                     if (z.hpBarRoot != null)
                     {
                         Vector2 curZp = z.tr.localPosition;
-                        bool inScreen = Mathf.Abs(curZp.x - _truckPos.x) < 4.8f && Mathf.Abs(curZp.y - _truckPos.y) < 7.8f;
+                        Vector2 camHalf = GetCameraHalfExtentsWorld();
+                        Vector2 camC = CameraCenterWorld;
+                        bool inScreen = Mathf.Abs(curZp.x - camC.x) < camHalf.x + 1.0f && Mathf.Abs(curZp.y - camC.y) < camHalf.y + 1.0f;
                         bool hurtOrElite = z.isBoss || z.isArmored || z.isBoomer || (z.hp < z.maxHp * 0.992f);
                         bool showBar = inScreen && hurtOrElite;
                         if (z.hpBarRoot.gameObject.activeSelf != showBar)
@@ -3419,24 +3579,33 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 持续成群涌现高密度尸潮（上限 96 + 热度*6，优先刷在车头前方屏幕外沿，开过去一路大片收割！）
-            _ambientZombieTimer -= dt * (0.95f + HeatLevel * 0.20f);
+            // 持续成群涌现高密度尸潮（自适应刷在实时广角屏幕外缘之外，彻底杜绝视野内突然凭空刷怪！）
+            _ambientZombieTimer -= dt * (1.05f + HeatLevel * 0.22f);
             if (_ambientZombieTimer <= 0f)
             {
-                _ambientZombieTimer = 1.45f;
-                int hordeCap = 96 + HeatLevel * 6;
+                _ambientZombieTimer = 1.25f;
+                int hordeCap = 108 + HeatLevel * 8;
                 if (_zombies.Count < hordeCap)
                 {
-                    int batch = Mathf.Min(5 + _rng.Next(0, 3), hordeCap - _zombies.Count);
+                    int batch = Mathf.Min(6 + _rng.Next(0, 3), hordeCap - _zombies.Count);
+                    Vector2 camHalf = GetCameraHalfExtentsWorld();
+                    float edgeDist = Mathf.Max(camHalf.x + 2.6f, camHalf.y * 0.88f + 2.2f);
                     float fwdAng = Mathf.Atan2(_truckFacing.y, _truckFacing.x);
-                    float clusterAng = fwdAng + ((float)_rng.NextDouble() - 0.5f) * 1.65f;
-                    float dist = 7.2f + (float)_rng.NextDouble() * 1.8f;
-                    Vector2 clusterCenter = ClampToIsoArena(_truckPos + new Vector2(Mathf.Cos(clusterAng) * dist, Mathf.Sin(clusterAng) * dist * 0.62f));
+                    float clusterAng = fwdAng + ((float)_rng.NextDouble() - 0.5f) * 1.85f;
+                    float dist = edgeDist + (float)_rng.NextDouble() * 2.2f;
+                    Vector2 clusterCenter = ClampToIsoArena(CameraCenterWorld + new Vector2(Mathf.Cos(clusterAng) * dist, Mathf.Sin(clusterAng) * dist * 0.72f));
+                    // 兜底安全检查：若贴地图边被夹回屏幕内，改往对侧街口刷出，绝不贴脸凭空生成
+                    if (Mathf.Abs(clusterCenter.x - CameraCenterWorld.x) < camHalf.x + 0.6f &&
+                        Mathf.Abs(clusterCenter.y - CameraCenterWorld.y) < camHalf.y + 0.6f)
+                    {
+                        float oppAng = clusterAng + Mathf.PI;
+                        clusterCenter = ClampToIsoArena(CameraCenterWorld + new Vector2(Mathf.Cos(oppAng) * dist, Mathf.Sin(oppAng) * dist * 0.72f));
+                    }
                     for (int k = 0; k < batch; k++)
                     {
                         float a = (float)_rng.NextDouble() * Mathf.PI * 2f;
-                        float r = 0.45f + (float)_rng.NextDouble() * 1.45f;
-                        Vector2 p = ClampToIsoArena(clusterCenter + new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.52f));
+                        float r = 0.55f + (float)_rng.NextDouble() * 1.65f;
+                        Vector2 p = ClampToIsoArena(clusterCenter + new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 0.56f));
                         SpawnStreetZombie(p, 500 + _rng.Next(0, 999), isBoss: false);
                     }
                 }
@@ -4042,6 +4211,96 @@ namespace Mori.ForestSlice
                 outBlips.Add(new RadarBlip { normPos = WorldToRadarNorm((Vector2)_bossZombie.tr.localPosition), kind = 4 });
         }
 
+        /// <summary>向战术小地图/全城总览提供均匀采样的实时尸潮红点分布（一眼看清全城哪条街僵尸最密集！）。</summary>
+        public void FillZombieHeatBlips(List<Vector2> outNormPositions, int maxSamples = 36)
+        {
+            outNormPositions.Clear();
+            int live = 0;
+            for (int i = 0; i < _zombies.Count; i++)
+                if (_zombies[i] != null && !_zombies[i].launched && !_zombies[i].isBoss && _zombies[i].tr != null) live++;
+            if (live <= 0) return;
+
+            int stride = Mathf.Max(1, (live + maxSamples - 1) / maxSamples);
+            int seen = 0;
+            for (int i = 0; i < _zombies.Count && outNormPositions.Count < maxSamples; i++)
+            {
+                StreetZombie z = _zombies[i];
+                if (z == null || z.launched || z.isBoss || z.tr == null) continue;
+                if ((seen++ % stride) != 0) continue;
+                outNormPositions.Add(WorldToRadarNorm((Vector2)z.tr.localPosition));
+            }
+        }
+
+        /// <summary>提供当前实时相机视口在 2:1 等距战术雷达上的精准归一化中心与旋转 -45° 后的真实宽高半尺寸。</summary>
+        public void GetCameraRadarViewport(out Vector2 centerNorm, out Vector2 halfSizeNorm)
+        {
+            Vector2 c = CameraCenterWorld;
+            Vector2 he = GetCameraHalfExtentsWorld();
+            centerNorm = WorldToRadarNorm(c);
+            // WorldToIso(+1,0)=(+0.5,-0.5) [长度 0.7071，沿 -45°]，WorldToIso(0,+1)=(+1,+1) [长度 1.4142，沿 +45°]
+            // 扣除顶部战况卡与底部技能区约 14% 不可玩遮挡，精确映射当前可见屏幕足迹！
+            float localHalfW = (he.x * 0.7071f) / 14.8f;
+            float localHalfH = (he.y * 1.18f) / 14.8f;
+            halfSizeNorm = new Vector2(Mathf.Clamp(localHalfW, 0.10f, 0.72f), Mathf.Clamp(localHalfH, 0.14f, 0.92f));
+        }
+
+        /// <summary>提供屏边多目标战术指引（最近据点、撤离门、尸王、超频舱、以及屏外尸潮最密集来袭方向）。</summary>
+        public void GetOffscreenTacticalTargets(
+            out Vector2? nearestPoi,
+            out bool nearestPoiIsVault,
+            out Vector2? nearestGate,
+            out bool gateRecommended,
+            out Vector2? bossPos,
+            out Vector2? nearestPod,
+            out Vector2 threatDirWorld,
+            out int offscreenThreatCount)
+        {
+            GetNearestNavigationTargets(out nearestPoi, out _, out nearestGate, out gateRecommended);
+            nearestPoiIsVault = false;
+            if (nearestPoi.HasValue)
+            {
+                for (int i = 0; i < _pois.Count; i++)
+                    if (!_pois[i].completed && Vector2.SqrMagnitude(_pois[i].pos - nearestPoi.Value) < 0.01f)
+                    { nearestPoiIsVault = _pois[i].tier == 2; break; }
+            }
+
+            bossPos = (IsBossAlive && _bossZombie != null && _bossZombie.tr != null)
+                ? (Vector2?)_bossZombie.tr.localPosition
+                : null;
+
+            nearestPod = null;
+            float bestPodD = 999f;
+            for (int i = 0; i < _overclockPods.Count; i++)
+            {
+                float d = Vector2.Distance(_truckPos, _overclockPods[i].pos);
+                if (d < bestPodD) { bestPodD = d; nearestPod = _overclockPods[i].pos; }
+            }
+
+            // 统计屏外近邻（视野外 1.0~11.0u 内）丧尸重心方向，提供红色来袭波次预警
+            Vector2 camC = CameraCenterWorld;
+            Vector2 camHalf = GetCameraHalfExtentsWorld();
+            Vector2 sumDir = Vector2.zero;
+            int cnt = 0;
+            for (int i = 0; i < _zombies.Count; i++)
+            {
+                StreetZombie z = _zombies[i];
+                if (z == null || z.launched || z.tr == null) continue;
+                Vector2 zp = z.tr.localPosition;
+                bool inside = Mathf.Abs(zp.x - camC.x) < camHalf.x && Mathf.Abs(zp.y - camC.y) < camHalf.y;
+                if (inside) continue;
+                Vector2 diff = zp - _truckPos;
+                float dist = diff.magnitude;
+                if (dist > 1.5f && dist < 15.5f)
+                {
+                    float weight = z.isBoss ? 4f : (z.isArmored || z.isBoomer ? 1.8f : 1f);
+                    sumDir += (diff / dist) * weight;
+                    cnt++;
+                }
+            }
+            offscreenThreatCount = cnt;
+            threatDirWorld = sumDir.sqrMagnitude > 0.04f ? sumDir.normalized : Vector2.zero;
+        }
+
         // =====================================================================
         // 去光圈化美漫手绘特效池（爆炸翻页序列帧 / 毒爆帧 / 电击爆星 / 飞箱入斗 / 弹坑胎印）
         // =====================================================================
@@ -4637,6 +4896,9 @@ namespace Mori.ForestSlice
             if (_nitroSpeedLinesMr != null) { KillGo(_nitroSpeedLinesMr.gameObject); _nitroSpeedLinesMr = null; }
             if (_lowHpDangerMr != null) { KillGo(_lowHpDangerMr.gameObject); _lowHpDangerMr = null; }
             if (_truckWorldHpRoot != null) { KillGo(_truckWorldHpRoot.gameObject); _truckWorldHpRoot = null; }
+            for (int i = 0; i < _navChevronPool.Count; i++)
+                if (_navChevronPool[i] != null) KillGo(_navChevronPool[i].gameObject);
+            _navChevronPool.Clear();
             for (int i = 0; i < _shockwaves.Count; i++) if (_shockwaves[i].tr != null) KillGo(_shockwaves[i].tr.gameObject);
             _shockwaves.Clear();
             for (int i = 0; i < _projectiles.Count; i++) if (_projectiles[i].tr != null) KillGo(_projectiles[i].tr.gameObject);

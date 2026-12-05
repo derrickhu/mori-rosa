@@ -46,7 +46,9 @@ namespace Mori.ForestSlice
         public static Sprite BtnRed { get; private set; }           // 一键卸任 / 关闭 立体漫画玫红钮
         public static Sprite BtnGrey { get; private set; }          // 置灰不可点冷灰立体钮
 
-        public static Sprite CircleActionRing { get; private set; } // 建筑脚下 / 甩杆收线大圆钮底托
+        public static Sprite CircleActionRing { get; private set; } // 建筑脚下 / 甩杆收线 / 阵营光环 手绘金属圆钮底托
+        public static Sprite BuffSocket { get; private set; }       // 切角八边金属 Buff / 紧凑方钮槽
+        public static Sprite BtnCloseX { get; private set; }        // 全弹窗统一手绘切角红金属 × 关闭钮
         public static Sprite RedDotBadge { get; private set; }      // 醒目小红点提示
         public static Sprite CrossBadge { get; private set; }       // 条件未满足红叉 ✘
         public static Sprite CheckBadge { get; private set; }       // 条件已满足绿勾 ✔
@@ -369,13 +371,15 @@ namespace Mori.ForestSlice
                 MakeRarityRibbonSprite(168, 44, new Color32(255, 94, 104, 255), new Color32(214, 42, 56, 255)),   // 5: 神话(红)
             };
 
-            // 9. 圆形操作钮、红点、红叉、绿勾、摇杆、钓鱼弧形槽、放射光芒
-            CircleActionRing = MakeCircleBadge(128, new Color32(38, 50, 96, 246), new Color32(240, 244, 255, 255), new Color32(107, 92, 231, 255));
+            // 9. 全域手绘金属圆钮底托 / 摇杆 / 切角 Buff 槽 / 切角红关闭钮（缺失时回退程序精灵）
+            CircleActionRing = LoadUiKitOr("ui_action_medallion", () => MakeCircleBadge(128, new Color32(38, 50, 96, 246), new Color32(240, 244, 255, 255), new Color32(107, 92, 231, 255)));
+            BuffSocket = LoadUiKitOr("ui_buff_socket", () => DarkPill);
+            BtnCloseX = LoadUiKitOr("ui_btn_close_x", () => BtnRed);
             RedDotBadge = MakeAlertRedDot(48);
             CrossBadge = MakeCrossIcon(52);
             CheckBadge = MakeCheckIcon(52);
-            JoystickRing = MakeJoystickBase(160);
-            JoystickThumb = MakeCircleBadge(80, new Color32(244, 246, 255, 238), new Color32(24, 30, 58, 225), new Color32(118, 168, 255, 210));
+            JoystickRing = LoadUiKitOr("ui_joystick_base", () => MakeJoystickBase(160));
+            JoystickThumb = LoadUiKitOr("ui_joystick_knob", () => MakeCircleBadge(80, new Color32(244, 246, 255, 238), new Color32(24, 30, 58, 225), new Color32(118, 168, 255, 210)));
             WhiteSoftCircle = MakeRippleRing(96);
             MakeArcGaugeSprites(out var arcBg, out var arcFill);
             ArcBarBg = arcBg;

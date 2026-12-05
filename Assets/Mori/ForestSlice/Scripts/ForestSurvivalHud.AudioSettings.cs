@@ -94,8 +94,15 @@ namespace Mori.ForestSlice
 
         RectTransform AttachCompactAudioButton(Transform parent, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, bool showSubLabel)
         {
-            Image tile = ForestUiWidgets.MakeSlicedImage("AudioEntryBtn", parent, ForestComicUiSkin.WwDockSlate, new Color(1f, 1f, 1f, 0.92f),
+            bool useDarkSocket = !showSubLabel && ForestComicUiSkin.BuffSocket != null && ForestComicUiSkin.BuffSocket != ForestComicUiSkin.DarkPill;
+            Sprite bgSp = useDarkSocket ? ForestComicUiSkin.BuffSocket : ForestComicUiSkin.WwDockSlate;
+            Image tile = ForestUiWidgets.MakeSlicedImage("AudioEntryBtn", parent, bgSp, new Color(1f, 1f, 1f, 0.96f),
                 anchor, anchor, pivot, pos, size, true);
+            if (useDarkSocket)
+            {
+                tile.type = Image.Type.Simple;
+                tile.preserveAspect = true;
+            }
             var btn = tile.gameObject.AddComponent<Button>();
             btn.targetGraphic = tile;
             btn.onClick.AddListener(OpenAudioSettingsModal);

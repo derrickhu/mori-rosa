@@ -2449,13 +2449,16 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 黑板左下圆形【阵营光环】徽章 (1:1 Ref media_1795609721520)
+            // 黑板左下圆形【阵营光环】手绘金属徽章
             RectTransform auraBtnRt = ForestUiWidgets.MakeRect("BtnFactionAuraBadge", boardStageRt,
                 new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(28f, 42f), new Vector2(96f, 114f));
+                new Vector2(26f, 40f), new Vector2(100f, 118f));
             _wwTfAuraCircleBg = ForestUiWidgets.MakeIcon("CircleBg", auraBtnRt,
-                ForestComicUiSkin.CircleActionRing, new Vector2(0f, 12f), new Vector2(88f, 88f), raycast: true);
-            _wwTfAuraCircleBg.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+                ForestComicUiSkin.CircleActionRing, new Vector2(0f, 14f), new Vector2(92f, 92f), raycast: true);
+            var auraBtn = _wwTfAuraCircleBg.gameObject.AddComponent<Button>();
+            auraBtn.targetGraphic = _wwTfAuraCircleBg;
+            ForestUiWidgets.AttachButtonFeedback(auraBtn, GameSfx.UiClick, haptic: true);
+            auraBtn.onClick.AddListener(() =>
             {
                 if (_wwFormationPickerPopup != null) _wwFormationPickerPopup.SetActive(false);
                 bool show = !_wwFactionAuraPopup.activeSelf;
@@ -2464,14 +2467,16 @@ namespace Mori.ForestSlice
                 _wwFactionAuraPopup.SetActive(show);
             });
             _wwTfAuraCrestImg = ForestUiWidgets.MakeIcon("AuraCrest", _wwTfAuraCircleBg.transform,
-                GetFactionCrestSprite(HeroFaction.IronGuard), new Vector2(0f, 10f), new Vector2(44f, 44f));
-            _wwTfAuraStateTxt = ForestUiWidgets.MakeText("State", _wwTfAuraCircleBg.transform, "未激活", 16,
+                GetFactionCrestSprite(HeroFaction.IronGuard), new Vector2(0f, 8f), new Vector2(40f, 40f));
+            _wwTfAuraStateTxt = ForestUiWidgets.MakeText("State", _wwTfAuraCircleBg.transform, "未激活", 13,
                 Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), Vector2.zero, outline: true);
-            _wwTfAuraSubLbl = ForestUiWidgets.MakeText("Sub", auraBtnRt, "阵营光环", 16,
-                new Color32(218, 232, 248, 255), TextAnchor.LowerCenter,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 0f), new Vector2(20f, 24f), outline: true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -16f), Vector2.zero, outline: true);
+            Image auraSubPill = ForestUiWidgets.MakeSlicedImage("SubPill", auraBtnRt, ForestComicUiSkin.SlimDarkPill, new Color32(18, 26, 46, 232),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(92f, 24f), false);
+            auraSubPill.raycastTarget = false;
+            _wwTfAuraSubLbl = ForestUiWidgets.MakeText("Sub", auraSubPill.transform, "阵营光环", 14,
+                new Color32(226, 238, 255, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
             // 黑板中部阵型提示隐藏（改为全量收进「阵营光环」与「当前阵型」弹窗，保持黑板清爽）
             _tfFormationSummaryTxt = ForestUiWidgets.MakeText("BoardMidSummary", boardStageRt,

@@ -136,7 +136,32 @@ namespace Mori.ForestSlice
         public static Button MakeJellyButton(string name, Transform parent, Sprite skin, string label, int fontSize,
             Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, UnityAction onClick, out TextMeshProUGUI labelOut)
         {
-            Image img = MakeSlicedImage(name, parent, skin, Color.white, anchor, anchor, pivot, pos, size, true);
+            // 全域自动升级小号方形 "×" 关闭钮：彻底消灭长条 BtnRed 缩成 46×46 圆鼓红团的问题！
+            bool useCustomCloseX = skin == ForestComicUiSkin.BtnRed
+                && label == "×"
+                && size.x <= 60f && size.y <= 60f
+                && ForestComicUiSkin.BtnCloseX != null
+                && ForestComicUiSkin.BtnCloseX != ForestComicUiSkin.BtnRed;
+
+            // 全域自动升级小号方形 "+/-" 微调钮为硬朗切角金属底槽
+            bool useSmallSquareSocket = !useCustomCloseX
+                && skin == ForestComicUiSkin.BtnBlue
+                && (label == "+" || label == "-")
+                && size.x <= 56f && size.y <= 56f
+                && ForestComicUiSkin.BuffSocket != null
+                && ForestComicUiSkin.BuffSocket != ForestComicUiSkin.DarkPill;
+
+            Sprite actualSkin = useCustomCloseX
+                ? ForestComicUiSkin.BtnCloseX
+                : (useSmallSquareSocket ? ForestComicUiSkin.BuffSocket : skin);
+            Color tint = useSmallSquareSocket ? new Color32(158, 212, 255, 255) : Color.white;
+
+            Image img = MakeSlicedImage(name, parent, actualSkin, tint, anchor, anchor, pivot, pos, size, true);
+            if (useCustomCloseX || useSmallSquareSocket)
+            {
+                img.type = Image.Type.Simple;
+                img.preserveAspect = true;
+            }
             var btn = img.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             var cols = btn.colors;
@@ -144,10 +169,10 @@ namespace Mori.ForestSlice
             cols.pressedColor = new Color(0.90f, 0.90f, 0.90f, 1f);
             btn.colors = cols;
             if (onClick != null) btn.onClick.AddListener(onClick);
-            AttachButtonFeedback(btn, GameSfx.UiClick, true);
+            AttachButtonFeedback(btn, useCustomCloseX ? GameSfx.UiBack : GameSfx.UiClick, true);
 
             float labelOffsetY = size.y >= 56f ? 2f : 0f;
-            labelOut = MakeText("Label", img.transform, label, fontSize, Color.white, TextAnchor.MiddleCenter,
+            labelOut = MakeText("Label", img.transform, useCustomCloseX ? "" : label, fontSize, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, labelOffsetY), new Vector2(-10f, 0f), outline: true);
             return btn;
         }
