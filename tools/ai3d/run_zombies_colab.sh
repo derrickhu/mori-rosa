@@ -27,13 +27,16 @@ PY="${PYTHON_BIN:-/usr/bin/python3}"
 echo "🔗 绑定并探活远端 Hunyuan3D 服务: $HY3D_ENDPOINT"
 "$PY" "$CLI" --save-endpoint "$HY3D_ENDPOINT" --token "$HY3D_TOKEN"
 
-# 格式：名称:输入图文件名:octree分辨率:推理步数:最大面数
+# 格式：名称:输入图文件名:octree分辨率:推理步数:最大面数（已存在 *_raw.glb 会自动跳过，只生成新增兵种！）
 ITEMS=(
   "zombie_shambler:zombie_shambler.png:256:30:22000"
   "zombie_runner:zombie_runner.png:256:30:22000"
   "zombie_riot:zombie_riot.png:256:30:24000"
   "zombie_boomer:zombie_boomer.png:256:30:24000"
   "zombie_boss:zombie_boss.png:304:32:28000"
+  "zombie_spitter:zombie_spitter.png:256:30:22000"
+  "zombie_charger:zombie_charger.png:256:30:24000"
+  "zombie_boss_mech:zombie_boss_mech.png:304:32:28000"
 )
 
 for entry in "${ITEMS[@]}"; do

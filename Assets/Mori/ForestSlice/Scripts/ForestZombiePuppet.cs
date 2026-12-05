@@ -11,6 +11,13 @@ namespace Mori.ForestSlice
         RiotArmored = 2,
         BioBoomer = 3,
         MutantBoss = 4,
+        AcidSpitter = 5,
+        FuryCharger = 6,
+        ArmoredMechBoss = 7,
+        BossButcher = 8,
+        BossBio = 9,
+        PyroFirefighter = 10,
+        HazmatElite = 11,
     }
 
     /// <summary>
@@ -95,20 +102,37 @@ namespace Mori.ForestSlice
             _atlasFrames = TryLoad3DAtlasFrames(role);
             _use3DAtlas = _atlasFrames != null && _atlasFrames.Length >= 8 * AtlasFramesPerDir;
 
-            bool isBoss = role == ZombieRoleKind.MutantBoss;
+            bool isBoss = role == ZombieRoleKind.MutantBoss
+                       || role == ZombieRoleKind.ArmoredMechBoss
+                       || role == ZombieRoleKind.BossButcher
+                       || role == ZombieRoleKind.BossBio;
             // 个体微差（±6% 体型 + 3 组自然冷暖色偏），消灭 100 尸群的克隆重复感！
-            float sizeJitter = isBoss ? 1f : (0.94f + (seedIdx % 5) * 0.03f);
-            _atlasBaseTint = isBoss
-                ? Color.white
-                : (seedIdx % 3 == 0 ? Color.white
-                : (seedIdx % 3 == 1 ? new Color(1.00f, 0.96f, 0.90f, 1f) : new Color(0.91f, 0.95f, 1.00f, 1f)));
+            float sizeJitter = isBoss ? ((role == ZombieRoleKind.ArmoredMechBoss || role == ZombieRoleKind.BossBio) ? 1.08f : 1.02f) : (0.94f + (seedIdx % 5) * 0.03f);
+            bool usingFallbackTint = !_use3DAtlas || !HasDedicatedAtlas(role);
+            if (usingFallbackTint && role == ZombieRoleKind.AcidSpitter)
+                _atlasBaseTint = new Color32(154, 255, 146, 255);
+            else if (usingFallbackTint && role == ZombieRoleKind.FuryCharger)
+                _atlasBaseTint = new Color32(255, 152, 108, 255);
+            else if (usingFallbackTint && role == ZombieRoleKind.ArmoredMechBoss)
+                _atlasBaseTint = new Color32(192, 214, 245, 255);
+            else if (usingFallbackTint && role == ZombieRoleKind.PyroFirefighter)
+                _atlasBaseTint = new Color32(255, 178, 122, 255);
+            else if (usingFallbackTint && role == ZombieRoleKind.HazmatElite)
+                _atlasBaseTint = new Color32(138, 232, 255, 255);
+            else
+                _atlasBaseTint = isBoss
+                    ? Color.white
+                    : (seedIdx % 3 == 0 ? Color.white
+                    : (seedIdx % 3 == 1 ? new Color(1.00f, 0.96f, 0.90f, 1f) : new Color(0.91f, 0.95f, 1.00f, 1f)));
 
             _baseScale = _use3DAtlas
-                ? sizeJitter
+                ? (role == ZombieRoleKind.FuryCharger && usingFallbackTint ? sizeJitter * 1.16f : (role == ZombieRoleKind.AcidSpitter && usingFallbackTint ? sizeJitter * 0.94f : sizeJitter))
                 : (isBoss ? 1.18f
                 : (role == ZombieRoleKind.BioBoomer ? 1.18f
+                : (role == ZombieRoleKind.FuryCharger ? 1.24f
                 : (role == ZombieRoleKind.RiotArmored ? 1.14f
-                : (role == ZombieRoleKind.Runner ? 1.04f : 1.08f))));
+                : (role == ZombieRoleKind.AcidSpitter ? 1.02f
+                : (role == ZombieRoleKind.Runner ? 1.04f : 1.08f))))));
 
             var rootGo = new GameObject(isBoss ? "CityBossPuppet" : ("ZombiePuppet_" + seedIdx));
             rootGo.transform.SetParent(parent, false);
@@ -117,7 +141,7 @@ namespace Mori.ForestSlice
             _sortingGroup = rootGo.AddComponent<SortingGroup>();
 
             // 1. 统一光源角度（左上暖光 -> 右下斜向投射）的赛璐璐接地阴影（非对称斜投影，咬合地面！）
-            float shRx = isBoss ? 0.68f : (role == ZombieRoleKind.BioBoomer ? 0.44f : 0.36f);
+            float shRx = isBoss ? 0.68f : (role == ZombieRoleKind.BioBoomer || role == ZombieRoleKind.FuryCharger || role == ZombieRoleKind.HazmatElite ? 0.46f : 0.36f);
             float shRy = shRx * 0.48f;
             _castShadowMr = ForestCityVectorVfx.BuildSoftGlowEllipse(
                 Root, "CelCastShadow", shRx, shRy,
@@ -347,7 +371,7 @@ namespace Mori.ForestSlice
 
             // 2. 多动作状态机：Boss蓄力砸锤(6..9) > 受击后仰(10) > 近身扑撕(6..9) > 真实屈膝步态(0..5)
             int frameIdx;
-            if (_role == ZombieRoleKind.MutantBoss && bossSlamTelegraph01 > 0.001f)
+            if (IsBossRole(_role) && bossSlamTelegraph01 > 0.001f)
             {
                 frameIdx = bossSlamTelegraph01 < 0.36f ? 6
                          : (bossSlamTelegraph01 < 0.74f ? 7
@@ -368,8 +392,8 @@ namespace Mori.ForestSlice
                 if (!frozen)
                 {
                     float fps = _role == ZombieRoleKind.Runner ? 13.5f
-                              : (_role == ZombieRoleKind.MutantBoss ? 7.2f
-                              : (_role == ZombieRoleKind.RiotArmored ? 7.8f : 9.2f));
+                              : (IsBossRole(_role) ? 7.2f
+                              : (_role == ZombieRoleKind.RiotArmored || _role == ZombieRoleKind.HazmatElite ? 7.8f : 9.2f));
                     _gaitPhase += dt * fps * Mathf.Clamp(speed * 0.95f + 0.32f, 0.45f, 1.80f);
                 }
                 frameIdx = ((int)Mathf.Floor(_gaitPhase)) % AtlasWalkFrames;
@@ -480,6 +504,24 @@ namespace Mori.ForestSlice
                 _mpb = new MaterialPropertyBlock();
         }
 
+        static bool IsBossRole(ZombieRoleKind role) =>
+            role == ZombieRoleKind.MutantBoss
+            || role == ZombieRoleKind.ArmoredMechBoss
+            || role == ZombieRoleKind.BossButcher
+            || role == ZombieRoleKind.BossBio;
+
+        static bool HasDedicatedAtlas(ZombieRoleKind role)
+        {
+            if (role == ZombieRoleKind.AcidSpitter) return ForestArt.Tex("ZombieAtlases/zombie_spitter_8dir_atlas") != null;
+            if (role == ZombieRoleKind.FuryCharger) return ForestArt.Tex("ZombieAtlases/zombie_charger_8dir_atlas") != null;
+            if (role == ZombieRoleKind.ArmoredMechBoss) return ForestArt.Tex("ZombieAtlases/zombie_boss_mech_8dir_atlas") != null;
+            if (role == ZombieRoleKind.BossButcher) return ForestArt.Tex("ZombieAtlases/zombie_boss_butcher_8dir_atlas") != null;
+            if (role == ZombieRoleKind.BossBio) return ForestArt.Tex("ZombieAtlases/zombie_boss_bio_8dir_atlas") != null;
+            if (role == ZombieRoleKind.PyroFirefighter) return ForestArt.Tex("ZombieAtlases/zombie_pyro_8dir_atlas") != null;
+            if (role == ZombieRoleKind.HazmatElite) return ForestArt.Tex("ZombieAtlases/zombie_hazmat_elite_8dir_atlas") != null;
+            return true;
+        }
+
         static Sprite[] TryLoad3DAtlasFrames(ZombieRoleKind role)
         {
             if (AtlasFrameCache.TryGetValue(role, out Sprite[] cached) && cached != null && cached.Length > 0 && cached[0] != null)
@@ -506,6 +548,55 @@ namespace Mori.ForestSlice
                     atlasKey = "ZombieAtlases/zombie_boomer_8dir_atlas";
                     orthoPad = 1.46f;
                     targetWorldHeight = 0.90f;
+                    break;
+                case ZombieRoleKind.AcidSpitter:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_spitter_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_spitter_8dir_atlas"
+                        : "ZombieAtlases/zombie_runner_8dir_atlas";
+                    orthoPad = 1.42f;
+                    targetWorldHeight = 0.80f;
+                    break;
+                case ZombieRoleKind.FuryCharger:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_charger_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_charger_8dir_atlas"
+                        : "ZombieAtlases/zombie_riot_8dir_atlas";
+                    orthoPad = 1.48f;
+                    targetWorldHeight = 0.98f;
+                    break;
+                case ZombieRoleKind.ArmoredMechBoss:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_mech_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_boss_mech_8dir_atlas"
+                        : "ZombieAtlases/zombie_boss_8dir_atlas";
+                    orthoPad = 1.78f;
+                    targetWorldHeight = 1.32f;
+                    break;
+                case ZombieRoleKind.BossButcher:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_butcher_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_boss_butcher_8dir_atlas"
+                        : "ZombieAtlases/zombie_boss_8dir_atlas";
+                    orthoPad = 1.76f;
+                    targetWorldHeight = 1.28f;
+                    break;
+                case ZombieRoleKind.BossBio:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_bio_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_boss_bio_8dir_atlas"
+                        : "ZombieAtlases/zombie_boss_8dir_atlas";
+                    orthoPad = 1.78f;
+                    targetWorldHeight = 1.32f;
+                    break;
+                case ZombieRoleKind.PyroFirefighter:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_pyro_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_pyro_8dir_atlas"
+                        : "ZombieAtlases/zombie_riot_8dir_atlas";
+                    orthoPad = 1.44f;
+                    targetWorldHeight = 0.88f;
+                    break;
+                case ZombieRoleKind.HazmatElite:
+                    atlasKey = ForestArt.Tex("ZombieAtlases/zombie_hazmat_elite_8dir_atlas") != null
+                        ? "ZombieAtlases/zombie_hazmat_elite_8dir_atlas"
+                        : "ZombieAtlases/zombie_riot_8dir_atlas";
+                    orthoPad = 1.46f;
+                    targetWorldHeight = 0.94f;
                     break;
                 case ZombieRoleKind.MutantBoss:
                     atlasKey = "ZombieAtlases/zombie_boss_8dir_atlas";

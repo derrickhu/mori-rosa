@@ -59,6 +59,19 @@ TRUCK_SPECS = [
             ("Wheel_RR",  0.635, -0.680, 0.165, 0.085),
         ],
     },
+    {
+        "tier": 4,
+        "glb": "truck_t4_raw.glb",
+        "yaw_offset": 90.0,
+        "target_body_tris": 4600,
+        "rim_col": (0.86, 0.68, 0.24, 1.0),
+        "wheels": [
+            ("Wheel_FL", -0.538,  0.493, 0.335, 0.320, 1.06, 0.355),
+            ("Wheel_FR",  0.538,  0.493, 0.335, 0.320, 1.06, 0.355),
+            ("Wheel_RL", -0.538, -0.712, 0.335, 0.320, 1.06, 0.355),
+            ("Wheel_RR",  0.538, -0.712, 0.335, 0.320, 1.06, 0.355),
+        ],
+    },
 ]
 
 
@@ -399,22 +412,32 @@ def process_one_truck(spec: dict, repo_root: Path) -> np.ndarray:
 
 
 def main() -> int:
+    import sys
     repo_root = Path(__file__).resolve().parents[2]
-    tiles = [process_one_truck(spec, repo_root) for spec in TRUCK_SPECS]
-    fsz = tiles[0].shape[0]
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    only_tiers = set()
+    if "--only" in argv:
+        idx = argv.index("--only")
+        for tok in argv[idx + 1 :]:
+            if tok.startswith("--"):
+                break
+            only_tiers.add(int(tok))
+    specs = [s for s in TRUCK_SPECS if not only_tiers or s["tier"] in only_tiers]
+    tiles = [process_one_truck(spec, repo_root) for spec in specs]
     strip = np.concatenate(tiles, axis=1)
     bg = np.array([0.20, 0.23, 0.28, 1.0], dtype=np.float32)
     a = strip[..., 3:4]
     comp = np.empty_like(strip)
     comp[..., :3] = strip[..., :3] * a + bg[:3] * (1.0 - a)
     comp[..., 3] = 1.0
-    out_p = repo_root / "tools" / "ai3d" / "out" / "rigged_wheels_t123_preview.png"
+    suffix = "t" + "".join(str(s["tier"]) for s in specs)
+    out_p = repo_root / "tools" / "ai3d" / "out" / f"rigged_wheels_{suffix}_preview.png"
     out_im = bpy.data.images.new("RiggedWheelsPreview", width=comp.shape[1], height=comp.shape[0], alpha=True)
     out_im.pixels.foreach_set(comp.ravel())
     out_im.filepath_raw = str(out_p)
     out_im.file_format = "PNG"
     out_im.save()
-    print(f"🖼️ 已生成 T1/T2/T3 拆轮转向质检三联图 -> {out_p}")
+    print(f"🖼️ 已生成 {suffix} 拆轮转向质检图 -> {out_p}")
     return 0
 
 

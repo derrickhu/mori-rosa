@@ -413,7 +413,9 @@ namespace Mori.ForestSlice
                     zoneIndex = 0, id = "gas_station", name = "盘山公路加油站", spriteKey = "city_poi_gas",
                     dangerTag = "危险 ★☆☆☆☆",
                     lootSummary = "主产：粗麻布 · 净水 · 基础废铁 · 战术芯片×1",
-                    envFeatureDesc = "地貌：宽敞加油站街口（射击红油机可引爆清场）",
+                    envFeatureDesc = "地貌：荒漠夕阳公路 · 密集红油机（浅/中/深三环）",
+                    zonePerkTitle = "燃油爆燃",
+                    zonePerkDesc = "引爆油桶或击杀概率触发 1.5s 免费氮气加速",
                     bossName = "加油站胖厨屠夫",
                     rationCost = 3, requireShelterLv = 1, recTruckPower = 450, reqRamLv = 1, reqHazardResistPct = 0,
                     mainRes = SurvRes.Cloth, mainMin = 10, mainMax = 15,
@@ -426,7 +428,9 @@ namespace Mori.ForestSlice
                     zoneIndex = 1, id = "market", name = "旧城商业步行街", spriteKey = "city_market",
                     dangerTag = "危险 ★★☆☆☆",
                     lootSummary = "主产：大宗废铁 · 厚木板 · 工程手稿×2 · 芯片×2",
-                    envFeatureDesc = "地貌：十字百货街区 · 铁丝网拒马（推荐撞铲Lv.2破障）",
+                    envFeatureDesc = "地貌：霓虹暮色商业街 · 铁丝网拒马（撞铲Lv.2破障）",
+                    zonePerkTitle = "商铺连搜",
+                    zonePerkDesc = "每搜空1个据点，搜刮速度+12%、货斗上限+15%",
                     bossName = "变异巨锤尸王",
                     rationCost = 4, requireShelterLv = 1, recTruckPower = 900, reqRamLv = 2, reqHazardResistPct = 0,
                     mainRes = SurvRes.Scrap, mainMin = 18, mainMax = 26,
@@ -439,7 +443,9 @@ namespace Mori.ForestSlice
                     zoneIndex = 2, id = "garage", name = "五金重工汽修区", spriteKey = "city_garage",
                     dangerTag = "危险 ★★★☆☆",
                     lootSummary = "主产：医疗电子件 · 锻打铁锭 · 手稿×3 · 芯片×3",
-                    envFeatureDesc = "地貌：黑机油打滑路面（引擎Lv.2越野胎免疫）+ 盾牌尸",
+                    envFeatureDesc = "地貌：蓝钢工业汽修厂 · 机油打滑路面 + 盾牌尸",
+                    zonePerkTitle = "重工磁暴",
+                    zonePerkDesc = "战车行驶充能，每4.5秒自动释放高压连锁电弧",
                     bossName = "铁甲叉车暴君",
                     rationCost = 4, requireShelterLv = 2, recTruckPower = 1550, reqRamLv = 2, reqHazardResistPct = 0,
                     mainRes = SurvRes.Parts, mainMin = 6, mainMax = 10,
@@ -452,7 +458,9 @@ namespace Mori.ForestSlice
                     zoneIndex = 3, id = "pharmacy", name = "中心急诊疫病区", spriteKey = "city_pharmacy",
                     dangerTag = "危险 ★★★★☆",
                     lootSummary = "主产：高阶电子件 · 山草药 · 手稿×4 · 芯片×5",
-                    envFeatureDesc = "地貌：绿色生化尸毒雾（需车长穿戴防化服抗毒≥45%）",
+                    envFeatureDesc = "地貌：幽绿生化疫病区 · 毒雾池（防化服抗毒≥45%）",
+                    zonePerkTitle = "抗毒血清",
+                    zonePerkDesc = "击杀毒胖或搜空医疗据点立即回复 8% 战车装甲",
                     bossName = "缝合实验巨兽",
                     rationCost = 5, requireShelterLv = 2, recTruckPower = 2300, reqRamLv = 3, reqHazardResistPct = 45,
                     mainRes = SurvRes.Parts, mainMin = 10, mainMax = 15,
@@ -465,7 +473,9 @@ namespace Mori.ForestSlice
                     zoneIndex = 4, id = "depot", name = "军方防卫物资总库", spriteKey = "city_depot",
                     dangerTag = "危险 ★★★★★",
                     lootSummary = "主产：手稿×6 · 芯片×8 · 英雄勋章×3 · 招募卡×2",
-                    envFeatureDesc = "地貌：钢筋水泥重障（需撞铲Lv.4撞开金库）+ 毒雾抗性≥75%",
+                    envFeatureDesc = "地貌：猩红探照灯军事禁区 · 水泥重障（撞铲Lv.4）",
+                    zonePerkTitle = "战备弹药库",
+                    zonePerkDesc = "全武器射速+18%，主动技能冷却缩短15%",
                     bossName = "重装坦克尸皇",
                     rationCost = 6, requireShelterLv = 3, recTruckPower = 3400, reqRamLv = 4, reqHazardResistPct = 75,
                     mainRes = SurvRes.Scrap, mainMin = 28, mainMax = 38,
@@ -502,6 +512,7 @@ namespace Mori.ForestSlice
             get
             {
                 int lv = TotalTruckModLevel;
+                if (lv >= 24) return "truck_tier4";
                 if (lv >= 16) return "truck_tier3";
                 if (lv >= 8) return "truck_tier2";
                 return "truck_active";

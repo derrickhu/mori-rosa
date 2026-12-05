@@ -257,6 +257,7 @@ namespace Mori.ForestSlice
         Material _modelToonMat;
         Material _wheelToonMat;
         Material _turretToonMat;
+        Material _sideWeaponToonMat;
         Material _groundShadowRectMat;
         Material _groundShadowOvalMat;
         Material _displayMat;
@@ -276,6 +277,8 @@ namespace Mori.ForestSlice
         Transform _turretYawPivot;
         Transform _turretRecoilNode;
         Transform _leftSawSpin, _rightSawSpin;
+        Transform _leftSideModTr, _rightSideModTr;
+        bool _sideModIsBuzzsaw;
         Transform _frontRamRollerSpin;
         GameObject _frontRamGroup;
         readonly List<GameObject> _cargoCrateGos = new List<GameObject>(7);
@@ -331,6 +334,7 @@ namespace Mori.ForestSlice
             if (_modelToonMat != null) _modelToonMat.SetColor("_Color", tint);
             if (_wheelToonMat != null) _wheelToonMat.SetColor("_Color", tint);
             if (_turretToonMat != null) _turretToonMat.SetColor("_Color", tint);
+            if (_sideWeaponToonMat != null) _sideWeaponToonMat.SetColor("_Color", tint);
             if (_toonMat != null) _toonMat.SetColor("_Color", tint);
         }
 
@@ -344,8 +348,8 @@ namespace Mori.ForestSlice
             Cleanup();
             EnsureStaticResources();
 
-            // visualTier 为 0/1/2，对应 1/2/3 阶战车资产 (truck_t1 / truck_t2 / truck_t3)
-            int clampedTier = Mathf.Clamp(visualTier + 1, 1, 3);
+            // visualTier 为 0/1/2/3，对应 1/2/3/4 阶战车资产 (truck_t1 .. truck_t4)
+            int clampedTier = Mathf.Clamp(visualTier + 1, 1, 4);
             GameObject externalModelPrefab = null;
             Texture2D turntableTex = null;
 
@@ -431,7 +435,7 @@ namespace Mori.ForestSlice
             _wreckedCharred = false;
 
             if (useExternalModel)
-                BuildExternalModelWarTruck(externalModelPrefab, clampedTier, turretType);
+                BuildExternalModelWarTruck(externalModelPrefab, clampedTier, turretType, sideWeapon);
             else
                 BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
 
@@ -505,7 +509,7 @@ namespace Mori.ForestSlice
             mf.sharedMesh = _displayQuadMesh;
         }
 
-        void BuildExternalModelWarTruck(GameObject modelPrefab, int tier, TruckTurretType turretType)
+        void BuildExternalModelWarTruck(GameObject modelPrefab, int tier, TruckTurretType turretType, TruckSideWeaponType sideWeapon)
         {
             for (int i = 0; i < 2; i++) _wheelSteerPivots[i] = null;
             for (int i = 0; i < 4; i++) { _wheelSpinPivots[i] = null; _wheelAoShadows[i] = null; }
@@ -639,8 +643,52 @@ namespace Mori.ForestSlice
                 wTr.SetParent(spin, worldPositionStays: true);
             }
 
-            // 在货斗炮台架位挂载可 360° 独立旋转索敌 + 后坐力回弹的 AI-3D 漫画炮塔（双联机枪 / 加特林榴弹）！
+            // 在货斗炮台架位挂载可 360° 独立旋转索敌 + 后坐力回弹的 AI-3D 漫画炮塔（双联机枪 / 加特林榴弹 / 特斯拉电弧塔）！
             MountExternalComicTurret(tier, turretType);
+
+            // 在车身左右侧舷挂点装配 AI-3D 侧舷圆锯臂或侧舷烈焰喷射器！
+            MountExternalSideWeapons(tier, sideWeapon);
+
+            // 在外部 3D 皮卡后货斗真实码放 7 件肉眼可见的 3D 补给木箱与蓝水桶（随载重 0..7 层逐层堆高！）
+            BuildExternalCargoCrates(tier);
+        }
+
+        void BuildExternalCargoCrates(int tier)
+        {
+            _cargoCrateGos.Clear();
+            var mb = new ComicMeshBuilder();
+            float liftY = tier >= 4 ? 0.22f : 0f;
+            Vector3[] crateSlots =
+            {
+                new Vector3(-0.22f, 0.44f + liftY, -0.48f),
+                new Vector3( 0.22f, 0.44f + liftY, -0.50f),
+                new Vector3(-0.20f, 0.44f + liftY, -0.80f),
+                new Vector3( 0.20f, 0.44f + liftY, -0.78f),
+                new Vector3( 0.00f, 0.68f + liftY, -0.60f),
+                new Vector3(-0.18f, 0.68f + liftY, -0.80f),
+                new Vector3( 0.04f, 0.90f + liftY, -0.68f),
+            };
+            Material mat = _wheelToonMat != null ? _wheelToonMat : _modelToonMat;
+            for (int c = 0; c < crateSlots.Length; c++)
+            {
+                var cgo = new GameObject("ExtBedCargo3D_" + c);
+                cgo.transform.SetParent(_suspBody, false);
+                cgo.transform.localPosition = crateSlots[c];
+                cgo.transform.localRotation = Quaternion.Euler(0f, (c * 19f) % 26f - 13f, 0f);
+                mb.Clear();
+                bool isBlueDrum = (c == 1 || c == 5);
+                bool isMedCrate = (c == 3);
+                Color col = isBlueDrum ? new Color32(58, 174, 242, 255)
+                          : (isMedCrate ? new Color32(238, 92, 74, 255) : new Color32(218, 158, 72, 255));
+                mb.AddBox(Vector3.zero, isBlueDrum ? new Vector3(0.24f, 0.26f, 0.24f) : new Vector3(0.30f, 0.22f, 0.28f),
+                    col, ComicMeshBuilder.UvPlain, 0.8f);
+                var go = new GameObject("CrateMesh");
+                go.transform.SetParent(cgo.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mb.Bake("ExtCrate_" + c);
+                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                cgo.SetActive(false);
+                _cargoCrateGos.Add(cgo);
+            }
         }
 
         static int ParseWheelSlotIndex(string goName)
@@ -748,15 +796,16 @@ namespace Mori.ForestSlice
         void MountExternalComicTurret(int tier, TruckTurretType turretType)
         {
             string resKey = turretType == TruckTurretType.RotaryGrenade ? "Models/turret_grenade_comic"
-                          : (turretType == TruckTurretType.TwinMg ? "Models/turret_mg_comic" : null);
+                          : (turretType == TruckTurretType.TeslaCoil ? "Models/turret_tesla_comic"
+                          : (turretType == TruckTurretType.TwinMg ? "Models/turret_mg_comic" : null));
             GameObject turretPrefab = !string.IsNullOrEmpty(resKey) ? Resources.Load<GameObject>(resKey) : null;
             if (turretPrefab == null) return;
 
             _turretYawPivot = new GameObject("ExternalTurretYawPivot").transform;
             _turretYawPivot.SetParent(_suspBody, false);
-            // 货斗炮座精准坐标：T1/T2/T3 后斗均敞开且抬高至行李架/挡风玻璃上方，360° 旋转完整露出枪管与弹链！
-            float mountY = tier == 1 ? 0.78f : (tier == 2 ? 0.62f : 0.64f);
-            float mountZ = tier == 1 ? -0.60f : -0.62f;
+            // 货斗炮座精准坐标：T1/T2/T3/T4 后斗均敞开且抬高至行李架/车厢栏板上方，360° 旋转完整露出枪管与电弧球！
+            float mountY = tier >= 4 ? 0.86f : (tier == 1 ? 0.78f : (tier == 2 ? 0.62f : 0.64f));
+            float mountZ = tier >= 4 ? -0.58f : (tier == 1 ? -0.60f : -0.62f);
             _turretYawPivot.localPosition = new Vector3(0f, mountY, mountZ);
 
             _turretRecoilNode = new GameObject("ExternalTurretRecoil").transform;
@@ -796,6 +845,75 @@ namespace Mori.ForestSlice
                 float sc = 0.82f / maxDim;
                 tInst.transform.localScale = Vector3.one * sc;
                 tInst.transform.localPosition = new Vector3(-tb.center.x * sc, -tb.min.y * sc, -tb.center.z * sc);
+            }
+        }
+
+        void MountExternalSideWeapons(int tier, TruckSideWeaponType sideWeapon)
+        {
+            _leftSideModTr = null;
+            _rightSideModTr = null;
+            _sideModIsBuzzsaw = sideWeapon == TruckSideWeaponType.Buzzsaw;
+            if (sideWeapon == TruckSideWeaponType.None) return;
+
+            string resKey = _sideModIsBuzzsaw ? "Models/mod_side_saw_comic" : "Models/mod_side_flame_comic";
+            GameObject modPrefab = Resources.Load<GameObject>(resKey);
+            if (modPrefab == null) return;
+
+            Texture2D mAlbedo = Resources.Load<Texture2D>(resKey + "_albedo");
+            _sideWeaponToonMat = new Material(_toonShader)
+            {
+                name = "CityToonExternalSideWeaponMat",
+                mainTexture = mAlbedo != null ? mAlbedo : Texture2D.whiteTexture,
+            };
+            _sideWeaponToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
+            _sideWeaponToonMat.SetFloat("_OutlineWidth", 0.020f);
+            _sideWeaponToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+
+            float sideX = tier >= 4 ? 0.56f : 0.50f;
+            float sideY = tier >= 4 ? 0.56f : 0.34f;
+            float sideZ = _sideModIsBuzzsaw ? -0.04f : -0.02f;
+            float targetSpan = _sideModIsBuzzsaw ? 0.78f : 0.82f;
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var pivot = new GameObject(side < 0 ? "ExternalSideMod_L" : "ExternalSideMod_R").transform;
+                pivot.SetParent(_suspBody, false);
+                pivot.localPosition = new Vector3(side * sideX, sideY, sideZ);
+                float yaw = _sideModIsBuzzsaw ? (side < 0 ? -86f : 86f) : (side < 0 ? -12f : 12f);
+                pivot.localRotation = Quaternion.Euler(0f, yaw, 0f);
+
+                var mInst = Object.Instantiate(modPrefab, pivot, false);
+                mInst.name = side < 0 ? "SideWeaponModel_L" : "SideWeaponModel_R";
+                mInst.transform.localPosition = Vector3.zero;
+                mInst.transform.localRotation = Quaternion.identity;
+
+                Bounds mb = default;
+                bool hasMb = false;
+                foreach (var mf in mInst.GetComponentsInChildren<MeshFilter>(true))
+                {
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    Mesh cloned = BakeSmoothOutlineNormals(mf.sharedMesh);
+                    _clonedModelMeshes.Add(cloned);
+                    mf.sharedMesh = cloned;
+                    var mr = mf.GetComponent<MeshRenderer>();
+                    if (mr != null) mr.sharedMaterial = _sideWeaponToonMat;
+                    if (!hasMb) { mb = cloned.bounds; hasMb = true; }
+                    else mb.Encapsulate(cloned.bounds);
+                }
+                if (hasMb)
+                {
+                    float maxDim = Mathf.Max(0.01f, Mathf.Max(mb.size.x, mb.size.z));
+                    float sc = targetSpan / maxDim;
+                    mInst.transform.localScale = Vector3.one * sc;
+                    // 将 -Z 底座支架严丝合缝贴合车体侧板 (localZ = 0)
+                    mInst.transform.localPosition = new Vector3(
+                        -mb.center.x * sc,
+                        -mb.center.y * sc,
+                        -mb.min.z * sc - 0.04f);
+                }
+
+                if (side < 0) _leftSideModTr = pivot;
+                else _rightSideModTr = pivot;
             }
         }
 
@@ -1220,6 +1338,12 @@ namespace Mori.ForestSlice
             float sawDeg = Time.time * 920f;
             if (_leftSawSpin != null) _leftSawSpin.localRotation = Quaternion.Euler(0f, sawDeg, 0f);
             if (_rightSawSpin != null) _rightSawSpin.localRotation = Quaternion.Euler(0f, -sawDeg, 0f);
+            if (_sideModIsBuzzsaw && (_leftSideModTr != null || _rightSideModTr != null))
+            {
+                float buzz = Mathf.Sin(Time.time * 58f) * 2.2f;
+                if (_leftSideModTr != null) _leftSideModTr.localRotation = Quaternion.Euler(buzz, -86f, 0f);
+                if (_rightSideModTr != null) _rightSideModTr.localRotation = Quaternion.Euler(-buzz, 86f, 0f);
+            }
 
             // 6. 车顶 360° 独立索敌炮塔 + 枪管轴向后坐力
             if (_turretYawPivot != null)
@@ -1255,6 +1379,7 @@ namespace Mori.ForestSlice
             if (_modelToonMat != null) _modelToonMat.SetColor("_FlashColor", flash);
             if (_wheelToonMat != null) _wheelToonMat.SetColor("_FlashColor", flash);
             if (_turretToonMat != null) _turretToonMat.SetColor("_FlashColor", flash);
+            if (_sideWeaponToonMat != null) _sideWeaponToonMat.SetColor("_FlashColor", flash);
         }
 
         void SyncTurntable2DFrame(
@@ -1348,6 +1473,10 @@ namespace Mori.ForestSlice
             if (_modelToonMat != null) { KillObj(_modelToonMat); _modelToonMat = null; }
             if (_wheelToonMat != null) { KillObj(_wheelToonMat); _wheelToonMat = null; }
             if (_turretToonMat != null) { KillObj(_turretToonMat); _turretToonMat = null; }
+            if (_sideWeaponToonMat != null) { KillObj(_sideWeaponToonMat); _sideWeaponToonMat = null; }
+            _leftSideModTr = null;
+            _rightSideModTr = null;
+            _sideModIsBuzzsaw = false;
             if (_groundShadowRectMat != null) { KillObj(_groundShadowRectMat); _groundShadowRectMat = null; }
             if (_groundShadowOvalMat != null) { KillObj(_groundShadowOvalMat); _groundShadowOvalMat = null; }
             if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }

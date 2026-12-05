@@ -59,11 +59,18 @@ ATLAS_SIZE = 2048
 CELL_SIZE = 204  # 10 * 204 = 2040 <= 2048
 
 ROLE_SPECS = {
-    "zombie_shambler": {"height": 1.75, "tris": 7200, "ortho_pad": 1.38, "outline_3d": 0.013, "outline_2d": 1.8, "boss_hammer": False},
-    "zombie_runner":   {"height": 1.72, "tris": 7200, "ortho_pad": 1.44, "outline_3d": 0.013, "outline_2d": 1.8, "boss_hammer": False},
-    "zombie_riot":     {"height": 1.82, "tris": 7800, "ortho_pad": 1.40, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
-    "zombie_boomer":   {"height": 1.78, "tris": 7800, "ortho_pad": 1.46, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
-    "zombie_boss":     {"height": 2.25, "tris": 9600, "ortho_pad": 1.74, "outline_3d": 0.014, "outline_2d": 1.8, "boss_hammer": True},
+    "zombie_shambler":  {"height": 1.75, "tris": 7200,  "ortho_pad": 1.38, "outline_3d": 0.013, "outline_2d": 1.8, "boss_hammer": False},
+    "zombie_runner":    {"height": 1.72, "tris": 7200,  "ortho_pad": 1.44, "outline_3d": 0.013, "outline_2d": 1.8, "boss_hammer": False},
+    "zombie_riot":      {"height": 1.82, "tris": 7800,  "ortho_pad": 1.40, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
+    "zombie_boomer":    {"height": 1.78, "tris": 7800,  "ortho_pad": 1.46, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
+    "zombie_boss":      {"height": 2.25, "tris": 9600,  "ortho_pad": 1.74, "outline_3d": 0.014, "outline_2d": 1.8, "boss_hammer": True},
+    "zombie_spitter":      {"height": 1.76, "tris": 7400,  "ortho_pad": 1.42, "outline_3d": 0.013, "outline_2d": 1.8, "boss_hammer": False},
+    "zombie_charger":      {"height": 1.96, "tris": 8400,  "ortho_pad": 1.48, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
+    "zombie_boss_mech":    {"height": 2.36, "tris": 10200, "ortho_pad": 1.78, "outline_3d": 0.014, "outline_2d": 1.8, "boss_hammer": True},
+    "zombie_boss_butcher": {"height": 2.28, "tris": 9800,  "ortho_pad": 1.76, "outline_3d": 0.014, "outline_2d": 1.8, "boss_hammer": True},
+    "zombie_boss_bio":     {"height": 2.32, "tris": 10000, "ortho_pad": 1.78, "outline_3d": 0.014, "outline_2d": 1.8, "boss_hammer": False},
+    "zombie_pyro":         {"height": 1.84, "tris": 8000,  "ortho_pad": 1.44, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
+    "zombie_hazmat_elite": {"height": 1.90, "tris": 8200,  "ortho_pad": 1.46, "outline_3d": 0.014, "outline_2d": 1.9, "boss_hammer": False},
 }
 
 
@@ -579,7 +586,34 @@ def apply_role_frame_pose(arm_obj: bpy.types.Object, role: str, frame_idx: int, 
             aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.48, 0.35 + s * 0.25, -0.78))
             aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.32, 0.72 + s * 0.20, -0.52))
 
-        elif role == "zombie_boss":
+        elif role == "zombie_spitter":
+            # 酸液喷吐者：佝偻潜行步态 + 头部前探 + 双爪垂前蓄毒
+            pelvis.location = (0.0, 0.0, -0.04 * H + bob * 0.032 * H)
+            rotate_bone_char_space(arm_obj, "Pelvis", 12.0, s * 5.0, s * 8.0)
+            rotate_bone_char_space(arm_obj, "Spine", 18.0, -s * 4.0, -s * 9.0)
+            rotate_bone_char_space(arm_obj, "Head", -18.0 + c * 6.0, s * 6.0, 0.0)
+            pose_leg(arm_obj, "L", -1.0, s * 30.0, 16.0 + max(0.0, -s) * 40.0)
+            pose_leg(arm_obj, "R",  1.0, -s * 30.0, 16.0 + max(0.0, s) * 40.0)
+            aim_bone_char_dir(arm_obj, "UpperArm.L", (-0.30, 0.58 - s * 0.16, -0.74))
+            aim_bone_char_dir(arm_obj, "ForeArm.L",  (-0.18, 0.86, -0.42 + c * 0.14))
+            aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.30, 0.58 + s * 0.16, -0.74))
+            aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.18, 0.86, -0.42 - c * 0.14))
+
+        elif role == "zombie_charger":
+            # 狂暴冲锋者：低头埋肩蛮牛冲刺，双拳抱胸侧冲压迫感极强！
+            pelvis.location = (0.0, 0.0, -0.07 * H + bob * 0.055 * H)
+            rotate_bone_char_space(arm_obj, "Pelvis", 18.0, s * 7.0, s * 12.0)
+            rotate_bone_char_space(arm_obj, "Spine", 22.0, -s * 5.0, -s * 12.0)
+            rotate_bone_char_space(arm_obj, "Chest", 14.0, 0.0, -s * 8.0)
+            rotate_bone_char_space(arm_obj, "Head", -28.0, s * 4.0, 0.0)
+            pose_leg(arm_obj, "L", -1.0, s * 40.0, 18.0 + max(0.0, -s) * 52.0, splay_deg=10.0)
+            pose_leg(arm_obj, "R",  1.0, -s * 40.0, 18.0 + max(0.0, s) * 52.0, splay_deg=10.0)
+            aim_bone_char_dir(arm_obj, "UpperArm.L", (-0.42, 0.30 - s * 0.35, -0.82))
+            aim_bone_char_dir(arm_obj, "ForeArm.L",  (-0.24, 0.86, -0.25))
+            aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.42, 0.30 + s * 0.35, -0.82))
+            aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.24, 0.86, -0.25))
+
+        elif role in ("zombie_boss", "zombie_boss_mech", "zombie_boss_butcher"):
             # 废土尸王：沉重碾压大跨步 + 左爪前探威慑 + 右手横提工字钢巨锤随步颠簸（全向 100% 框内！）
             pelvis.location = (0.0, 0.0, -0.02 * H + bob * 0.045 * H)
             rotate_bone_char_space(arm_obj, "Pelvis", 8.0, s * 6.0, s * 10.0)
@@ -612,7 +646,7 @@ def apply_role_frame_pose(arm_obj: bpy.types.Object, role: str, frame_idx: int, 
     elif frame_idx < WALK_FRAMES + ATTACK_FRAMES:
         # 6..9：4 帧爆发攻击（蓄力后仰 -> 高举极点 -> 凶猛前砸/扑撕 -> 收势）
         a = frame_idx - WALK_FRAMES
-        if role == "zombie_boss":
+        if role in ("zombie_boss", "zombie_boss_mech", "zombie_boss_butcher"):
             if a == 0:  # 后仰拉弓蓄力
                 pelvis.location = (0.0, -0.04 * H, 0.01 * H)
                 rotate_bone_char_space(arm_obj, "Spine", -14.0, 0.0, -14.0)
@@ -655,8 +689,39 @@ def apply_role_frame_pose(arm_obj: bpy.types.Object, role: str, frame_idx: int, 
                 aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.28, 0.62, -0.68))
                 aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.14, 0.88, -0.26))
                 aim_bone_char_dir(arm_obj, "Hand.R",     ( 0.10, 0.86, -0.38))
+        elif role == "zombie_spitter":
+            # 酸液喷吐：仰头鼓喉蓄毒 -> 俯身张口喷射强酸！
+            if a == 0:
+                pelvis.location = (0.0, -0.04 * H, 0.01 * H)
+                rotate_bone_char_space(arm_obj, "Spine", -18.0, 0.0, 0.0)
+                rotate_bone_char_space(arm_obj, "Head", -24.0, 0.0, 0.0)
+                pose_leg(arm_obj, "L", -1.0, 16.0, 18.0)
+                pose_leg(arm_obj, "R",  1.0, -14.0, 16.0)
+                aim_bone_char_dir(arm_obj, "UpperArm.L", (-0.52, 0.18, -0.68))
+                aim_bone_char_dir(arm_obj, "ForeArm.L",  (-0.36, 0.62, -0.45))
+                aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.52, 0.18, -0.68))
+                aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.36, 0.62, -0.45))
+            elif a in (1, 2):
+                pelvis.location = (0.0, 0.09 * H, -0.05 * H)
+                rotate_bone_char_space(arm_obj, "Spine", 28.0, 0.0, 0.0)
+                rotate_bone_char_space(arm_obj, "Head", -12.0, 0.0, 0.0)
+                pose_leg(arm_obj, "L", -1.0, 28.0, 32.0)
+                pose_leg(arm_obj, "R",  1.0, -22.0, 24.0)
+                aim_bone_char_dir(arm_obj, "UpperArm.L", (-0.64, -0.18, -0.62))
+                aim_bone_char_dir(arm_obj, "ForeArm.L",  (-0.48, 0.25, -0.68))
+                aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.64, -0.18, -0.62))
+                aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.48, 0.25, -0.68))
+            else:
+                pelvis.location = (0.0, 0.03 * H, -0.02 * H)
+                rotate_bone_char_space(arm_obj, "Spine", 14.0, 0.0, 0.0)
+                pose_leg(arm_obj, "L", -1.0, 14.0, 14.0)
+                pose_leg(arm_obj, "R",  1.0, -10.0, 12.0)
+                aim_bone_char_dir(arm_obj, "UpperArm.L", (-0.34, 0.54, -0.72))
+                aim_bone_char_dir(arm_obj, "ForeArm.L",  (-0.20, 0.84, -0.42))
+                aim_bone_char_dir(arm_obj, "UpperArm.R", ( 0.34, 0.54, -0.72))
+                aim_bone_char_dir(arm_obj, "ForeArm.R",  ( 0.20, 0.84, -0.42))
         else:
-            # 普尸/狂奔/防暴/毒胖：后仰张爪蓄力 -> 猛烈前扑双撕！
+            # 普尸/狂奔/防暴/毒胖/冲锋：后仰张爪蓄力 -> 猛烈前扑双撕/肩撞！
             if a == 0:
                 pelvis.location = (0.0, -0.05 * H, -0.02 * H)
                 rotate_bone_char_space(arm_obj, "Spine", -14.0, 0.0, -10.0)
@@ -732,11 +797,18 @@ def apply_role_frame_pose(arm_obj: bpy.types.Object, role: str, frame_idx: int, 
 # =====================================================================
 def apply_comic_cel_material(obj: bpy.types.Object, styled_img: bpy.types.Image | None, role: str):
     fallback_cols = {
-        "zombie_shambler": (0.92, 0.48, 0.16, 1.0),
-        "zombie_runner":   (0.84, 0.22, 0.22, 1.0),
-        "zombie_riot":     (0.24, 0.36, 0.62, 1.0),
-        "zombie_boomer":   (0.76, 0.84, 0.22, 1.0),
-        "zombie_boss":     (0.68, 0.24, 0.28, 1.0),
+        "zombie_shambler":  (0.92, 0.48, 0.16, 1.0),
+        "zombie_runner":    (0.84, 0.22, 0.22, 1.0),
+        "zombie_riot":      (0.24, 0.36, 0.62, 1.0),
+        "zombie_boomer":    (0.76, 0.84, 0.22, 1.0),
+        "zombie_boss":      (0.68, 0.24, 0.28, 1.0),
+        "zombie_spitter":      (0.32, 0.88, 0.36, 1.0),
+        "zombie_charger":      (0.92, 0.42, 0.18, 1.0),
+        "zombie_boss_mech":    (0.48, 0.54, 0.64, 1.0),
+        "zombie_boss_butcher": (0.86, 0.78, 0.72, 1.0),
+        "zombie_boss_bio":     (0.42, 0.88, 0.54, 1.0),
+        "zombie_pyro":         (0.92, 0.32, 0.18, 1.0),
+        "zombie_hazmat_elite": (0.24, 0.68, 0.82, 1.0),
     }
     base_col = fallback_cols.get(role, (0.65, 0.72, 0.64, 1.0))
 

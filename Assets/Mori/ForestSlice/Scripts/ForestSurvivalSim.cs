@@ -629,6 +629,8 @@ namespace Mori.ForestSlice
         public string dangerTag;
         public string lootSummary;
         public string envFeatureDesc;
+        public string zonePerkTitle;
+        public string zonePerkDesc;
         public string bossName;
         public int rationCost;
         public int requireShelterLv;

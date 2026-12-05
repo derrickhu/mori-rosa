@@ -72,15 +72,19 @@ namespace Mori.ForestSlice
             CityBuffTracker buffs,
             int killStreakScavengePct,
             bool inActivePoi,
-            bool inOilSlick)
+            bool inOilSlick,
+            int zoneIndex = -1,
+            int clearedPoiCount = 0)
         {
             if (sim == null) return;
             mods = mods ?? new CityRunModifierContext();
+            bool z2ShopChain = (zoneIndex == 1);
+            bool z5AmmoDepot = (zoneIndex == 4);
 
             // 1. 副驾阵营觉醒倍率（实装 Lv.1 1.35x / Lv.2 1.70x / Lv.3 2.00x，彻底兑现芯片承诺！）
             int coAwakenLv = mods.GetPerkLevel(CityOverclockPerkId.CoDriverAwaken);
             CoDriverPassiveMul = coAwakenLv <= 0 ? 1.0f : (coAwakenLv == 1 ? 1.35f : (coAwakenLv == 2 ? 1.70f : 2.00f));
-            CoDriverFireRateMul = Mathf.Min(2.6f, mods.coDriverRateMul);
+            CoDriverFireRateMul = Mathf.Min(2.8f, mods.coDriverRateMul * (z5AmmoDepot ? 1.18f : 1f));
 
             HeroSpec co = sim.GetActiveCoDriverHero();
             float rawZoneDr = ForestSurvivalSim.GetCoDriverZoneDamageReduce(co) * CoDriverPassiveMul;
@@ -94,9 +98,10 @@ namespace Mori.ForestSlice
             float coOrbPwr = Mathf.Clamp(rawCoOrb * CoDriverPassiveMul, 0f, 0.90f);
             float coHaste = Mathf.Clamp(rawCoHaste * CoDriverPassiveMul, 0f, 0.65f);
 
-            // 2. 耐久与货斗载重
+            // 2. 耐久与货斗载重（含 Z2【商铺连搜】每搜空1据点货斗上限 +15%）
             MaxHp = Mathf.Max(200f, sim.TruckMaxHp * mods.maxHpMul);
-            MaxCargo = Mathf.Max(40, Mathf.RoundToInt(sim.TruckMaxCargo * mods.cargoCapMul));
+            float z2CargoMul = z2ShopChain ? (1f + Mathf.Max(0, clearedPoiCount) * 0.15f) : 1f;
+            MaxCargo = Mathf.Max(40, Mathf.RoundToInt(sim.TruckMaxCargo * mods.cargoCapMul * z2CargoMul));
             MagnetRadius = Mathf.Clamp(sim.TruckMagnetRadius + mods.magnetRadiusBonus, 1.4f, 5.2f);
 
             // 3. 乘算独立减伤（封顶 75% 总减伤，杜绝旧版相加 >100% 导致芯片失效！）
@@ -117,7 +122,8 @@ namespace Mori.ForestSlice
 
             float gearHasteAdd = sim.LeaderGearTiers[(int)LeaderGearSlot.MechGloves] * 0.08f;
             float overclockHasteAdd = Mathf.Max(0f, mods.turretFireRateMul - 1f);
-            float rawFireRate = (1f + gearHasteAdd + coHaste + overclockHasteAdd) * (salvoOn ? 1.65f : 1f);
+            float z5HasteAdd = z5AmmoDepot ? 0.18f : 0f;
+            float rawFireRate = (1f + gearHasteAdd + coHaste + overclockHasteAdd + z5HasteAdd) * (salvoOn ? 1.65f : 1f);
             if (rawFireRate > MaxFireRateMul)
             {
                 OverflowFireRateToDmgBonus = rawFireRate - MaxFireRateMul;
@@ -153,14 +159,16 @@ namespace Mori.ForestSlice
             float ramBurst = goldOn ? 2.50f : (nitroOn ? 2.15f : 1.0f);
             RamDamage = sim.TruckRamBaseDamage * mods.ramDamageMul * ramBurst;
 
-            // 6. 搜刮速度（封顶 2.2x）与尾箱暴击（封顶 85%）
+            // 6. 搜刮速度（封顶 2.2x，含 Z2【商铺连搜】每搜空1据点 +12%）与尾箱暴击（封顶 85%）
             int cmLv = Mathf.Clamp(sim.TruckChassisLvs[(int)TruckChassisSlot.CargoMagnet], 1, 5);
+            float z2ScavAdd = z2ShopChain ? (Mathf.Max(0, clearedPoiCount) * 0.12f) : 0f;
             float rawScav = 1f
                 + (cmLv - 1) * 0.12f
                 + sim.LeaderTalentLvs[2] * 0.07f
                 + coScavSpd
                 + Mathf.Max(0f, mods.scavengeSpeedMul - 1f)
-                + killStreakScavengePct * 0.01f;
+                + killStreakScavengePct * 0.01f
+                + z2ScavAdd;
             ScavengeSpeedMul = Mathf.Clamp(rawScav, 1f, MaxScavengeSpeedMul);
 
             float rawVault = sim.LeaderGearTiers[(int)LeaderGearSlot.RadarScanner] * 0.11f
@@ -187,8 +195,9 @@ namespace Mori.ForestSlice
             if (inOilSlick && !sim.TruckOilSlipImmune && !boostActive) spdMul *= 0.62f;
             MoveSpeed = Mathf.Min(boostActive ? MaxBoostMoveSpeed : MaxBaseMoveSpeed, baseSpd * spdMul);
 
-            NitroCooldownMax = Mathf.Max(MinNitroCooldown, sim.TruckNitroCooldownMax * mods.nitroCdMul);
-            LeaderSkillCooldownMax = Mathf.Max(MinLeaderSkillCooldown, sim.LeaderActiveSkillCooldownMax);
+            float z5CdMul = z5AmmoDepot ? 0.85f : 1f;
+            NitroCooldownMax = Mathf.Max(MinNitroCooldown, sim.TruckNitroCooldownMax * mods.nitroCdMul * z5CdMul);
+            LeaderSkillCooldownMax = Mathf.Max(MinLeaderSkillCooldown, sim.LeaderActiveSkillCooldownMax * z5CdMul);
             LeaderSkillPowerScale = sim.LeaderActiveSkillPowerScale;
 
             HazardResistPct = sim.LeaderHazardResistPct;

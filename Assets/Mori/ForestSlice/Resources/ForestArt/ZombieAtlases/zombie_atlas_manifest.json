@@ -1,25 +1,73 @@
 {
-  "atlasSize": 2048,
-  "cellSize": 204,
-  "gridCols": 10,
-  "gridRows": 10,
-  "directions": 8,
-  "framesPerDir": 12,
-  "walkFrames": 6,
-  "attackFrames": 4,
-  "tumbleFrames": 2,
-  "roles": [
-    "zombie_shambler",
-    "zombie_runner",
-    "zombie_riot",
-    "zombie_boomer",
-    "zombie_boss"
-  ],
-  "pivotY": {
-    "zombie_shambler": 0.1988,
-    "zombie_runner": 0.2113,
-    "zombie_riot": 0.2031,
-    "zombie_boomer": 0.2153,
-    "zombie_boss": 0.2611
+  "atlas_size": 2048,
+  "cell_size": 204,
+  "grid_cols": 10,
+  "grid_rows": 10,
+  "dirs": 8,
+  "frames_per_dir": 12,
+  "walk_frames": 6,
+  "attack_frames": 4,
+  "tumble_frames": 2,
+  "roles": {
+    "zombie_shambler": {
+      "atlas": "ZombieAtlases/zombie_shambler_8dir_atlas",
+      "ortho_pad": 1.38,
+      "frames": 96
+    },
+    "zombie_runner": {
+      "atlas": "ZombieAtlases/zombie_runner_8dir_atlas",
+      "ortho_pad": 1.44,
+      "frames": 96
+    },
+    "zombie_riot": {
+      "atlas": "ZombieAtlases/zombie_riot_8dir_atlas",
+      "ortho_pad": 1.4,
+      "frames": 96
+    },
+    "zombie_boomer": {
+      "atlas": "ZombieAtlases/zombie_boomer_8dir_atlas",
+      "ortho_pad": 1.46,
+      "frames": 96
+    },
+    "zombie_boss": {
+      "atlas": "ZombieAtlases/zombie_boss_8dir_atlas",
+      "ortho_pad": 1.74,
+      "frames": 96
+    },
+    "zombie_spitter": {
+      "atlas": "ZombieAtlases/zombie_spitter_8dir_atlas",
+      "ortho_pad": 1.42,
+      "frames": 96
+    },
+    "zombie_charger": {
+      "atlas": "ZombieAtlases/zombie_charger_8dir_atlas",
+      "ortho_pad": 1.48,
+      "frames": 96
+    },
+    "zombie_boss_mech": {
+      "atlas": "ZombieAtlases/zombie_boss_mech_8dir_atlas",
+      "ortho_pad": 1.78,
+      "frames": 96
+    },
+    "zombie_boss_butcher": {
+      "atlas": "ZombieAtlases/zombie_boss_butcher_8dir_atlas",
+      "ortho_pad": 1.76,
+      "frames": 96
+    },
+    "zombie_boss_bio": {
+      "atlas": "ZombieAtlases/zombie_boss_bio_8dir_atlas",
+      "ortho_pad": 1.78,
+      "frames": 96
+    },
+    "zombie_pyro": {
+      "atlas": "ZombieAtlases/zombie_pyro_8dir_atlas",
+      "ortho_pad": 1.44,
+      "frames": 96
+    },
+    "zombie_hazmat_elite": {
+      "atlas": "ZombieAtlases/zombie_hazmat_elite_8dir_atlas",
+      "ortho_pad": 1.46,
+      "frames": 96
+    }
   }
 }

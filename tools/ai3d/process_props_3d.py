@@ -28,10 +28,12 @@ def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--items", nargs="+", required=True, help="name:glb_filename:target_span:target_tris")
     ap.add_argument("--frame-size", type=int, default=256)
+    ap.add_argument("--preview-name", default="batch2_props_preview.png")
+    ap.add_argument("--yaw-overrides", nargs="*", default=[], help="name:deg overrides for initial Z rotation (default 180)")
     return ap.parse_args(argv)
 
 
-def process_one(name: str, glb_path: Path, span_m: float, target_tris: int, frame_size: int, models_dir: Path, preview_dir: Path) -> np.ndarray:
+def process_one(name: str, glb_path: Path, span_m: float, target_tris: int, frame_size: int, models_dir: Path, preview_dir: Path, yaw_deg: float = 180.0) -> np.ndarray:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb_path))
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -46,8 +48,8 @@ def process_one(name: str, glb_path: Path, span_m: float, target_tris: int, fram
     obj.rotation_mode = "XYZ"
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-    # 默认转 180° 使 Hunyuan3D -Y 正面对齐 Unity +Z
-    obj.rotation_euler[2] = math.radians(180.0)
+    # 默认转 180° 使 Hunyuan3D -Y 正面对齐 Unity +Z（可用 --yaw-overrides 覆盖）
+    obj.rotation_euler[2] = math.radians(yaw_deg)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
 
     coords = [obj.matrix_world @ mathutils.Vector(c) for c in obj.bound_box]
@@ -226,6 +228,10 @@ def main() -> int:
     repo_root = Path(__file__).resolve().parents[2]
     out_dir = repo_root / "tools" / "ai3d" / "out"
     models_dir = repo_root / "Assets" / "Mori" / "ForestSlice" / "Resources" / "Models"
+    yaw_map = {}
+    for yspec in args.yaw_overrides:
+        yn, yd = yspec.split(":")
+        yaw_map[yn] = float(yd)
     tiles = []
     for spec in args.items:
         name, glb_file, span_s, tris_s = spec.split(":")
@@ -233,7 +239,7 @@ def main() -> int:
         if not glb_path.is_file():
             print(f"⚠️ 跳过缺失文件: {glb_path}")
             continue
-        tiles.append(process_one(name, glb_path, float(span_s), int(tris_s), args.frame_size, models_dir, out_dir))
+        tiles.append(process_one(name, glb_path, float(span_s), int(tris_s), args.frame_size, models_dir, out_dir, yaw_deg=yaw_map.get(name, 180.0)))
 
     if tiles:
         # 排成 2 列（每件占 2 帧宽：前斜+后斜），共 ceil(n/2) 行
@@ -251,13 +257,13 @@ def main() -> int:
         comp = np.empty_like(grid)
         comp[..., :3] = grid[..., :3] * a + bg[:3] * (1.0 - a)
         comp[..., 3] = 1.0
-        dest = out_dir / "batch2_props_preview.png"
+        dest = out_dir / args.preview_name
         out_im = bpy.data.images.new("Batch2Preview", width=comp.shape[1], height=comp.shape[0], alpha=True)
         out_im.pixels.foreach_set(comp.ravel())
         out_im.filepath_raw = str(dest)
         out_im.file_format = "PNG"
         out_im.save()
-        print(f"🖼️ 已生成第二批 6 件资产双视角质检总览图 -> {dest}")
+        print(f"🖼️ 已生成 {len(tiles)} 件资产双视角质检总览图 -> {dest}")
     return 0
 
 
