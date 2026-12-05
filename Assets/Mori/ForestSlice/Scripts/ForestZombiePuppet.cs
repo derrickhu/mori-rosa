@@ -38,11 +38,24 @@ namespace Mori.ForestSlice
         }
 
         static readonly Dictionary<PivotSpriteKey, Sprite> SpriteCache = new Dictionary<PivotSpriteKey, Sprite>(32);
+        static readonly Dictionary<ZombieRoleKind, Sprite[]> AtlasFrameCache = new Dictionary<ZombieRoleKind, Sprite[]>(8);
+        static readonly HashSet<ZombieRoleKind> AtlasMissingCache = new HashSet<ZombieRoleKind>();
         static Material _sharedComicSpriteMat;
         static MaterialPropertyBlock _mpb;
 
+        const int AtlasSize = 2048;
+        const int AtlasCellSize = 204;
+        const int AtlasGridCols = 10;
+        const int AtlasWalkFrames = 6;
+        const int AtlasAttackFrames = 4;
+        const int AtlasFramesPerDir = 12;
+
         public readonly Transform Root;
         readonly Transform _bodyFlipRoot;
+        readonly SpriteRenderer _atlasRenderer;
+        readonly Sprite[] _atlasFrames;
+        readonly bool _use3DAtlas;
+        readonly Color _atlasBaseTint;
         readonly Transform _pelvisTr;
         readonly Transform _torsoTr;
         readonly Transform _headTr;
@@ -57,9 +70,20 @@ namespace Mori.ForestSlice
         readonly ZombieRoleKind _role;
         readonly float _baseScale;
         float _gaitPhase;
+        float _attackAnimTime;
         float _staggerKick;
         bool _facingRight = true;
+        int _dirIdx = 7; // 默认朝东南 3/4 视角
+        Vector2 _smoothDir = new Vector2(0.707f, -0.707f);
+        int _lastAtlasSpriteIdx = -1;
         float _lastFlashCode = -1f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void ClearAtlasCache()
+        {
+            AtlasFrameCache.Clear();
+            AtlasMissingCache.Clear();
+        }
 
         public Transform ShadowTransform => _castShadowMr != null ? _castShadowMr.transform : null;
 
@@ -68,12 +92,23 @@ namespace Mori.ForestSlice
             EnsureSharedMaterial();
             _role = role;
             _gaitPhase = (seedIdx * 1.37f) % (Mathf.PI * 2f);
+            _atlasFrames = TryLoad3DAtlasFrames(role);
+            _use3DAtlas = _atlasFrames != null && _atlasFrames.Length >= 8 * AtlasFramesPerDir;
 
             bool isBoss = role == ZombieRoleKind.MutantBoss;
-            _baseScale = isBoss ? 1.18f
-                       : (role == ZombieRoleKind.BioBoomer ? 1.18f
-                       : (role == ZombieRoleKind.RiotArmored ? 1.14f
-                       : (role == ZombieRoleKind.Runner ? 1.04f : 1.08f)));
+            // 个体微差（±6% 体型 + 3 组自然冷暖色偏），消灭 100 尸群的克隆重复感！
+            float sizeJitter = isBoss ? 1f : (0.94f + (seedIdx % 5) * 0.03f);
+            _atlasBaseTint = isBoss
+                ? Color.white
+                : (seedIdx % 3 == 0 ? Color.white
+                : (seedIdx % 3 == 1 ? new Color(1.00f, 0.96f, 0.90f, 1f) : new Color(0.91f, 0.95f, 1.00f, 1f)));
+
+            _baseScale = _use3DAtlas
+                ? sizeJitter
+                : (isBoss ? 1.18f
+                : (role == ZombieRoleKind.BioBoomer ? 1.18f
+                : (role == ZombieRoleKind.RiotArmored ? 1.14f
+                : (role == ZombieRoleKind.Runner ? 1.04f : 1.08f))));
 
             var rootGo = new GameObject(isBoss ? "CityBossPuppet" : ("ZombiePuppet_" + seedIdx));
             rootGo.transform.SetParent(parent, false);
@@ -82,18 +117,34 @@ namespace Mori.ForestSlice
             _sortingGroup = rootGo.AddComponent<SortingGroup>();
 
             // 1. 统一光源角度（左上暖光 -> 右下斜向投射）的赛璐璐接地阴影（非对称斜投影，咬合地面！）
-            float shRx = isBoss ? 0.82f : (role == ZombieRoleKind.BioBoomer ? 0.52f : 0.44f);
+            float shRx = isBoss ? 0.68f : (role == ZombieRoleKind.BioBoomer ? 0.44f : 0.36f);
             float shRy = shRx * 0.48f;
             _castShadowMr = ForestCityVectorVfx.BuildSoftGlowEllipse(
                 Root, "CelCastShadow", shRx, shRy,
-                new Color(0.04f, 0.06f, 0.11f, 0.54f), -9510, additive: false);
-            _castShadowMr.transform.localPosition = new Vector3(isBoss ? 0.18f : 0.10f, -0.02f, 0f);
+                new Color(0.04f, 0.06f, 0.11f, 0.58f), -9510, additive: false);
+            _castShadowMr.transform.localPosition = new Vector3(isBoss ? 0.14f : 0.08f, -0.02f, 0f);
             _castShadowMr.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
-            // 2. 左右翻转与受击挤压根节点
+            // 2. 躯体缩放与击飞翻滚根节点
             _bodyFlipRoot = new GameObject("BodyFlip").transform;
             _bodyFlipRoot.SetParent(Root, false);
             _bodyFlipRoot.localScale = new Vector3(_baseScale, _baseScale, 1f);
+
+            if (_use3DAtlas)
+            {
+                // 方案 A：3D 预烘焙 8 向 12 帧美漫赛璐璐单体渲染器（零翻转、全向统一光影、每兵种仅 1 DrawCall 合批！）
+                var atlasGo = new GameObject("Zombie3DAtlas");
+                atlasGo.transform.SetParent(_bodyFlipRoot, false);
+                atlasGo.transform.localPosition = Vector3.zero;
+                _atlasRenderer = atlasGo.AddComponent<SpriteRenderer>();
+                _atlasRenderer.sharedMaterial = _sharedComicSpriteMat;
+                _atlasRenderer.color = _atlasBaseTint;
+                _atlasRenderer.sortingOrder = 2;
+                _atlasRenderer.sprite = _atlasFrames[_dirIdx * AtlasFramesPerDir];
+                _lastAtlasSpriteIdx = _dirIdx * AtlasFramesPerDir;
+                _partRenderers.Add(_atlasRenderer);
+                return;
+            }
 
             _pelvisTr = new GameObject("Pelvis").transform;
             _pelvisTr.SetParent(_bodyFlipRoot, false);
@@ -190,14 +241,20 @@ namespace Mori.ForestSlice
             Root.localPosition = new Vector3(worldPos.x, worldPos.y, 0f);
             _sortingGroup.sortingOrder = Mathf.RoundToInt(-worldPos.y * 100f);
 
-            if (Mathf.Abs(vel.x) > 0.06f)
-                _facingRight = vel.x > 0f;
-
             float speed = vel.magnitude;
             bool frozen = frozenTimer > 0f;
 
             if (_staggerKick > 0f)
                 _staggerKick = Mathf.Max(0f, _staggerKick - dt * 7.5f);
+
+            if (_use3DAtlas)
+            {
+                TickVisual3DAtlas(dt, vel, speed, attacking, bossSlamTelegraph01, hitFlashTimer, frozen, squashTimer);
+                return;
+            }
+
+            if (Mathf.Abs(vel.x) > 0.06f)
+                _facingRight = vel.x > 0f;
 
             if (!frozen)
             {
@@ -263,6 +320,84 @@ namespace Mori.ForestSlice
             }
 
             // 5. 保黑边材质受击闪白 / 急冻冰晶染色（仅状态变化时提交 MPB，零额外开销！）
+            ApplyFlashMpb(hitFlashTimer, frozen);
+        }
+
+        void TickVisual3DAtlas(
+            float dt,
+            Vector2 vel,
+            float speed,
+            bool attacking,
+            float bossSlamTelegraph01,
+            float hitFlashTimer,
+            bool frozen,
+            float squashTimer)
+        {
+            // 1. 真实 8 方向平滑量化（绝不镜像 flipX，保持全城统一的左上暖光高光！）
+            if (speed > 0.06f)
+            {
+                _smoothDir = Vector2.Lerp(_smoothDir, vel / speed, Mathf.Clamp01(dt * 14f));
+                if (_smoothDir.sqrMagnitude > 0.01f)
+                {
+                    float deg = Mathf.Atan2(_smoothDir.y, _smoothDir.x) * Mathf.Rad2Deg;
+                    if (deg < 0f) deg += 360f;
+                    _dirIdx = Mathf.FloorToInt((deg + 22.5f) / 45f) & 7;
+                }
+            }
+
+            // 2. 多动作状态机：Boss蓄力砸锤(6..9) > 受击后仰(10) > 近身扑撕(6..9) > 真实屈膝步态(0..5)
+            int frameIdx;
+            if (_role == ZombieRoleKind.MutantBoss && bossSlamTelegraph01 > 0.001f)
+            {
+                frameIdx = bossSlamTelegraph01 < 0.36f ? 6
+                         : (bossSlamTelegraph01 < 0.74f ? 7
+                         : (bossSlamTelegraph01 < 0.90f ? 8 : 9));
+            }
+            else if (_staggerKick > 0.36f)
+            {
+                frameIdx = 10;
+            }
+            else if (attacking)
+            {
+                if (!frozen) _attackAnimTime += dt * (_role == ZombieRoleKind.Runner ? 12.5f : 9.8f);
+                frameIdx = AtlasWalkFrames + (Mathf.FloorToInt(_attackAnimTime) % AtlasAttackFrames);
+            }
+            else
+            {
+                _attackAnimTime = 0f;
+                if (!frozen)
+                {
+                    float fps = _role == ZombieRoleKind.Runner ? 13.5f
+                              : (_role == ZombieRoleKind.MutantBoss ? 7.2f
+                              : (_role == ZombieRoleKind.RiotArmored ? 7.8f : 9.2f));
+                    _gaitPhase += dt * fps * Mathf.Clamp(speed * 0.95f + 0.32f, 0.45f, 1.80f);
+                }
+                frameIdx = ((int)Mathf.Floor(_gaitPhase)) % AtlasWalkFrames;
+                if (frameIdx < 0) frameIdx += AtlasWalkFrames;
+            }
+
+            int spriteIdx = _dirIdx * AtlasFramesPerDir + frameIdx;
+            if (spriteIdx != _lastAtlasSpriteIdx && _atlasRenderer != null)
+            {
+                _lastAtlasSpriteIdx = spriteIdx;
+                _atlasRenderer.sprite = _atlasFrames[spriteIdx];
+            }
+
+            // 3. 受击挤压回弹 + 毒胖酸囊呼吸脉动（保持 +X 永远为正，绝不镜像）
+            float sq = squashTimer > 0f ? Mathf.Sin((squashTimer / 0.14f) * Mathf.PI) * 0.16f : 0f;
+            float boomerPulse = _role == ZombieRoleKind.BioBoomer ? (1f + Mathf.Sin(_gaitPhase * 1.3f) * 0.055f) : 1f;
+            _bodyFlipRoot.localScale = new Vector3(
+                _baseScale * (boomerPulse + sq),
+                _baseScale * (boomerPulse - sq * 0.62f),
+                1f);
+            _bodyFlipRoot.localPosition = new Vector3(-_smoothDir.x * _staggerKick * 0.05f, 0f, 0f);
+
+            // 4. 保黑边受击闪白 / 冰冻着色
+            ApplyFlashMpb(hitFlashTimer, frozen);
+        }
+
+        void ApplyFlashMpb(float hitFlashTimer, bool frozen)
+        {
             float flashCode = hitFlashTimer > 0f ? 2f : (frozen ? 1f : 0f);
             if (!Mathf.Approximately(flashCode, _lastFlashCode))
             {
@@ -283,6 +418,17 @@ namespace Mori.ForestSlice
 
         public void TickRagdoll(float dt, float fadeAlpha, float airHeight = 0f, float spinDir = 1f)
         {
+            // 3D 图集模式切入第 11 帧（立体滞空四肢大字甩开姿态！）+ 空中翻滚，彻底终结扁纸片转盘！
+            if (_use3DAtlas && _atlasRenderer != null)
+            {
+                int tumbleIdx = _dirIdx * AtlasFramesPerDir + 11;
+                if (tumbleIdx != _lastAtlasSpriteIdx)
+                {
+                    _lastAtlasSpriteIdx = tumbleIdx;
+                    _atlasRenderer.sprite = _atlasFrames[tumbleIdx];
+                }
+            }
+
             // 仅让躯体在空中翻滚抬升，保留投影紧贴地面轨迹，彻底消除“漂浮剪纸感”！
             _bodyFlipRoot.localPosition = new Vector3(0f, Mathf.Max(0f, airHeight), 0f);
             _bodyFlipRoot.Rotate(0f, 0f, 560f * spinDir * dt);
@@ -332,6 +478,81 @@ namespace Mori.ForestSlice
             }
             if (_mpb == null)
                 _mpb = new MaterialPropertyBlock();
+        }
+
+        static Sprite[] TryLoad3DAtlasFrames(ZombieRoleKind role)
+        {
+            if (AtlasFrameCache.TryGetValue(role, out Sprite[] cached) && cached != null && cached.Length > 0 && cached[0] != null)
+                return cached;
+            if (AtlasMissingCache.Contains(role))
+                return null;
+
+            string atlasKey;
+            float orthoPad;
+            float targetWorldHeight;
+            switch (role)
+            {
+                case ZombieRoleKind.Runner:
+                    atlasKey = "ZombieAtlases/zombie_runner_8dir_atlas";
+                    orthoPad = 1.44f;
+                    targetWorldHeight = 0.78f;
+                    break;
+                case ZombieRoleKind.RiotArmored:
+                    atlasKey = "ZombieAtlases/zombie_riot_8dir_atlas";
+                    orthoPad = 1.40f;
+                    targetWorldHeight = 0.88f;
+                    break;
+                case ZombieRoleKind.BioBoomer:
+                    atlasKey = "ZombieAtlases/zombie_boomer_8dir_atlas";
+                    orthoPad = 1.46f;
+                    targetWorldHeight = 0.90f;
+                    break;
+                case ZombieRoleKind.MutantBoss:
+                    atlasKey = "ZombieAtlases/zombie_boss_8dir_atlas";
+                    orthoPad = 1.74f;
+                    targetWorldHeight = 1.24f;
+                    break;
+                default:
+                    atlasKey = "ZombieAtlases/zombie_shambler_8dir_atlas";
+                    orthoPad = 1.38f;
+                    targetWorldHeight = 0.80f;
+                    break;
+            }
+
+            Texture2D tex = ForestArt.Tex(atlasKey);
+            if (tex == null || tex.width < AtlasSize || tex.height < AtlasSize)
+            {
+                AtlasMissingCache.Add(role);
+                return null;
+            }
+
+            // 按 Blender 30° 俯视正交相机精确推导脚底锚点（与投影严丝合缝咬合！）和统一像素密度
+            float pivotY = 0.5f - (0.48f * 0.8660254f) / orthoPad;
+            float ppu = (AtlasCellSize * 0.8660254f / orthoPad) / targetWorldHeight;
+            var pivot = new Vector2(0.5f, Mathf.Clamp(pivotY, 0.08f, 0.40f));
+
+            int total = 8 * AtlasFramesPerDir;
+            var frames = new Sprite[total];
+            for (int i = 0; i < total; i++)
+            {
+                int col = i % AtlasGridCols;
+                int rowFromTop = i / AtlasGridCols;
+                float x0 = col * AtlasCellSize;
+                float y0 = AtlasSize - (rowFromTop + 1) * AtlasCellSize;
+                var sp = Sprite.Create(
+                    tex,
+                    new Rect(x0, y0, AtlasCellSize, AtlasCellSize),
+                    pivot,
+                    ppu,
+                    0,
+                    SpriteMeshType.FullRect);
+                sp.name = role + "_f" + i;
+                sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                frames[i] = sp;
+            }
+
+            AtlasFrameCache[role] = frames;
+            return frames;
         }
 
         static Sprite LoadPivotSprite(string key, float pivotX, float pivotY, float ppu)

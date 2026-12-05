@@ -89,24 +89,25 @@ namespace Mori.ForestSlice
 
     /// <summary>
     /// 局内战地超频肉鸽三选一（Roguelike Field Overclock）动态上下文：
-    /// 单局内通过清理主力据点或拾取街头空投超频舱触发 3 选 1 战车改装芯片，实时叠加弹道分裂、磁暴连锁、烈焰尾翼与搜刮倍增。
+    /// 单局内仅通过街头空投超频舱与击毙城区首领掉落触发 3 选 1 战车改装芯片，
+    /// 并严格按当前战车已装配件过滤流派池（未装侧武/地雷不抽取对应芯片，改装车库真实拓展局内构筑深度）。
     /// </summary>
     public sealed class CityRunModifierContext
     {
         public static readonly CityOverclockPerkDef[] AllPerks =
         {
-            new CityOverclockPerkDef { id = CityOverclockPerkId.TwinArcCoil, title = "双联磁暴线圈", tag = "雷电连锁", desc = "主炮命中附带连锁闪电弧，电弧伤害随层数叠加", iconKey = "orb_tesla_storm", rarity = 3 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.HeavyApShells, title = "重型穿甲弹巢", tag = "火力倍增", desc = "车顶主炮伤害 +32%，单轮齐射弹道数 +1", iconKey = "mod_turret_grenade", rarity = 4 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.RapidLoaderArm, title = "液压极速吊臂", tag = "搜打撤专精", desc = "据点搜刮读条 +35%，每锁定一段恢复 8% 装甲", iconKey = "ico_truck_cargo", rarity = 3 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.NitroFlameWing, title = "氮气烈焰尾翼", tag = "漂移火海", desc = "氮气冷却缩短 25%，开启氮气沿途铺设燃烧火墙", iconKey = "orb_hellfire_trail", rarity = 3 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.OverclockSaws, title = "超频锯盘烈焰", tag = "近战割草", desc = "侧舷圆锯/喷火器伤害 +45%，切割半径扩大 28%", iconKey = "mod_side_saw", rarity = 2 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.OrbMastery, title = "宫爆球技超频", tag = "球技觉醒", desc = "战术技能球时长 +40%、威力 +35%，吃球额外回甲 6%", iconKey = "orb_ricochet_saw", rarity = 4 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.FoldingCargoRack, title = "折叠扩容货斗", tag = "满载囤货", desc = "本局载重上限 +45%，磁吸范围 +2.2m，尾箱暴击 +20%", iconKey = "orb_mega_magnet", rarity = 2 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.NanoReactiveArmor, title = "纳米反应装甲", tag = "铁壁续航", desc = "立即修复 38% 装甲，最大装甲 +22%，碰撞减伤 +15%", iconKey = "ico_skill_repair", rarity = 3 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.BarrelChainMaster, title = "爆桶连锁专家", tag = "清屏奇谋", desc = "红油桶威力与范围翻倍，引爆额外掉落 1 颗技能球", iconKey = "city_barrel_boom", rarity = 2 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.CoDriverAwaken, title = "副驾战术觉醒", tag = "阵营联动", desc = "随车副驾射速 +50%，阵营被动压制效能翻倍", iconKey = "ico_skill_overdrive", rarity = 4 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.CryoShrapnel, title = "液氮急冻破片", tag = "控场碎冰", desc = "每第 4 发主炮引爆急冻波冻结尸群，撞碎冰尸爆废铁", iconKey = "orb_cryo_nova", rarity = 3 },
-            new CityOverclockPerkDef { id = CityOverclockPerkId.MinefieldCarpet, title = "阔剑地雷矩阵", tag = "断后布雷", desc = "高速行驶自动铺设感应阔剑地雷，爆炸伤害 +55%", iconKey = "mod_rear_mine", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.TwinArcCoil, title = "双联磁暴线圈", tag = "雷电连锁", desc = "主炮命中附带连锁闪电弧，伤害 +10%（每层 +1 跳数）", iconKey = "orb_tesla_storm", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.HeavyApShells, title = "重型穿甲弹巢", tag = "火力倍增", desc = "车顶主炮伤害 +28%，单轮齐射弹道数 +1（Lv.2 进化超速枪管）", iconKey = "mod_turret_grenade", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.RapidLoaderArm, title = "液压极速吊臂", tag = "搜打撤专精", desc = "据点搜刮读条 +28%（总封顶 2.2x），搜空据点恢复 18% 装甲", iconKey = "ico_truck_cargo", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.NitroFlameWing, title = "氮气烈焰尾翼", tag = "漂移火海", desc = "氮气冷却缩短 18%，撞击伤害 +22%，氮气期间沿途铺设燃烧火墙", iconKey = "orb_hellfire_trail", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.OverclockSaws, title = "超频侧舷锯焰", tag = "近战割草", desc = "已装侧舷圆锯/喷火器伤害 +40%，攻击半径扩大 22%", iconKey = "mod_side_saw", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.OrbMastery, title = "信标超频增幅", tag = "信标觉醒", desc = "街头能量信标时长 +35%、威力 +32%，激活额外回甲 6%", iconKey = "orb_ricochet_saw", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.FoldingCargoRack, title = "折叠扩容货斗", tag = "满载囤货", desc = "本局载重上限 +40%，磁吸范围 +2.0m，尾箱双倍暴击 +18%", iconKey = "orb_mega_magnet", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.NanoReactiveArmor, title = "纳米反应装甲", tag = "铁壁续航", desc = "立即修复 35% 装甲，最大装甲 +20%，获得独立折算减伤 14%", iconKey = "ico_skill_repair", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.BarrelChainMaster, title = "爆桶连锁专家", tag = "清屏奇谋", desc = "红油桶威力与范围大幅提升，引爆额外掉落 1 颗能量信标", iconKey = "city_barrel_boom", rarity = 2 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.CoDriverAwaken, title = "副驾战术觉醒", tag = "阵营联动", desc = "副驾射速 +45%、主炮攻速 +14%，阵营被动增效至 1.35x/1.7x/2.0x", iconKey = "ico_skill_overdrive", rarity = 4 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.CryoShrapnel, title = "液氮急冻破片", tag = "控场碎冰", desc = "每第 4 发主炮引爆急冻波冻结尸群，攻速 +10%，撞碎冰尸爆废铁", iconKey = "orb_cryo_nova", rarity = 3 },
+            new CityOverclockPerkDef { id = CityOverclockPerkId.MinefieldCarpet, title = "阔剑地雷矩阵", tag = "断后布雷", desc = "已装感应地雷布设加速且爆炸伤害 +55%，撞击伤害 +16%", iconKey = "mod_rear_mine", rarity = 2 },
         };
 
         public readonly int[] PerkLevels = new int[12];
@@ -174,6 +175,92 @@ namespace Mori.ForestSlice
 
         public static CityOverclockPerkDef GetDef(CityOverclockPerkId id) => AllPerks[(int)id];
 
+        /// <summary>
+        /// 装备联动池资格判定：未在车库装备对应配件时，局内绝不抽取对应超频芯片，
+        /// 让车库改装真实扩展局内可抽取的构筑方向，消除“抽到了却没装”的割裂感。
+        /// </summary>
+        public static bool IsPerkEligible(CityOverclockPerkId id, ForestSurvivalSim sim)
+        {
+            if (sim == null) return true;
+            switch (id)
+            {
+                case CityOverclockPerkId.OverclockSaws:
+                    return sim.EquippedSideWeapon != TruckSideWeaponType.None
+                        && sim.TruckSideWeaponLvs[(int)sim.EquippedSideWeapon] > 0;
+                case CityOverclockPerkId.MinefieldCarpet:
+                    return sim.EquippedRearGadget == TruckRearGadgetType.ProximityMine
+                        && sim.TruckRearMineLv > 0;
+                case CityOverclockPerkId.CoDriverAwaken:
+                    return sim.GetActiveCoDriverHero() != null;
+                default:
+                    return true;
+            }
+        }
+
+        /// <summary>统计当前因车库尚未装备对应配件而暂未进入局内池的芯片数（供面板引导提示）。</summary>
+        public static int CountLockedEquipmentPerks(ForestSurvivalSim sim)
+        {
+            if (sim == null) return 0;
+            int locked = 0;
+            for (int i = 0; i < AllPerks.Length; i++)
+            {
+                if (!IsPerkEligible((CityOverclockPerkId)i, sim)) locked++;
+            }
+            return locked;
+        }
+
+        /// <summary>按当前实装配件动态渲染芯片标题/文案/图标（如圆锯 vs 烈焰喷射器、副驾阵营）。</summary>
+        public static CityOverclockPerkDef GetDynamicDef(CityOverclockPerkId id, ForestSurvivalSim sim)
+        {
+            CityOverclockPerkDef baseDef = AllPerks[(int)id];
+            if (sim == null) return baseDef;
+
+            if (id == CityOverclockPerkId.OverclockSaws)
+            {
+                if (sim.EquippedSideWeapon == TruckSideWeaponType.Flamethrower)
+                {
+                    return new CityOverclockPerkDef
+                    {
+                        id = id,
+                        title = "超频侧舷烈焰",
+                        tag = "烈焰割草",
+                        desc = "已装烈焰喷射器伤害 +40%，扇形火焰半径扩大 22%（Lv.2 进化风暴烈焰）",
+                        iconKey = "mod_side_flame",
+                        rarity = baseDef.rarity,
+                    };
+                }
+                return new CityOverclockPerkDef
+                {
+                    id = id,
+                    title = "超频侧舷圆锯",
+                    tag = "近战割草",
+                    desc = "已装旋转圆锯伤害 +40%，切割半径扩大 22%（Lv.2 进化锯刃风暴）",
+                    iconKey = "mod_side_saw",
+                    rarity = baseDef.rarity,
+                };
+            }
+
+            if (id == CityOverclockPerkId.CoDriverAwaken)
+            {
+                HeroSpec co = sim.GetActiveCoDriverHero();
+                if (co != null)
+                {
+                    string facHint = co.faction == HeroFaction.IronGuard ? "铁壁死守驻圈免伤"
+                        : (co.faction == HeroFaction.ForestPact ? "巧手快搜与尾箱暴击" : "高能超频信标与攻速");
+                    return new CityOverclockPerkDef
+                    {
+                        id = id,
+                        title = $"副驾觉醒 · {co.name}",
+                        tag = "阵营联动",
+                        desc = $"副驾射速 +45%、主炮攻速 +14%，【{facHint}】增效至 1.35x/1.7x/2.0x",
+                        iconKey = baseDef.iconKey,
+                        rarity = baseDef.rarity,
+                    };
+                }
+            }
+            return baseDef;
+        }
+
         public float ApplyPerk(CityOverclockPerkId id)
         {
             int idx = (int)id;
@@ -187,74 +274,80 @@ namespace Mori.ForestSlice
                     turretDamageMul += 0.10f;
                     break;
                 case CityOverclockPerkId.HeavyApShells:
-                    turretDamageMul += 0.32f;
+                    turretDamageMul += 0.28f;
                     bonusTurretProjectiles += 1;
                     if (PerkLevels[idx] >= 2) superGatlingEvolved = true;
                     break;
                 case CityOverclockPerkId.RapidLoaderArm:
-                    scavengeSpeedMul += 0.35f;
-                    stageLockHealPct += 0.08f;
+                    scavengeSpeedMul += 0.28f;
+                    stageLockHealPct += 0.18f;
                     break;
                 case CityOverclockPerkId.NitroFlameWing:
-                    nitroCdMul *= 0.75f;
+                    nitroCdMul *= 0.82f;
                     nitroFlameTrail = true;
-                    ramDamageMul += 0.25f;
+                    ramDamageMul += 0.22f;
                     break;
                 case CityOverclockPerkId.OverclockSaws:
-                    sideWeaponDamageMul += 0.45f;
-                    sideWeaponRadiusMul += 0.28f;
+                    sideWeaponDamageMul += 0.40f;
+                    sideWeaponRadiusMul += 0.22f;
                     if (PerkLevels[idx] >= 2) superSawStormEvolved = true;
                     break;
                 case CityOverclockPerkId.OrbMastery:
-                    orbDurationMul += 0.40f;
-                    orbDamageMul += 0.35f;
+                    orbDurationMul += 0.35f;
+                    orbDamageMul += 0.32f;
                     orbBonusHealPct += 0.06f;
                     break;
                 case CityOverclockPerkId.FoldingCargoRack:
-                    cargoCapMul += 0.45f;
-                    magnetRadiusBonus += 2.2f;
-                    vaultCritBonus += 0.20f;
+                    cargoCapMul += 0.40f;
+                    magnetRadiusBonus += 2.0f;
+                    vaultCritBonus += 0.18f;
                     break;
                 case CityOverclockPerkId.NanoReactiveArmor:
-                    maxHpMul += 0.22f;
-                    bonusCollisionDr = Mathf.Min(0.45f, bonusCollisionDr + 0.15f);
-                    instantHealRatio = 0.38f;
+                    maxHpMul += 0.20f;
+                    bonusCollisionDr = Mathf.Min(0.42f, bonusCollisionDr + 0.14f);
+                    instantHealRatio = 0.35f;
                     break;
                 case CityOverclockPerkId.BarrelChainMaster:
                     barrelBonusOrb = true;
                     barrelPowerMul += 0.85f;
                     break;
                 case CityOverclockPerkId.CoDriverAwaken:
-                    coDriverRateMul += 0.50f;
-                    turretFireRateMul += 0.16f;
+                    coDriverRateMul += 0.45f;
+                    turretFireRateMul += 0.14f;
                     break;
                 case CityOverclockPerkId.CryoShrapnel:
                     cryoShotLevel++;
-                    turretFireRateMul += 0.12f;
+                    turretFireRateMul += 0.10f;
                     break;
                 case CityOverclockPerkId.MinefieldCarpet:
                     autoMineLevel++;
-                    ramDamageMul += 0.18f;
+                    ramDamageMul += 0.16f;
                     break;
             }
             return instantHealRatio;
         }
 
-        public CityOverclockPerkId[] RollThreeChoices(System.Random rng)
+        public CityOverclockPerkId[] RollThreeChoices(System.Random rng, ForestSurvivalSim sim = null)
         {
             var pool = new List<CityOverclockPerkId>(AllPerks.Length);
             for (int i = 0; i < AllPerks.Length; i++)
             {
-                if (PerkLevels[i] < 3)
-                    pool.Add((CityOverclockPerkId)i);
+                CityOverclockPerkId pid = (CityOverclockPerkId)i;
+                if (PerkLevels[i] < 3 && IsPerkEligible(pid, sim))
+                    pool.Add(pid);
             }
             if (pool.Count < 3)
             {
                 pool.Clear();
-                for (int i = 0; i < AllPerks.Length; i++) pool.Add((CityOverclockPerkId)i);
+                for (int i = 0; i < AllPerks.Length; i++)
+                {
+                    CityOverclockPerkId pid = (CityOverclockPerkId)i;
+                    if (IsPerkEligible(pid, sim)) pool.Add(pid);
+                }
             }
-            var picks = new CityOverclockPerkId[3];
-            for (int k = 0; k < 3; k++)
+            int pickCount = Mathf.Min(3, pool.Count);
+            var picks = new CityOverclockPerkId[pickCount];
+            for (int k = 0; k < pickCount; k++)
             {
                 int r = rng.Next(0, pool.Count);
                 picks[k] = pool[r];

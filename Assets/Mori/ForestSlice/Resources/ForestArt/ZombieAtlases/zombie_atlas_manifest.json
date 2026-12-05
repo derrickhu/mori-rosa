@@ -1,0 +1,25 @@
+{
+  "atlasSize": 2048,
+  "cellSize": 204,
+  "gridCols": 10,
+  "gridRows": 10,
+  "directions": 8,
+  "framesPerDir": 12,
+  "walkFrames": 6,
+  "attackFrames": 4,
+  "tumbleFrames": 2,
+  "roles": [
+    "zombie_shambler",
+    "zombie_runner",
+    "zombie_riot",
+    "zombie_boomer",
+    "zombie_boss"
+  ],
+  "pivotY": {
+    "zombie_shambler": 0.1988,
+    "zombie_runner": 0.2113,
+    "zombie_riot": 0.2031,
+    "zombie_boomer": 0.2153,
+    "zombie_boss": 0.2611
+  }
+}

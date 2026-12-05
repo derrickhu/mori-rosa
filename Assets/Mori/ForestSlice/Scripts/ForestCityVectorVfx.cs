@@ -882,34 +882,87 @@ namespace Mori.ForestSlice
         }
 
         // =====================================================================
-        // 4. 去光圈化高质感地面交互组件：
-        //    - IsoParkingBayWidget：平时 0 发光圈，入圈才亮【四角战术金属括号 + 车位矩形边线走线进度带】
+        // 4. 手绘美漫质感 2:1 地面交互组件：
+        //    - IsoParkingBayWidget：手绘铆钉钢角 + 做旧青白/红金斜纹装卸区贴花 + 4 盏 2.5D 立体便携战术信标灯桩（真实按 Y 深度穿插！）+ 柔和内框充能扫光与发光进圈边线
         //    - IsoHighwayChevronStrip：高速公路地面 3 组递进闪烁绿色导流箭头 `>>>` + 闸口边线读条
         // =====================================================================
         public sealed class IsoParkingBayWidget
         {
+            static Material _bayPadNormalMat;
+            static Material _bayPadVaultMat;
+
             public readonly Transform Root;
+            readonly bool _isExtractGate;
+            readonly bool _isVault;
+            readonly GameObject _padBaseGo;
+            readonly MeshRenderer _padBaseMr;
+            readonly GameObject _innerFillGo;
+            readonly Mesh _innerFillMesh;
+            readonly MeshRenderer _innerFillMr;
             readonly GameObject _bracketsGo;
+            readonly GameObject _beaconsRootGo;
+            readonly SpriteRenderer[] _pylonSrs = new SpriteRenderer[4];
+            readonly MeshRenderer[] _pylonHaloMrs = new MeshRenderer[4];
+            readonly Transform[] _pylonHaloTrs = new Transform[4];
             readonly LineRenderer _progLr;
             readonly LineRenderer _outlineShadowLr;
-            readonly Vector3[] _corners = new Vector3[5]; // 闭合矩形 4 顶点 (局部世界偏移)
+            readonly Vector3[] _corners = new Vector3[5]; // 闭合矩形 4 顶点 (局部世界偏移): N -> E -> S -> W -> N
             readonly float[] _edgeLens = new float[4];
             readonly float _totalPerim;
+            readonly float _uCenter, _vCenter, _halfU, _halfV;
+            readonly Vector2 _centerW;
+            readonly Color _accentCol;
+            readonly Vector3[] _fillVerts = new Vector3[4];
+            readonly Color[] _fillCols = new Color[4];
             float _lastProg = -1f;
+            bool _lastActive;
 
-            public IsoParkingBayWidget(Transform parent, string name, float uCenter, float vCenter, float halfU, float halfV, Color bracketCol, int stages, int sortingOrder)
+            static Material GetBayPadMaterial(bool isVault)
             {
-                Vector2 centerW = Iso(uCenter, vCenter);
+                if (isVault)
+                {
+                    if (_bayPadVaultMat != null && _bayPadVaultMat.mainTexture != null) return _bayPadVaultMat;
+                    Sprite sp = ForestArt.Get("city_scavenge_bay_vault", null);
+                    if (sp != null && sp.texture != null)
+                    {
+                        _bayPadVaultMat = new Material(GetSpriteShader()) { name = "CityScavengeBayVaultMat", mainTexture = sp.texture };
+                        return _bayPadVaultMat;
+                    }
+                }
+                else
+                {
+                    if (_bayPadNormalMat != null && _bayPadNormalMat.mainTexture != null) return _bayPadNormalMat;
+                    Sprite sp = ForestArt.Get("city_scavenge_bay_normal", null);
+                    if (sp != null && sp.texture != null)
+                    {
+                        _bayPadNormalMat = new Material(GetSpriteShader()) { name = "CityScavengeBayNormalMat", mainTexture = sp.texture };
+                        return _bayPadNormalMat;
+                    }
+                }
+                return GetSolidMaterial();
+            }
+
+            public IsoParkingBayWidget(Transform parent, string name, float uCenter, float vCenter, float halfU, float halfV, Color bracketCol, int stages, int sortingOrder, bool isExtractGate = false)
+            {
+                _isExtractGate = isExtractGate;
+                _isVault = !isExtractGate && (bracketCol.r > 0.85f && bracketCol.g < 0.45f);
+                _uCenter = uCenter;
+                _vCenter = vCenter;
+                _halfU = halfU;
+                _halfV = halfV;
+                _accentCol = bracketCol;
+                _centerW = Iso(uCenter, vCenter);
+
                 var rootGo = new GameObject(name);
                 rootGo.transform.SetParent(parent, false);
-                rootGo.transform.localPosition = centerW;
+                rootGo.transform.localPosition = _centerW;
                 Root = rootGo.transform;
 
                 // 顺时针四个等距车位角点（相对于 centerW）：北角 -> 东角 -> 南角 -> 西角
-                Vector2 cN = Iso(uCenter + halfU, vCenter + halfV) - centerW;
-                Vector2 cE = Iso(uCenter + halfU, vCenter - halfV) - centerW;
-                Vector2 cS = Iso(uCenter - halfU, vCenter - halfV) - centerW;
-                Vector2 cW = Iso(uCenter - halfU, vCenter + halfV) - centerW;
+                Vector2 cN = Iso(uCenter + halfU, vCenter + halfV) - _centerW;
+                Vector2 cE = Iso(uCenter + halfU, vCenter - halfV) - _centerW;
+                Vector2 cS = Iso(uCenter - halfU, vCenter - halfV) - _centerW;
+                Vector2 cW = Iso(uCenter - halfU, vCenter + halfV) - _centerW;
                 _corners[0] = new Vector3(cN.x, cN.y, 0f);
                 _corners[1] = new Vector3(cE.x, cE.y, 0f);
                 _corners[2] = new Vector3(cS.x, cS.y, 0f);
@@ -924,50 +977,151 @@ namespace Mori.ForestSlice
                 }
                 _totalPerim = Mathf.Max(0.1f, sum);
 
-                // 1. 四角漫画黑描边战术直角括号 `[ ]`（仅在战车驶入或有锁段进度时显露，平时 0 干扰！）
-                _bracketsGo = new GameObject("CornerBrackets");
-                _bracketsGo.transform.SetParent(Root, false);
-                var bMf = _bracketsGo.AddComponent<MeshFilter>();
-                var bMr = _bracketsGo.AddComponent<MeshRenderer>();
-                bMr.sharedMaterial = GetSolidMaterial();
-                bMr.sortingOrder = sortingOrder + 2;
-                bMf.sharedMesh = BuildCornerBracketsMesh(_corners, halfU, halfV, bracketCol, stages, _edgeLens, _totalPerim);
-                _bracketsGo.SetActive(false);
+                if (!isExtractGate)
+                {
+                    // 1. 细腻贴地软投影底（让钢板铆钉角自然压在沥青路面上，告别贴纸浮空感！）
+                    var shGo = new GameObject("BayAmbientShadow");
+                    shGo.transform.SetParent(Root, false);
+                    var shMf = shGo.AddComponent<MeshFilter>();
+                    var shMr = shGo.AddComponent<MeshRenderer>();
+                    shMr.sharedMaterial = GetSolidMaterial();
+                    shMr.sortingOrder = sortingOrder - 4;
+                    shMf.sharedMesh = BuildSingleIsoQuadMesh(uCenter, vCenter, halfU + 0.08f, halfV + 0.08f, _centerW, new Color(0.02f, 0.04f, 0.07f, 0.34f), transposeUv: false);
 
-                // 2. 矩形边线黑色衬底描边 + 金色顺时针走线灯带（紧贴地面喷漆车位框！）
-                var shGo = new GameObject("ProgOutline");
-                shGo.transform.SetParent(Root, false);
-                _outlineShadowLr = shGo.AddComponent<LineRenderer>();
-                ConfigureStripLr(_outlineShadowLr, 0.14f, new Color(0.08f, 0.07f, 0.06f, 0.92f), sortingOrder + 3);
+                    // 2. 高精手绘美漫战术装卸区贴花（自动按长轴对齐 UV，2:1 等距零拉伸！）
+                    Material padMat = GetBayPadMaterial(_isVault);
+                    bool transposeUv = !_isVault && (halfV > halfU);
+                    _padBaseGo = new GameObject("HandPaintedBayPad");
+                    _padBaseGo.transform.SetParent(Root, false);
+                    var pMf = _padBaseGo.AddComponent<MeshFilter>();
+                    _padBaseMr = _padBaseGo.AddComponent<MeshRenderer>();
+                    _padBaseMr.sharedMaterial = new Material(padMat);
+                    _padBaseMr.sortingOrder = sortingOrder - 2;
+                    pMf.sharedMesh = BuildSingleIsoQuadMesh(uCenter, vCenter, halfU, halfV, _centerW, Color.white, transposeUv);
+
+                    // 3. 框内柔和充能扫光层（严格收在手绘斜纹框内侧，不压盖精致钢角与边框！）
+                    _innerFillGo = new GameObject("InnerChargeFill");
+                    _innerFillGo.transform.SetParent(Root, false);
+                    var fMf = _innerFillGo.AddComponent<MeshFilter>();
+                    _innerFillMr = _innerFillGo.AddComponent<MeshRenderer>();
+                    _innerFillMr.sharedMaterial = GetAdditiveMaterial();
+                    _innerFillMr.sortingOrder = sortingOrder - 1;
+                    _innerFillMesh = new Mesh { name = "BayInnerChargeFill" };
+                    _innerFillMesh.vertices = _fillVerts;
+                    _innerFillMesh.colors = _fillCols;
+                    _innerFillMesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                    fMf.sharedMesh = _innerFillMesh;
+                    _innerFillGo.SetActive(false);
+
+                    // 4. 四角手绘立体便携战术信标灯桩（真实 2.5D 按 Y 排序穿插战车 + 柔和灯芯呼吸光晕！）
+                    Sprite pylonSp = ForestArt.Get("city_scavenge_pylon", null);
+                    if (pylonSp != null)
+                    {
+                        _beaconsRootGo = new GameObject("CornerPylonLanterns");
+                        _beaconsRootGo.transform.SetParent(Root, false);
+                        Color haloBase = _isVault
+                            ? new Color(1f, 0.36f, 0.24f, 0.52f)
+                            : new Color(0.24f, 0.96f, 0.80f, 0.48f);
+
+                        for (int i = 0; i < 4; i++)
+                        {
+                            // 灯桩精准落在外角钢板铆钉位上，自然呼应手绘钢角
+                            Vector3 localCorner = _corners[i] * 0.96f;
+                            Vector2 worldCorner = _centerW + (Vector2)localCorner;
+                            int pylonSort = Mathf.RoundToInt(-worldCorner.y * 100f);
+
+                            var postGo = new GameObject("Pylon_" + i);
+                            postGo.transform.SetParent(_beaconsRootGo.transform, false);
+                            postGo.transform.localPosition = localCorner;
+
+                            // 接地软影
+                            var baseSh = BuildSoftGlowEllipse(postGo.transform, "PylonShadow", 0.26f, 0.13f, new Color(0.02f, 0.03f, 0.06f, 0.58f), sortingOrder + 1, additive: false);
+                            baseSh.transform.localPosition = new Vector3(0.04f, -0.04f, 0f);
+
+                            // 手绘漫画灯桩本体
+                            var sprGo = new GameObject("Body");
+                            sprGo.transform.SetParent(postGo.transform, false);
+                            sprGo.transform.localPosition = new Vector3(0f, 0.20f, 0f);
+                            sprGo.transform.localScale = new Vector3(0.32f, 0.32f, 1f);
+                            var sr = sprGo.AddComponent<SpriteRenderer>();
+                            sr.sprite = pylonSp;
+                            sr.color = _isVault ? new Color(1f, 0.82f, 0.78f, 1f) : Color.white;
+                            sr.sortingOrder = pylonSort;
+                            _pylonSrs[i] = sr;
+
+                            // 玻璃灯罩柔光呼吸光晕（替代尖锐生硬的几何三角光柱！）
+                            var haloMr = BuildSoftGlowEllipse(postGo.transform, "LampHalo", 0.42f, 0.36f, haloBase, pylonSort + 2, additive: true);
+                            haloMr.transform.localPosition = new Vector3(0f, 0.24f, 0f);
+                            _pylonHaloMrs[i] = haloMr;
+                            _pylonHaloTrs[i] = haloMr.transform;
+                        }
+                    }
+                }
+                else
+                {
+                    // 撤离高速闸口沿用简洁绿色四角提示框
+                    _bracketsGo = new GameObject("CornerBrackets");
+                    _bracketsGo.transform.SetParent(Root, false);
+                    var bMf = _bracketsGo.AddComponent<MeshFilter>();
+                    var bMr = _bracketsGo.AddComponent<MeshRenderer>();
+                    bMr.sharedMaterial = GetSolidMaterial();
+                    bMr.sortingOrder = sortingOrder + 2;
+                    bMf.sharedMesh = BuildExtractGateBracketsMesh(_corners, halfU, halfV, bracketCol);
+                    _bracketsGo.SetActive(false);
+                }
+
+                // 5. 精致顺时针发光充能边线（仅进圈充能或回退时沿手绘钢框流光走线，不抢手绘边框风头！）
+                var shGoLr = new GameObject("ProgOutline");
+                shGoLr.transform.SetParent(Root, false);
+                _outlineShadowLr = shGoLr.AddComponent<LineRenderer>();
+                ConfigureStripLr(_outlineShadowLr, isExtractGate ? 0.14f : 0.115f, new Color(0.04f, 0.06f, 0.10f, 0.88f), sortingOrder + 3, additive: false);
                 _outlineShadowLr.positionCount = 0;
 
-                var prGo = new GameObject("ProgFillStrip");
-                prGo.transform.SetParent(Root, false);
-                _progLr = prGo.AddComponent<LineRenderer>();
-                ConfigureStripLr(_progLr, 0.085f, bracketCol, sortingOrder + 4);
+                var prGoLr = new GameObject("ProgFillStrip");
+                prGoLr.transform.SetParent(Root, false);
+                _progLr = prGoLr.AddComponent<LineRenderer>();
+                ConfigureStripLr(_progLr, isExtractGate ? 0.085f : 0.072f, bracketCol, sortingOrder + 4, additive: !isExtractGate);
                 _progLr.positionCount = 0;
             }
 
-            static void ConfigureStripLr(LineRenderer lr, float width, Color col, int sort)
+            static void ConfigureStripLr(LineRenderer lr, float width, Color col, int sort, bool additive)
             {
                 lr.useWorldSpace = false;
                 lr.loop = false;
-                lr.sharedMaterial = GetSolidMaterial();
+                lr.sharedMaterial = additive ? GetAdditiveMaterial() : GetSolidMaterial();
                 lr.sortingOrder = sort;
                 lr.startWidth = width;
                 lr.endWidth = width;
                 lr.startColor = col;
                 lr.endColor = col;
-                lr.numCornerVertices = 2;
-                lr.numCapVertices = 2;
+                lr.numCornerVertices = 3;
+                lr.numCapVertices = 3;
             }
 
-            static Mesh BuildCornerBracketsMesh(Vector3[] c, float halfU, float halfV, Color col, int stages, float[] edgeLens, float totalPerim)
+            static Mesh BuildSingleIsoQuadMesh(float uC, float vC, float halfU, float halfV, Vector2 centerW, Color col, bool transposeUv)
+            {
+                Vector2 p00 = Iso(uC - halfU, vC - halfV) - centerW;
+                Vector2 p10 = Iso(uC + halfU, vC - halfV) - centerW;
+                Vector2 p11 = Iso(uC + halfU, vC + halfV) - centerW;
+                Vector2 p01 = Iso(uC - halfU, vC + halfV) - centerW;
+
+                var m = new Mesh { name = "IsoTexturedBayQuad" };
+                m.vertices = new Vector3[] { p00, p10, p11, p01 };
+                m.uv = transposeUv
+                    ? new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0f) }
+                    : new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f) };
+                m.colors = new[] { col, col, col, col };
+                m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+                m.RecalculateBounds();
+                return m;
+            }
+
+            static Mesh BuildExtractGateBracketsMesh(Vector3[] c, float halfU, float halfV, Color col)
             {
                 var verts = new List<Vector3>(96);
                 var cols = new List<Color>(96);
                 var tris = new List<int>(144);
-                Color darkInk = new Color(0.08f, 0.07f, 0.06f, 0.95f);
+                Color darkInk = new Color(0.05f, 0.06f, 0.10f, 0.96f);
 
                 float armFracU = Mathf.Clamp(0.42f / Mathf.Max(0.5f, halfU * 2f), 0.14f, 0.28f);
                 float armFracV = Mathf.Clamp(0.42f / Mathf.Max(0.5f, halfV * 2f), 0.14f, 0.28f);
@@ -982,52 +1136,18 @@ namespace Mori.ForestSlice
                     Vector3 pA = Vector3.Lerp(cur, prev, fPrev);
                     Vector3 pB = Vector3.Lerp(cur, next, fNext);
 
-                    // 先画粗黑描边底，再画高亮金属战术角标
-                    AddThickSegment(verts, cols, tris, pA, cur, 0.13f, darkInk);
-                    AddThickSegment(verts, cols, tris, cur, pB, 0.13f, darkInk);
-                    AddThickSegment(verts, cols, tris, pA, cur, 0.075f, col);
-                    AddThickSegment(verts, cols, tris, cur, pB, 0.075f, col);
+                    AddThickSegment(verts, cols, tris, pA, cur, 0.14f, darkInk);
+                    AddThickSegment(verts, cols, tris, cur, pB, 0.14f, darkInk);
+                    AddThickSegment(verts, cols, tris, pA, cur, 0.08f, col);
+                    AddThickSegment(verts, cols, tris, cur, pB, 0.08f, col);
                 }
 
-                // 若有分段锁（stages == 3），在车位边线 33% / 66% 处画小巧白金刻度栓
-                if (stages > 1)
-                {
-                    Color tickCol = new Color(1f, 0.97f, 0.80f, 0.96f);
-                    for (int s = 1; s < stages; s++)
-                    {
-                        float targetDist = (s / (float)stages) * totalPerim;
-                        SamplePointAndNormalOnPerim(c, edgeLens, targetDist, out Vector3 pt, out Vector3 nrm);
-                        AddThickSegment(verts, cols, tris, pt - nrm * 0.14f, pt + nrm * 0.14f, 0.11f, darkInk);
-                        AddThickSegment(verts, cols, tris, pt - nrm * 0.11f, pt + nrm * 0.11f, 0.06f, tickCol);
-                    }
-                }
-
-                var m = new Mesh { name = "BayCornerBrackets" };
+                var m = new Mesh { name = "ExtractGateBrackets" };
                 m.SetVertices(verts);
                 m.SetColors(cols);
                 m.SetTriangles(tris, 0);
                 m.RecalculateBounds();
                 return m;
-            }
-
-            static void SamplePointAndNormalOnPerim(Vector3[] c, float[] edgeLens, float dist, out Vector3 pt, out Vector3 nrm)
-            {
-                float acc = 0f;
-                for (int i = 0; i < 4; i++)
-                {
-                    float len = edgeLens[i];
-                    if (dist <= acc + len || i == 3)
-                    {
-                        float t = len > 0.001f ? Mathf.Clamp01((dist - acc) / len) : 0f;
-                        pt = Vector3.Lerp(c[i], c[i + 1], t);
-                        Vector3 d = (c[i + 1] - c[i]).normalized;
-                        nrm = new Vector3(-d.y, d.x, 0f);
-                        return;
-                    }
-                    acc += len;
-                }
-                pt = c[0];
-                nrm = Vector3.up;
             }
 
             static void AddThickSegment(List<Vector3> verts, List<Color> cols, List<int> tris, Vector3 a, Vector3 b, float width, Color col)
@@ -1049,28 +1169,84 @@ namespace Mori.ForestSlice
             {
                 if (completed)
                 {
-                    if (_bracketsGo.activeSelf) _bracketsGo.SetActive(false);
-                    if (_progLr.positionCount != 0) { _progLr.positionCount = 0; _outlineShadowLr.positionCount = 0; }
+                    if (Root.gameObject.activeSelf) Root.gameObject.SetActive(false);
                     return;
                 }
-
-                bool showBrackets = activeInside || progress01 > 0.01f;
-                if (_bracketsGo.activeSelf != showBrackets)
-                    _bracketsGo.SetActive(showBrackets);
-
-                if (activeInside)
-                {
-                    float pulse = 1f + Mathf.Sin(Time.time * 8f) * 0.025f;
-                    _bracketsGo.transform.localScale = new Vector3(pulse, pulse, 1f);
-                }
-                else if (showBrackets)
-                {
-                    _bracketsGo.transform.localScale = Vector3.one;
-                }
+                if (!Root.gameObject.activeSelf) Root.gameObject.SetActive(true);
 
                 float p = Mathf.Clamp01(progress01);
-                if (Mathf.Abs(p - _lastProg) < 0.004f) return;
+
+                if (_isExtractGate)
+                {
+                    bool showB = activeInside || p > 0.01f;
+                    if (_bracketsGo != null && _bracketsGo.activeSelf != showB) _bracketsGo.SetActive(showB);
+                }
+                else
+                {
+                    // 1. 手绘装卸垫柔和呼吸明暗（待机自然融入路面，进圈搜刮整体微亮提神！）
+                    if (_padBaseMr != null && _padBaseMr.sharedMaterial != null)
+                    {
+                        float breath = activeInside
+                            ? (0.98f + Mathf.Sin(Time.time * 9f) * 0.04f)
+                            : (0.90f + Mathf.Sin(Time.time * 2.8f) * 0.04f);
+                        _padBaseMr.sharedMaterial.color = new Color(breath, breath, breath, 0.96f);
+                    }
+
+                    // 2. 四角立体信标灯桩玻璃光晕呼吸：待机柔和青绿/红金 -> 搜刮中暖金脉冲 -> 中途离开回退警示红！
+                    if (_beaconsRootGo != null)
+                    {
+                        bool draining = !activeInside && p > 0.01f;
+                        float haloScale = activeInside
+                            ? (1.28f + p * 0.36f + Mathf.Sin(Time.time * 12f) * 0.10f)
+                            : (draining ? (1.15f + Mathf.Sin(Time.time * 16f) * 0.14f) : (0.92f + Mathf.Sin(Time.time * 3.2f) * 0.10f));
+                        Color haloCol = draining
+                            ? new Color(1f, 0.24f, 0.18f, 0.78f)
+                            : (activeInside
+                                ? Color.Lerp(stripCol, new Color(1f, 0.96f, 0.78f, 1f), 0.35f) * new Color(1f, 1f, 1f, 0.82f)
+                                : (_isVault ? new Color(1f, 0.36f, 0.24f, 0.50f) : new Color(0.24f, 0.96f, 0.80f, 0.46f)));
+                        for (int i = 0; i < 4; i++)
+                        {
+                            if (_pylonHaloTrs[i] != null)
+                                _pylonHaloTrs[i].localScale = new Vector3(haloScale, haloScale, 1f);
+                            if (_pylonHaloMrs[i] != null && _pylonHaloMrs[i].sharedMaterial != null)
+                                _pylonHaloMrs[i].sharedMaterial.color = haloCol;
+                        }
+                    }
+
+                    // 3. 框内细腻柔和扫光充能填充（严格收在手绘斜纹框内侧！）
+                    if (_innerFillGo != null)
+                    {
+                        bool showFill = p > 0.008f;
+                        if (_innerFillGo.activeSelf != showFill) _innerFillGo.SetActive(showFill);
+                        if (showFill && (Mathf.Abs(p - _lastProg) >= 0.004f || activeInside != _lastActive))
+                        {
+                            bool longU = _halfU >= _halfV;
+                            float innerU = _halfU * 0.80f;
+                            float innerV = _halfV * 0.76f;
+                            float u0 = _uCenter - innerU;
+                            float u1 = longU ? Mathf.Lerp(u0, _uCenter + innerU, p) : (_uCenter + innerU);
+                            float v0 = _vCenter - innerV;
+                            float v1 = longU ? (_vCenter + innerV) : Mathf.Lerp(v0, _vCenter + innerV, p);
+                            _fillVerts[0] = Iso(u0, v0) - _centerW;
+                            _fillVerts[1] = Iso(u1, v0) - _centerW;
+                            _fillVerts[2] = Iso(u1, v1) - _centerW;
+                            _fillVerts[3] = Iso(u0, v1) - _centerW;
+                            Color cBack = new Color(stripCol.r, stripCol.g, stripCol.b, activeInside ? 0.14f : 0.12f);
+                            Color cLead = new Color(Mathf.Lerp(stripCol.r, 1f, 0.42f), Mathf.Lerp(stripCol.g, 1f, 0.42f), Mathf.Lerp(stripCol.b, 1f, 0.35f), activeInside ? 0.38f : 0.24f);
+                            _fillCols[0] = cBack;
+                            _fillCols[1] = longU ? cLead : cBack;
+                            _fillCols[2] = cLead;
+                            _fillCols[3] = longU ? cBack : cLead;
+                            _innerFillMesh.vertices = _fillVerts;
+                            _innerFillMesh.colors = _fillCols;
+                            _innerFillMesh.RecalculateBounds();
+                        }
+                    }
+                }
+
+                if (Mathf.Abs(p - _lastProg) < 0.004f && activeInside == _lastActive) return;
                 _lastProg = p;
+                _lastActive = activeInside;
 
                 if (p <= 0.006f)
                 {
@@ -1103,8 +1279,9 @@ namespace Mori.ForestSlice
                 _outlineShadowLr.positionCount = arr.Length;
                 _outlineShadowLr.SetPositions(arr);
 
+                Color brightStrip = Color.Lerp(stripCol, new Color(1f, 0.98f, 0.88f, 1f), 0.35f);
                 _progLr.startColor = stripCol;
-                _progLr.endColor = stripCol;
+                _progLr.endColor = brightStrip;
                 _progLr.positionCount = arr.Length;
                 _progLr.SetPositions(arr);
             }
@@ -1142,7 +1319,7 @@ namespace Mori.ForestSlice
 
                 // 进闸读条时才亮起的紧凑地面绿框走线
                 _gateBay = new IsoParkingBayWidget(parent, name + "_Bay", uCenter, vCenter, 1.85f, 1.85f,
-                    new Color(0.22f, 0.98f, 0.54f, 1f), 1, sortingOrder + 1);
+                    new Color(0.22f, 0.98f, 0.54f, 1f), 1, sortingOrder + 1, isExtractGate: true);
             }
 
             static Mesh BuildIsoChevronMesh(float dirU, float lenU, float halfSpanV, float thickU)

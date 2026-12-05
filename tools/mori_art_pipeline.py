@@ -145,30 +145,21 @@ def run_split_and_mat():
     # 单张立绘复制进 split
     shutil.copy2(RAW_DIR / "b0_hero_ironpot_sam.jpg", SPLIT_DIR / "hero_ironpot_sam.png")
 
-    # 3) 分模型批量 rembg（CPUExecutionProvider）
-    general_targets = building_names + prop_walker_names + ["hero_ironpot_sam"]
-    icon_targets = icon_names + dock_names
+    # 3) 全品类统一走 BiRefNet (birefnet-general + CPUExecutionProvider) 彻底杜绝白边
+    all_targets = [(n, 8) for n in (building_names + prop_walker_names + ["hero_ironpot_sam"])] + [
+        (n, 6) for n in (icon_names + dock_names)
+    ]
 
     t0 = time.time()
-    print("\nLoading birefnet-general session (CPUExecutionProvider)...", flush=True)
+    print("\nLoading birefnet-general session for all assets (CPUExecutionProvider)...", flush=True)
     sess_gen = new_session("birefnet-general", providers=["CPUExecutionProvider"])
-    for name in general_targets:
+    for name, pad in all_targets:
         inp = Image.open(SPLIT_DIR / f"{name}.png")
         out = remove(inp, session=sess_gen)
         out.save(NOBG_DIR / f"{name}.png", "PNG")
-        trimmed = clean_alpha_and_trim(out, padding=8)
+        trimmed = clean_alpha_and_trim(out, padding=pad)
         trimmed.save(FINAL_DIR / f"{name}.png", "PNG")
-        print(f"  [birefnet] {name}.png -> {trimmed.size[0]}x{trimmed.size[1]}", flush=True)
-
-    print("\nLoading isnet-anime session for icons (CPUExecutionProvider)...", flush=True)
-    sess_ico = new_session("isnet-anime", providers=["CPUExecutionProvider"])
-    for name in icon_targets:
-        inp = Image.open(SPLIT_DIR / f"{name}.png")
-        out = remove(inp, session=sess_ico)
-        out.save(NOBG_DIR / f"{name}.png", "PNG")
-        trimmed = clean_alpha_and_trim(out, padding=6)
-        trimmed.save(FINAL_DIR / f"{name}.png", "PNG")
-        print(f"  [isnet-anime] {name}.png -> {trimmed.size[0]}x{trimmed.size[1]}", flush=True)
+        print(f"  [birefnet-general] {name}.png -> {trimmed.size[0]}x{trimmed.size[1]}", flush=True)
 
     print(f"\nSplit & Matting complete in {time.time() - t0:.1f}s!", flush=True)
 

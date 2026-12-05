@@ -137,13 +137,13 @@ namespace Mori.ForestSlice.EditorTools
                 return;
             }
 
-            if (key == "trees_atlas" || key.Contains("_puppet_atlas") || key.Contains("_turntable"))
+            if (key == "trees_atlas" || key.Contains("_puppet_atlas") || key.Contains("_turntable") || key.Contains("_8dir_atlas"))
             {
                 imp.npotScale = TextureImporterNPOTScale.None;
                 imp.textureType = TextureImporterType.Default;
                 imp.wrapMode = TextureWrapMode.Clamp;
                 imp.alphaIsTransparency = true;
-                ApplyWeixinCompression(imp, key, (key == "trees_atlas" || key.Contains("_turntable")) ? 2048 : 1024);
+                ApplyWeixinCompression(imp, key, (key == "trees_atlas" || key.Contains("_turntable") || key.Contains("_8dir_atlas")) ? 2048 : 1024);
                 return;
             }
 
@@ -218,7 +218,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.Contains("_puppet_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
+            bool highDetail = key == "battle_arena_bg" || key == "city_road_cross_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;

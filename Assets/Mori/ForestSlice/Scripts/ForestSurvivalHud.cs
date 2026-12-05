@@ -483,6 +483,7 @@ namespace Mori.ForestSlice
             _cityArena.OnStreetPickup += EnqueueCityLootFeed;
             _cityArena.OnCargoFullSettlement += ShowCityLootSettlement;
             _cityArena.OnCityDamageNumber += SpawnFloatingDamageNumber;
+            _cityArena.OnCityHealNumber += SpawnFloatingHealNumber;
             _cityArena.OnCityToast += ShowCityTopRibbon;
             _cityArena.OnOverclockChoicesReady += ShowCityOverclockModal;
 
@@ -1828,6 +1829,21 @@ namespace Mori.ForestSlice
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(180f, 44f));
             Color col = isCrit ? new Color32(255, 214, 62, 255) : new Color32(255, 248, 236, 255);
             TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, isCrit ? $"暴击 -{dmg}" : $"-{dmg}", isCrit ? 28 : 22, col, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
+            txt.raycastTarget = false;
+            _dmgPopups.Add(new DamagePopupItem { rt = rt, txt = txt, startPos = cp, age = 0f });
+        }
+
+        void SpawnFloatingHealNumber(Vector3 worldPos, int heal)
+        {
+            if (heal <= 0 || _dmgPopups.Count > 28) return;
+            Vector2 cp = WorldToCanvas(worldPos);
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            RectTransform rt = ForestUiWidgets.MakeRect("HealNum", fxParent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(210f, 44f));
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, $"+{heal} 装甲", 25, new Color32(78, 255, 146, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             txt.enableWordWrapping = false;
             txt.overflowMode = TextOverflowModes.Overflow;
