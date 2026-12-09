@@ -277,9 +277,7 @@ namespace Mori.ForestSlice
 
         static bool HasRawForestArtAsset(string key)
         {
-            if (string.IsNullOrEmpty(key)) return false;
-            return Resources.Load<Sprite>("ForestArt/" + key) != null ||
-                   Resources.Load<Texture2D>("ForestArt/" + key) != null;
+            return ForestArt.Has(key);
         }
 
         static void SetOutlineEnabled(TextMeshProUGUI txt, bool enabled)

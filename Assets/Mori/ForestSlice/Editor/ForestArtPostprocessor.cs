@@ -14,6 +14,7 @@ namespace Mori.ForestSlice.EditorTools
     public sealed class ForestArtPostprocessor : AssetPostprocessor
     {
         const string Root = "Assets/Mori/ForestSlice/Resources/ForestArt/";
+        const string AtlasSourcesRoot = "Assets/Mori/ForestSlice/AtlasSources/";
         const string ModelsRoot = "Assets/Mori/ForestSlice/Resources/Models/";
         const string AudioRoot = "Assets/Mori/ForestSlice/Resources/Audio/";
         const string DefaultAppIconPath = "Assets/Mori/AppIcon/app_icon_hoarder_512.png";
@@ -120,6 +121,7 @@ namespace Mori.ForestSlice.EditorTools
             if (assetPath.StartsWith(ModelsRoot))
             {
                 string mKey = Path.GetFileNameWithoutExtension(assetPath);
+                int modelMaxSz = mKey.StartsWith("truck_") ? 1024 : 512;
                 var mImp = (TextureImporter)assetImporter;
                 mImp.textureType = TextureImporterType.Default;
                 mImp.mipmapEnabled = false;
@@ -127,11 +129,11 @@ namespace Mori.ForestSlice.EditorTools
                 mImp.wrapMode = TextureWrapMode.Clamp;
                 mImp.alphaSource = TextureImporterAlphaSource.FromInput;
                 mImp.alphaIsTransparency = false;
-                mImp.maxTextureSize = 2048;
-                ApplyWeixinCompression(mImp, mKey, 2048);
+                mImp.maxTextureSize = modelMaxSz;
+                ApplyWeixinCompression(mImp, mKey, modelMaxSz);
                 return;
             }
-            if (!assetPath.StartsWith(Root)) return;
+            if (!assetPath.StartsWith(Root) && !assetPath.StartsWith(AtlasSourcesRoot)) return;
             string key = Path.GetFileNameWithoutExtension(assetPath);
             var imp = (TextureImporter)assetImporter;
             imp.mipmapEnabled = false;
@@ -145,7 +147,7 @@ namespace Mori.ForestSlice.EditorTools
                 imp.textureType = TextureImporterType.Default;
                 imp.wrapMode = TextureWrapMode.Repeat;
                 imp.alphaIsTransparency = false;
-                ApplyWeixinCompression(imp, key, 512);
+                ApplyWeixinCompression(imp, key, (key == "city_asphalt_tile" || key == "city_concrete_tile") ? 1024 : 512);
                 return;
             }
 
@@ -199,9 +201,9 @@ namespace Mori.ForestSlice.EditorTools
         public static bool IsAtlasPackedKey(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
-            if (key.EndsWith("_tile") || key.Contains("_atlas") || key.Contains("_turntable") || key.StartsWith("anim_")
+            if (key.EndsWith("_tile") || key.EndsWith("_albedo") || key.Contains("_atlas") || key.Contains("_turntable") || key.StartsWith("anim_")
                 || key.StartsWith("fullbody_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_")
-                || key.StartsWith("city_") || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg" || key == "uikit_hud_bottom_dock"
+                || key.StartsWith("city_") || key.StartsWith("bp_") || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg" || key == "uikit_hud_bottom_dock"
                 || key == "uikit_top_cap_aqua" || key == "uikit_header_bag"
                 || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "crisis_horde_bg")
                 return false;
@@ -211,7 +213,7 @@ namespace Mori.ForestSlice.EditorTools
                 || key.StartsWith("orb_") || key.StartsWith("rec_") || key == "btn_back_red"
                 || key.StartsWith("bust_") || key.StartsWith("mod_") || key.StartsWith("truck_"))
                 return true;
-            if (key.StartsWith("vfx_") || key.StartsWith("proj_") || key.StartsWith("bp_"))
+            if (key.StartsWith("vfx_") || key.StartsWith("proj_"))
                 return true;
 
             return key.StartsWith("villager_") || key.StartsWith("camp_") || key.StartsWith("tuft_")

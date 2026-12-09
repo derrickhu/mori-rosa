@@ -421,7 +421,7 @@ namespace Mori.ForestSlice
         {
             PuppetRigProfile p = GetProfile(characterId);
             OutfitTierDef t = p.GetTier(tier);
-            if (t != null && Resources.Load<Texture2D>("ForestArt/" + t.bustKey) != null)
+            if (t != null && ForestArt.Has(t.bustKey))
                 return t.bustKey;
             OutfitTierDef baseDef = p.GetTier(OutfitTier.Refugee);
             return baseDef != null ? baseDef.bustKey : "bust_leader";
@@ -441,7 +441,7 @@ namespace Mori.ForestSlice
             {
                 string suffix = tier == OutfitTier.Armored ? "_t2" : "_t1";
                 string tieredKey = baseKey + suffix;
-                if (Resources.Load<Texture2D>("ForestArt/" + tieredKey) != null)
+                if (ForestArt.Has(tieredKey))
                     return tieredKey;
             }
             return baseKey;
@@ -702,13 +702,13 @@ namespace Mori.ForestSlice
 
             OutfitTierDef t = Profile.GetTier(tier);
             Sprite chestOv = (t != null && !string.IsNullOrEmpty(t.armorChestOverlayKey))
-                ? Resources.Load<Sprite>("ForestArt/" + t.armorChestOverlayKey)
+                ? ForestArt.Get(t.armorChestOverlayKey, null)
                 : null;
             Sprite headOv = (t != null && !string.IsNullOrEmpty(t.headgearOverlayKey))
-                ? Resources.Load<Sprite>("ForestArt/" + t.headgearOverlayKey)
+                ? ForestArt.Get(t.headgearOverlayKey, null)
                 : null;
             Sprite toolOv = (t != null && !string.IsNullOrEmpty(t.toolOverrideKey))
-                ? Resources.Load<Sprite>("ForestArt/" + t.toolOverrideKey)
+                ? ForestArt.Get(t.toolOverrideKey, null)
                 : null;
 
             OverrideGearSlots(armorChest: chestOv, headgear: headOv, tool: toolOv);

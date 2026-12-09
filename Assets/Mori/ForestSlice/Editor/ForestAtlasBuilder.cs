@@ -14,8 +14,10 @@ namespace Mori.ForestSlice.Editor
     /// </summary>
     public static class ForestAtlasBuilder
     {
-        const string AtlasDir = "Assets/Mori/ForestSlice/Atlases";
-        const string ArtDir = "Assets/Mori/ForestSlice/Resources/ForestArt";
+        const string AtlasDir = "Assets/Mori/ForestSlice/Resources/Atlases";
+        const string LegacyAtlasDir = "Assets/Mori/ForestSlice/Atlases";
+        const string ResourcesArtDir = "Assets/Mori/ForestSlice/Resources/ForestArt";
+        const string AtlasSourcesDir = "Assets/Mori/ForestSlice/AtlasSources";
 
         [MenuItem("Mori/Build/Rebuild 4 SpriteAtlases")]
         public static void RebuildAllMenu()
@@ -29,11 +31,52 @@ namespace Mori.ForestSlice.Editor
             if (EditorSettings.spritePackerMode != SpritePackerMode.AlwaysOnAtlas)
                 EditorSettings.spritePackerMode = SpritePackerMode.AlwaysOnAtlas;
 
-            if (!Directory.Exists(AtlasDir))
-                Directory.CreateDirectory(AtlasDir);
+            EnsureAssetFolder(AtlasDir);
+            EnsureAssetFolder(AtlasSourcesDir);
 
-            string[] allFiles = Directory.Exists(ArtDir)
-                ? Directory.GetFiles(ArtDir, "*.png", SearchOption.TopDirectoryOnly)
+            // 清理旧路径下的重复 SpriteAtlas，防止两份图集同时打进微信 data.bin！
+            if (AssetDatabase.IsValidFolder(LegacyAtlasDir))
+            {
+                AssetDatabase.DeleteAsset(LegacyAtlasDir);
+            }
+
+            // 将已进图集的源图移出 Resources/ForestArt -> AtlasSources（保持原始未压缩源图，零画质损失，立省 75MB 重复 RGBA32 体积！）
+            int movedOut = 0;
+            if (Directory.Exists(ResourcesArtDir))
+            {
+                string[] resFiles = Directory.GetFiles(ResourcesArtDir, "*.png", SearchOption.TopDirectoryOnly);
+                if (resFiles.Length > 0)
+                {
+                    AssetDatabase.StartAssetEditing();
+                    try
+                    {
+                        foreach (string fullPath in resFiles)
+                        {
+                            string key = Path.GetFileNameWithoutExtension(fullPath);
+                            if (!Mori.ForestSlice.EditorTools.ForestArtPostprocessor.IsAtlasPackedKey(key))
+                                continue;
+                            string srcAsset = fullPath.Replace("\\", "/");
+                            string dstAsset = AtlasSourcesDir + "/" + Path.GetFileName(fullPath);
+                            if (File.Exists(dstAsset))
+                                AssetDatabase.DeleteAsset(dstAsset);
+                            string err = AssetDatabase.MoveAsset(srcAsset, dstAsset);
+                            if (string.IsNullOrEmpty(err))
+                                movedOut++;
+                            else
+                                Debug.LogWarning($"[ForestAtlasBuilder] MoveAsset failed {srcAsset} -> {dstAsset}: {err}");
+                        }
+                    }
+                    finally
+                    {
+                        AssetDatabase.StopAssetEditing();
+                    }
+                    if (movedOut > 0)
+                        AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                }
+            }
+
+            string[] allFiles = Directory.Exists(AtlasSourcesDir)
+                ? Directory.GetFiles(AtlasSourcesDir, "*.png", SearchOption.TopDirectoryOnly)
                 : new string[0];
 
             var uiKit = new List<Object>();
@@ -71,7 +114,7 @@ namespace Mori.ForestSlice.Editor
                          || fileName.StartsWith("bust_") || fileName.StartsWith("mod_")
                          || fileName.StartsWith("truck_"))
                     uiIcons.Add(sp);
-                else if (fileName.StartsWith("vfx_") || fileName.StartsWith("proj_") || fileName.StartsWith("bp_"))
+                else if (fileName.StartsWith("vfx_") || fileName.StartsWith("proj_"))
                     combatVfx.Add(sp);
                 else
                     campWorld.Add(sp);
@@ -86,7 +129,7 @@ namespace Mori.ForestSlice.Editor
             SpriteAtlasUtility.PackAllAtlases(EditorUserBuildSettings.activeBuildTarget);
             AssetDatabase.Refresh();
 
-            return $"ATLASES_PACKED: UiKit={uiKit.Count}, UiIcons={uiIcons.Count}, CampWorld={campWorld.Count}, CombatVfx={combatVfx.Count}";
+            return $"ATLASES_PACKED: moved={movedOut}, UiKit={uiKit.Count}, UiIcons={uiIcons.Count}, CampWorld={campWorld.Count}, CombatVfx={combatVfx.Count}";
         }
 
         static void CreateOrUpdateAtlas(string atlasName, List<Object> packables, int padding, bool highQualityUi)
@@ -130,6 +173,21 @@ namespace Mori.ForestSlice.Editor
             ApplyPlatformSettings(atlas, "WeixinMiniGame", highQualityUi);
 
             EditorUtility.SetDirty(atlas);
+        }
+
+        static void EnsureAssetFolder(string assetPath)
+        {
+            string norm = assetPath.Replace("\\", "/").TrimEnd('/');
+            if (AssetDatabase.IsValidFolder(norm)) return;
+            int slash = norm.LastIndexOf('/');
+            if (slash > 0)
+            {
+                string parent = norm.Substring(0, slash);
+                string leaf = norm.Substring(slash + 1);
+                EnsureAssetFolder(parent);
+                if (!AssetDatabase.IsValidFolder(norm))
+                    AssetDatabase.CreateFolder(parent, leaf);
+            }
         }
 
         static void ApplyPlatformSettings(SpriteAtlas atlas, string platformName, bool highQualityUi)

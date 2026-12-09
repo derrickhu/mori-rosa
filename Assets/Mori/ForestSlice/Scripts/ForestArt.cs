@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.U2D;
 
 namespace Mori.ForestSlice
 {
@@ -11,20 +12,70 @@ namespace Mori.ForestSlice
     public static class ForestArt
     {
         public const float PPU = 256f;
-        static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>();
+        static readonly Dictionary<string, Sprite> Cache = new Dictionary<string, Sprite>(512);
+        static SpriteAtlas[] _atlases;
+        static bool _atlasesLoaded;
         static Sprite[] _litTrees;
         static Sprite[] _deepTrees;
         static Sprite _treeShadow;
         static Texture2D _cachedAtlasTex;
 
-        public static bool Has(string key) => Resources.Load<Texture2D>("ForestArt/" + key) != null;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            Cache.Clear();
+            _atlases = null;
+            _atlasesLoaded = false;
+            _litTrees = null;
+            _deepTrees = null;
+            _treeShadow = null;
+            _cachedAtlasTex = null;
+        }
+
+        static void EnsureAtlasesLoaded()
+        {
+            if (_atlasesLoaded) return;
+            _atlasesLoaded = true;
+            _atlases = Resources.LoadAll<SpriteAtlas>("Atlases");
+        }
+
+        static Sprite TryLoadFromSpriteAtlases(string key)
+        {
+            if (string.IsNullOrEmpty(key) || key.IndexOf('/') >= 0) return null;
+            EnsureAtlasesLoaded();
+            if (_atlases == null || _atlases.Length == 0) return null;
+            for (int i = 0; i < _atlases.Length; i++)
+            {
+                SpriteAtlas a = _atlases[i];
+                if (a == null) continue;
+                Sprite s = a.GetSprite(key);
+                if (s != null) return s;
+            }
+            return null;
+        }
+
+        public static bool Has(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return false;
+            if (Cache.TryGetValue(key, out Sprite cached) && cached != null) return true;
+            Sprite fromAtlas = TryLoadFromSpriteAtlases(key);
+            if (fromAtlas != null)
+            {
+                Cache[key] = fromAtlas;
+                return true;
+            }
+            return Resources.Load<Sprite>("ForestArt/" + key) != null
+                || Resources.Load<Texture2D>("ForestArt/" + key) != null;
+        }
 
         public static Sprite Get(string key, Func<Sprite> fallback)
         {
+            if (string.IsNullOrEmpty(key)) return fallback != null ? fallback() : null;
             if (Cache.TryGetValue(key, out Sprite s) && s != null) return s;
-            s = Resources.Load<Sprite>("ForestArt/" + key);
+            s = TryLoadFromSpriteAtlases(key);
+            if (s == null) s = Resources.Load<Sprite>("ForestArt/" + key);
             if (s == null && fallback != null) s = fallback();
-            Cache[key] = s;
+            if (s != null) Cache[key] = s;
             return s;
         }
 
@@ -40,7 +91,7 @@ namespace Mori.ForestSlice
             var list = new List<Sprite>();
             for (int i = 0; i < max; i++)
             {
-                Sprite s = Resources.Load<Sprite>("ForestArt/" + prefix + i);
+                Sprite s = Get(prefix + i, null);
                 if (s != null) list.Add(s);
             }
             return list.Count > 0 ? list.ToArray() : null;

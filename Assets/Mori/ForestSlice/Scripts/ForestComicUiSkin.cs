@@ -214,7 +214,7 @@ namespace Mori.ForestSlice
 
         static Sprite LoadUiKitOr(string key, Func<Sprite> fallback)
         {
-            Sprite sp = Resources.Load<Sprite>("ForestArt/" + key);
+            Sprite sp = ForestArt.Get(key, null);
             return sp != null ? sp : fallback();
         }
 
@@ -545,7 +545,7 @@ namespace Mori.ForestSlice
         {
             if (string.IsNullOrEmpty(key)) return null;
             if (UiSpriteCache.TryGetValue(key, out Sprite cached) && cached != null) return cached;
-            Sprite s = Resources.Load<Sprite>("ForestArt/" + key);
+            Sprite s = ForestArt.Get(key, null);
             if (s == null)
             {
                 Texture2D t = Resources.Load<Texture2D>("ForestArt/" + key);

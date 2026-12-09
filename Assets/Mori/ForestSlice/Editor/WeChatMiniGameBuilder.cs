@@ -75,9 +75,9 @@ namespace Mori.ForestSlice.EditorTools
                     AssetDatabase.ImportAsset(CoverPath, ImportAssetOptions.ForceSynchronousImport);
                 if (File.Exists(AppIconPath))
                     AssetDatabase.ImportAsset(AppIconPath, ImportAssetOptions.ForceSynchronousImport);
+                Mori.ForestSlice.Editor.ForestAtlasBuilder.RebuildAll();
                 EnsureWeixinTextureCompression();
                 ForestTmpFontBaker.VerifyShaderIncluded();
-                Mori.ForestSlice.Editor.ForestAtlasBuilder.RebuildAll();
 
                 // 1. 确保默认场景存在且作为唯一打包首场景
                 if (!File.Exists(ScenePath))
@@ -146,6 +146,7 @@ namespace Mori.ForestSlice.EditorTools
                         if (Directory.Exists(Path.GetDirectoryName(rootBg))) File.Copy(CoverPath, rootBg, true);
                     }
                     EnsureExportedAppId(Path.Combine(dstPath, "minigame"));
+                    VerifyWeChatDataNativeBufferLimit(Path.Combine(dstPath, "minigame"));
                 }
                 bool uploaded = err == WXConvertCore.WXExportError.SUCCEED && UploadDataPackageToCdn(projectRoot);
                 string msg = $"RESULT={err}\nCDN_UPLOADED={uploaded}\nCDN={DefaultCdnUrl}\nDST={dstPath}\nTIME={DateTime.Now:O}\n";
@@ -157,6 +158,35 @@ namespace Mori.ForestSlice.EditorTools
                 string errText = $"EXCEPTION={ex}\n";
                 File.WriteAllText(ResultPath, errText);
                 Debug.LogException(ex);
+                if (Application.isBatchMode) throw;
+            }
+        }
+
+        const long MaxSafeWeChatDataBytes = 96L * 1024L * 1024L; // 96 MB safety rail below WeChat's 100 MB (104,857,600 B) readCompressedFile Native Buffer hard limit
+
+        static void VerifyWeChatDataNativeBufferLimit(string minigameRoot)
+        {
+            string kitCfg = Path.Combine(minigameRoot, "wx-game-kit", "config.json");
+            long fileSize = -1;
+            if (File.Exists(kitCfg))
+            {
+                string txt = File.ReadAllText(kitCfg);
+                var m = System.Text.RegularExpressions.Regex.Match(txt, "\"fileSize\"\\s*:\\s*(\\d+)");
+                if (m.Success) long.TryParse(m.Groups[1].Value, out fileSize);
+            }
+            if (fileSize <= 0)
+            {
+                Debug.LogWarning("[WeChatMiniGameBuilder] Could not parse launch.data.fileSize from wx-game-kit/config.json; skipping Native Buffer ceiling check.");
+                return;
+            }
+            double mb = fileSize / (1024.0 * 1024.0);
+            Debug.Log($"[WeChatMiniGameBuilder] WeChat uncompressed data.bin size = {mb:F2} MB ({fileSize:N0} bytes; hard limit = 100.00 MB, guard = 96.00 MB).");
+            if (fileSize >= MaxSafeWeChatDataBytes)
+            {
+                throw new InvalidOperationException(
+                    $"[FAIL-CLOSED] WeChat uncompressed data.bin is {mb:F2} MB ({fileSize:N0} bytes) >= 96 MB safety limit! " +
+                    "WeChat wx.getFileSystemManager().readCompressedFile fails on real devices above 100 MB with 'native buffer exceed size limit'. " +
+                    "Audit Editor build log textures / Resources/ bloat before shipping.");
             }
         }
 
@@ -226,26 +256,30 @@ namespace Mori.ForestSlice.EditorTools
             {
                 string path = AssetDatabase.GUIDToAssetPath(guids[i]);
                 if (path.StartsWith("Assets/Mori/AppIcon/")) continue;
+                if (path.StartsWith("Assets/Mori/ForestSlice/AtlasSources/")) continue;
                 var imp = AssetImporter.GetAtPath(path) as TextureImporter;
                 if (imp == null) continue;
                 string key = Path.GetFileNameWithoutExtension(path);
-                if (ForestArtPostprocessor.IsAtlasPackedKey(key)) continue;
+                bool isModelAlbedo = path.StartsWith("Assets/Mori/ForestSlice/Resources/Models/") || key.EndsWith("_albedo");
+                if (!isModelAlbedo && ForestArtPostprocessor.IsAtlasPackedKey(key)) continue;
                 bool isAnimStrip = key.StartsWith("anim_");
                 bool isPuppetAtlas = key.Contains("_puppet_atlas");
                 bool is8DirAtlas = key.Contains("_8dir_atlas");
                 bool isFullBody = key.StartsWith("fullbody_");
-                bool isModelAlbedo = path.StartsWith("Assets/Mori/ForestSlice/Resources/Models/") || key.EndsWith("_albedo");
                 bool useUiMipmaps = isFullBody || key.StartsWith("bust_");
                 int maxSz = (key == "trees_atlas" || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag" || key == "ww_hero_cabin_bg" || isAnimStrip || is8DirAtlas)
                     ? 2048
-                    : ((key == "uikit_sheet_broken_paper" || isModelAlbedo) ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512)));
-                bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
+                    : (isModelAlbedo
+                        ? (key.StartsWith("truck_") ? 1024 : 512)
+                        : ((key == "uikit_sheet_broken_paper" || key == "city_asphalt_tile" || key == "city_concrete_tile") ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512))));
+                bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
                 TextureImporterFormat targetFmt = highDetail ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
                 int targetQuality = highDetail ? 100 : 80;
                 var ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
                 bool needNpotFix = (isAnimStrip || isPuppetAtlas || is8DirAtlas) && (imp.npotScale != TextureImporterNPOTScale.None || imp.mipmapEnabled);
                 bool needMipFix = useUiMipmaps && (!imp.mipmapEnabled || imp.filterMode != FilterMode.Trilinear);
-                if (needNpotFix || needMipFix || !ps.overridden || ps.format != targetFmt || ps.maxTextureSize != maxSz || ps.compressionQuality != targetQuality || ps.crunchedCompression)
+                bool needModelAlphaFix = isModelAlbedo && (imp.alphaSource != TextureImporterAlphaSource.FromInput || imp.alphaIsTransparency || imp.maxTextureSize != maxSz);
+                if (needNpotFix || needMipFix || needModelAlphaFix || !ps.overridden || ps.format != targetFmt || ps.maxTextureSize != maxSz || ps.compressionQuality != targetQuality || ps.crunchedCompression)
                 {
                     if (needNpotFix)
                     {
@@ -254,6 +288,12 @@ namespace Mori.ForestSlice.EditorTools
                         imp.wrapMode = TextureWrapMode.Clamp;
                         imp.filterMode = FilterMode.Bilinear;
                         imp.maxTextureSize = 2048;
+                    }
+                    if (needModelAlphaFix)
+                    {
+                        imp.alphaSource = TextureImporterAlphaSource.FromInput;
+                        imp.alphaIsTransparency = false;
+                        imp.maxTextureSize = maxSz;
                     }
                     if (useUiMipmaps)
                     {
