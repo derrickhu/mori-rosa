@@ -193,6 +193,9 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _wwHdSkillLockOverlayTxts = new TextMeshProUGUI[4];
         readonly GameObject[] _wwHdSkillUpgradeDots = new GameObject[4];
         TextMeshProUGUI _wwHdCampSpecBriefTxt;
+        TextMeshProUGUI _wwHdSkillBriefTitleTxt;
+        TextMeshProUGUI _wwHdSkillBriefDescTxt;
+        TextMeshProUGUI _wwHdRoleSpecCardTxt;
         Button _wwHdLvUpMainBtn;
         ComicButtonFeedback _wwHdLvUpFeedback;
         Image _wwHdLvUpMainBtnImg, _wwHdLvUpCostIco;
@@ -585,43 +588,47 @@ namespace Mori.ForestSlice
             // -----------------------------------------------------------------
             _haDelegationPage = ForestUiWidgets.Stretch("DelegationDrawerPage", rootRt).gameObject;
 
-            Image topCampMask = MakeImg("UpperCampClickDismiss", _haDelegationPage.transform, null, new Color(0.05f, 0.07f, 0.16f, 0.22f),
+            Image topCampMask = MakeImg("UpperCampClickDismiss", _haDelegationPage.transform, null, new Color(0f, 0f, 0f, 0f),
                 new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, -900f), true);
             topCampMask.gameObject.AddComponent<Button>().onClick.AddListener(CloseAllModals);
 
             Image bannerPill = MakeImg("DelUpdateBanner", _haDelegationPage.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -316f), new Vector2(476f, 52f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -316f), new Vector2(496f, 56f), false);
             _wwDelUpdateBannerGo = bannerPill.gameObject;
             _wwDelUpdateBannerCg = bannerPill.gameObject.AddComponent<CanvasGroup>();
             _wwDelUpdateBannerCg.blocksRaycasts = false;
-            _wwDelUpdateBannerTxt = MakeText("Txt", bannerPill.transform, "委任增益已更新！", 20, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f), outline: true);
+            _wwDelUpdateBannerTxt = MakeText("Txt", bannerPill.transform, "委任增益已更新！", 22, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-24f, 0f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_wwDelUpdateBannerTxt);
             _wwDelUpdateBannerGo.SetActive(false);
 
-            Image drawerShell = MakeImg("DrawerShell", _haDelegationPage.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 900f + _bottomSafePad), true);
+            Image drawerShell = MakeImg("DrawerShell", _haDelegationPage.transform, ForestComicUiSkin.AquaAirySheet, Color.white,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 906f + _bottomSafePad), true);
             _haDelDrawerRt = drawerShell.rectTransform;
+            BwMountAiryFooterTint(drawerShell.transform, 104f + _bottomSafePad);
+            ForestUiWidgets.MountShapedTopCap(drawerShell.transform, widthExtra: 12f, capHeight: 128f, riseAboveTop: 48f, ribbonTag: "营地委任");
 
-            Button delInfoBtn = MakeBtn("BtnDelInfo", drawerShell.transform, ForestComicUiSkin.WwTabIdle, "i", 22,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -13f), new Vector2(42f, 42f),
+            Button delInfoBtn = MakeBtn("BtnDelInfo", drawerShell.transform, ForestComicUiSkin.WwTabIdle, "i", 24,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -12f), new Vector2(46f, 46f),
                 () => FlashDelegationBanner("驻守英雄可同时编入出战小队，升星可大幅提高委任效率！"), out TextMeshProUGUI delInfoLbl);
             delInfoLbl.color = ForestComicUiSkin.InkDark;
             ForestUiWidgets.SetComicOutline(delInfoLbl, false);
 
-            _haHeaderTitleTxt = MakeText("DrawerTitle", drawerShell.transform, "英雄委任", 28, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleCenter,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(0f, 48f), outline: true);
+            _haHeaderTitleTxt = MakeText("DrawerTitle", drawerShell.transform, "英雄委任", 30, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(0f, 50f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_haHeaderTitleTxt);
 
-            _haTabBtn1 = MakeBtn("BtnToRoster", drawerShell.transform, ForestComicUiSkin.BtnBlue, "英雄总览 ▶", 16,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -13f), new Vector2(124f, 42f),
+            _haTabBtn1 = MakeBtn("BtnToRoster", drawerShell.transform, ForestComicUiSkin.BtnBlue, "英雄总览 ▶", 20,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-18f, -11f), new Vector2(158f, 48f),
                 () => SwitchHeroModalTab(1), out _haTabLbl1);
 
             Image delLightSheet = MakeImg("DelLightSheet", drawerShell.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -66f), new Vector2(714f, 726f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -68f), new Vector2(718f, 728f), false);
 
             int postCount = Mathf.Min(6, _sim.DelegationPosts.Count);
-            float scrollContentH = postCount * 164f + 12f;
+            float scrollContentH = postCount * 170f + 12f;
             RectTransform delContent = MakeVerticalScrollArea("DelDeptScroll", delLightSheet.transform,
-                new Vector2(0f, 16f), new Vector2(692f, 676f), scrollContentH);
+                new Vector2(0f, 18f), new Vector2(696f, 676f), scrollContentH);
 
             for (int p = 0; p < postCount; p++)
             {
@@ -629,49 +636,50 @@ namespace Mori.ForestSlice
                 DelegationPostState st = _sim.DelegationPosts[p];
                 Image deptCard = MakeImg("DeptCard_" + p, delContent, ForestComicUiSkin.WwSubPanel, Color.white,
                     new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                    new Vector2(0f, -8f - p * 164f), new Vector2(654f, 152f), false);
+                    new Vector2(0f, -8f - p * 170f), new Vector2(664f, 158f), false);
 
-                MakeCleanDarkText("DeptTitle", deptCard.transform, GetDepartmentDisplayTitle(st.kind), 20, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
-                    new Vector2(0f, 1f), new Vector2(0.66f, 1f), new Vector2(0f, 1f), new Vector2(16f, -8f), new Vector2(0f, 28f));
+                MakeCleanDarkText("DeptTitle", deptCard.transform, GetDepartmentDisplayTitle(st.kind), 23, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
+                    new Vector2(0f, 1f), new Vector2(0.66f, 1f), new Vector2(0f, 1f), new Vector2(16f, -8f), new Vector2(0f, 32f));
 
-                _delPostEffectTxts[p] = MakeCleanDarkText("DeptLiveBonus", deptCard.transform, "", 18, ForestComicUiSkin.AccentGreen, TextAnchor.UpperRight,
-                    new Vector2(0.58f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -8f), new Vector2(0f, 28f));
+                _delPostEffectTxts[p] = MakeCleanDarkText("DeptLiveBonus", deptCard.transform, "", 22, ForestComicUiSkin.AccentGreen, TextAnchor.UpperRight,
+                    new Vector2(0.58f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-16f, -8f), new Vector2(0f, 32f));
 
                 Image vigFrame = MakeImg("VignetteBox", deptCard.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 10f), new Vector2(104f, 104f), false);
+                    new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(14f, 10f), new Vector2(106f, 106f), false);
                 ForestUiWidgets.MakeIcon("VigArt", vigFrame.transform, GetDepartmentVignetteSprite(st.kind),
-                    new Vector2(0f, 4f), new Vector2(88f, 88f));
+                    new Vector2(0f, 5f), new Vector2(88f, 88f));
 
                 Image vigPill = MakeImg("VigValPill", vigFrame.transform, ForestComicUiSkin.SlimDarkPill, Color.white,
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(92f, 24f), false);
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 3f), new Vector2(96f, 28f), false);
                 _wwDelVignetteBadgeGos[p] = vigPill.gameObject;
-                _wwDelVignetteBadgeTxts[p] = MakeText("Val", vigPill.transform, "+0%", 14, Color.white, TextAnchor.MiddleCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+                _wwDelVignetteBadgeTxts[p] = MakeText("Val", vigPill.transform, "+0%", 17, Color.white, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
+                ForestUiWidgets.SetCrispButtonStyle(_wwDelVignetteBadgeTxts[p]);
 
                 GameObject lockHintGo = ForestUiWidgets.MakeRect("LockedDeptHint", deptCard.transform,
                     new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(58f, -12f), new Vector2(-132f, -34f)).gameObject;
                 _delPostLockedHintGos[p] = lockHintGo;
                 _delPostLockedHintTxts[p] = MakeCleanDarkText("LockTxt", lockHintGo.transform, $"玩家{st.slotUnlockLevels[0]}级解锁",
-                    24, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
+                    25, ForestComicUiSkin.InkMuted, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
                 for (int s = 0; s < 4; s++)
                 {
                     int slotIdx = s;
-                    float sx = 132f + s * 126f;
+                    float sx = 132f + s * 130f;
                     RectTransform slotBoxRt = ForestUiWidgets.MakeRect($"SlotBox_{p}_{s}", deptCard.transform,
-                        new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(sx, 8f), new Vector2(114f, 108f));
+                        new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(sx, 6f), new Vector2(122f, 114f));
                     _delSlotBoxes[p, s] = slotBoxRt.gameObject;
 
                     Image cardSquare = MakeImg("SlotCard", slotBoxRt, ForestComicUiSkin.WwLightSheet, Color.white,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(88f, 84f), true);
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(90f, 84f), true);
                     _delSlotFrames[p, s] = cardSquare;
                     var slotBtn = cardSquare.gameObject.AddComponent<Button>();
                     slotBtn.targetGraphic = cardSquare;
                     slotBtn.onClick.AddListener(() => OnDelegationSlotClicked(postIdx, slotIdx));
 
                     RectTransform bustMaskRt = ForestUiWidgets.MakeRect("Mask", cardSquare.transform,
-                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(74f, 70f));
+                        new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 1f), new Vector2(76f, 70f));
                     var maskImg = bustMaskRt.gameObject.AddComponent<Image>();
                     maskImg.color = new Color(1f, 1f, 1f, 0.01f);
                     maskImg.raycastTarget = false;
@@ -683,10 +691,10 @@ namespace Mori.ForestSlice
                     _delSlotLocks[p, s] = ForestUiWidgets.MakeIcon("Padlock", cardSquare.transform, ForestComicUiSkin.GetArt("ico_lock"),
                         new Vector2(0f, 2f), new Vector2(38f, 38f));
 
-                    _wwDelSlotPlusTxts[p, s] = MakeCleanDarkText("PlusSign", cardSquare.transform, "+", 38, ForestComicUiSkin.AccentPurple, TextAnchor.MiddleCenter,
+                    _wwDelSlotPlusTxts[p, s] = MakeCleanDarkText("PlusSign", cardSquare.transform, "+", 40, ForestComicUiSkin.AccentPurple, TextAnchor.MiddleCenter,
                         Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 2f), Vector2.zero);
 
-                    _delSlotStarTags[p, s] = MakeText("StarTag", cardSquare.transform, "★1", 13, ForestComicUiSkin.AccentGold, TextAnchor.UpperRight,
+                    _delSlotStarTags[p, s] = MakeText("StarTag", cardSquare.transform, "★1", 15, ForestComicUiSkin.AccentGold, TextAnchor.UpperRight,
                         Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(-7f, -5f), new Vector2(-8f, -6f), outline: true);
 
                     Image slotDot = ForestUiWidgets.MakeIcon("RedDot", cardSquare.transform, ForestComicUiSkin.RedDotBadge,
@@ -695,21 +703,29 @@ namespace Mori.ForestSlice
                         Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
                     _wwDelSlotRedDots[p, s] = slotDot.gameObject;
 
-                    _delSlotSubTxts[p, s] = MakeCleanDarkText("SlotSub", slotBoxRt, "", 14, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
-                        new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 1f), new Vector2(8f, 22f));
+                    _delSlotSubTxts[p, s] = MakeCleanDarkText("SlotSub", slotBoxRt, "", 18, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
+                        new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(6f, 26f));
+                    _delSlotSubTxts[p, s].enableWordWrapping = false;
+                    _delSlotSubTxts[p, s].enableAutoSizing = true;
+                    _delSlotSubTxts[p, s].fontSizeMin = 14f;
+                    _delSlotSubTxts[p, s].fontSizeMax = 18f;
                 }
             }
 
             TextMeshProUGUI delFooterHint = MakeCleanDarkText("DelFooterHint", delLightSheet.transform,
-                "委任效果受英雄<color=#6B5CE7>品质、等级和星瓣突破</color>影响（与出战小队零冲突共享）",
-                16, ForestComicUiSkin.InkMuted, TextAnchor.LowerCenter,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(-20f, 28f));
+                "委任效果受英雄<color=#5E48D6>品质、等级和星瓣突破</color>影响（与出战小队零冲突）",
+                18, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(-20f, 28f));
             delFooterHint.richText = true;
+            delFooterHint.enableWordWrapping = false;
+            delFooterHint.enableAutoSizing = true;
+            delFooterHint.fontSizeMin = 15f;
+            delFooterHint.fontSizeMax = 18f;
 
-            MakeWwBackRedBtn(drawerShell.transform, CloseAllModals, new Vector2(20f, 14f + _bottomSafePad), new Vector2(104f, 78f));
+            MakeWwBackRedBtn(drawerShell.transform, CloseAllModals, new Vector2(20f, 14f + _bottomSafePad), new Vector2(106f, 78f));
 
-            MakeBtn("BtnUnassignAll", drawerShell.transform, ForestComicUiSkin.BtnRed, "一键卸任", 22,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-64f, 19f + _bottomSafePad), new Vector2(196f, 66f),
+            MakeBtn("BtnUnassignAll", drawerShell.transform, ForestComicUiSkin.BtnRed, "一键卸任", 25,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-62f, 17f + _bottomSafePad), new Vector2(214f, 72f),
                 () =>
                 {
                     _sim.UnassignAllHeroes();
@@ -717,8 +733,8 @@ namespace Mori.ForestSlice
                     FlashDelegationBanner("已一键卸任全部岗位英雄！");
                 }, out _);
 
-            MakeBtn("BtnAutoAssignAll", drawerShell.transform, ForestComicUiSkin.BtnBlue, "一键委任", 22,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(166f, 19f + _bottomSafePad), new Vector2(196f, 66f),
+            MakeBtn("BtnAutoAssignAll", drawerShell.transform, ForestComicUiSkin.BtnBlue, "一键委任", 25,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(174f, 17f + _bottomSafePad), new Vector2(214f, 72f),
                 () =>
                 {
                     int assigned = _sim.AutoAssignHeroes();
@@ -733,19 +749,22 @@ namespace Mori.ForestSlice
             // -----------------------------------------------------------------
             _haGrowthPage = ForestUiWidgets.Stretch("HeroRosterFullPage", rootRt).gameObject;
             Image rosterBackdrop = _haGrowthPage.AddComponent<Image>();
-            rosterBackdrop.color = new Color32(26, 33, 66, 255);
+            rosterBackdrop.color = ForestComicUiSkin.PageBackdropAqua;
             rosterBackdrop.raycastTarget = true;
 
-            // 顶部深靛蓝标题壳（紧凑清爽排版，去掉扁黑椭圆，避让 _topSafePad 与右上微信胶囊！）
-            Image rosterHeader = MakeImg("RosterHeader", _haGrowthPage.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 102f + _topSafePad), false);
+            // 方案 E 溪水青蓝异形插画页眉条（路牌 + 嫩芽 + 丝带，顶部避让刘海与右上微信胶囊）
+            Image rosterHeader = MakeImg("RosterHeader", _haGrowthPage.transform, ForestComicUiSkin.GetUiArt("uikit_header_bag", ForestComicUiSkin.WwHeaderShell), Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 142f + _topSafePad), false);
+            ForestUiWidgets.AttachHeaderBannerRibbonTag(rosterHeader.transform, "英雄名录");
 
             MakeText("RosterMainTitle", rosterHeader.transform, "幸存者英雄", 32, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -14f - _topSafePad), new Vector2(360f, 44f), outline: true);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -52f - _topSafePad), new Vector2(360f, 44f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(rosterHeader.transform.Find("RosterMainTitle").GetComponent<TextMeshProUGUI>());
 
             _haLeaderBannerTxt = MakeText("LeaderNoteTxt", rosterHeader.transform,
                 "领主【阿澈】Lv.1 · 伙伴等级上限 Lv.5", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(26f, -60f - _topSafePad), new Vector2(-52f, 30f), outline: true);
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(26f, -100f - _topSafePad), new Vector2(-52f, 30f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_haLeaderBannerTxt);
             _haLeaderBannerTxt.enableWordWrapping = false;
 
             // 三大幸存者阵营筛选页签条：[全部] [铁卫团] [山林盟] [废土科工]
@@ -755,7 +774,7 @@ namespace Mori.ForestSlice
                 int fIdx = f;
                 float fx = -264f + f * 176f;
                 Image fImg = MakeImg("FactionFilter_" + f, _haGrowthPage.transform, ForestComicUiSkin.WwTabIdle, Color.white,
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(fx, -134f - _topSafePad), new Vector2(166f, 48f), true);
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(fx, -172f - _topSafePad), new Vector2(166f, 48f), true);
                 _wwRosterFilterImgs[f] = fImg;
                 var fBtn = fImg.gameObject.AddComponent<Button>();
                 fBtn.targetGraphic = fImg;
@@ -780,7 +799,7 @@ namespace Mori.ForestSlice
             Image rosterSheet = MakeImg("RosterLightSheet", _haGrowthPage.transform, ForestComicUiSkin.WwLightSheet, Color.white,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, false);
             rosterSheet.rectTransform.offsetMin = new Vector2(20f, 126f + _bottomSafePad);
-            rosterSheet.rectTransform.offsetMax = new Vector2(-20f, -(166f + _topSafePad));
+            rosterSheet.rectTransform.offsetMax = new Vector2(-20f, -(204f + _topSafePad));
 
             _wwRosterCountTxt = MakeCleanDarkText("RosterCnt", rosterSheet.transform, "已招募伙伴：2 / 9（点击卡片进入船舱养成详情）",
                 17, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
@@ -936,7 +955,7 @@ namespace Mori.ForestSlice
         {
             RectTransform maskRt = ForestUiWidgets.Stretch("DelegationHeroPickerModal", _haDelegationPage.transform);
             var maskImg = maskRt.gameObject.AddComponent<Image>();
-            maskImg.color = new Color(0.04f, 0.06f, 0.16f, 0.62f);
+            maskImg.color = new Color(0.10f, 0.18f, 0.30f, 0.28f);
             maskImg.raycastTarget = true;
             var dismissBtn = maskRt.gameObject.AddComponent<Button>();
             dismissBtn.transition = Selectable.Transition.None;
@@ -1030,7 +1049,7 @@ namespace Mori.ForestSlice
             if (_heroDetailModal != null) return;
             RectTransform rootRt = ForestUiWidgets.Stretch("HeroCabinDetailModal", _canvasRt);
             var backdrop = rootRt.gameObject.AddComponent<Image>();
-            backdrop.color = new Color32(22, 27, 62, 255);
+            backdrop.color = ForestComicUiSkin.PageBackdropAqua;
             backdrop.raycastTarget = true;
             _heroDetailModal = rootRt.gameObject;
 
@@ -1335,8 +1354,44 @@ namespace Mori.ForestSlice
                 _wwHdSkillUpgradeDots[m] = skDot.gameObject;
             }
 
-            // 隐藏旧 2 行冗余文本框（专长与副驾信息保留在右上角标与 [i] 弹窗），释放养成白卡呼吸感
+            // 底部紧凑「战术技能速览卡」+「营地驻守/随车副驾专长卡」（固定精致高度，零多余留白、零截断）
             _wwHdCampSpecBriefTxt = null;
+            Image skBriefCard = MakeImg("SkillBriefCard", page, ForestComicUiSkin.WwSubPanel, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -346f), new Vector2(-16f, 110f), false);
+
+            _wwHdSkillBriefTitleTxt = MakeCleanDarkText("SkBriefTitle", skBriefCard.transform, "主动绝技 · 路牌重盾震击 Lv.1", 19, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0.68f, 1f), new Vector2(0f, 1f), new Vector2(16f, -10f), new Vector2(0f, 28f));
+            _wwHdSkillBriefTitleTxt.enableWordWrapping = false;
+            _wwHdSkillBriefTitleTxt.enableAutoSizing = true;
+            _wwHdSkillBriefTitleTxt.fontSizeMin = 15;
+            _wwHdSkillBriefTitleTxt.fontSizeMax = 19;
+
+            MakeCleanDarkText("SkBriefHint", skBriefCard.transform, "点上方图标升级 ▶", 14, ForestComicUiSkin.AccentPurple, TextAnchor.UpperRight,
+                new Vector2(0.58f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -12f), new Vector2(0f, 24f));
+
+            _wwHdSkillBriefDescTxt = MakeCleanDarkText("SkBriefDesc", skBriefCard.transform, "", 16, ForestComicUiSkin.InkMuted, TextAnchor.UpperLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _wwHdSkillBriefDescTxt.rectTransform.offsetMin = new Vector2(16f, 10f);
+            _wwHdSkillBriefDescTxt.rectTransform.offsetMax = new Vector2(-16f, -40f);
+            _wwHdSkillBriefDescTxt.richText = true;
+            _wwHdSkillBriefDescTxt.enableWordWrapping = true;
+            _wwHdSkillBriefDescTxt.enableAutoSizing = true;
+            _wwHdSkillBriefDescTxt.fontSizeMin = 13;
+            _wwHdSkillBriefDescTxt.fontSizeMax = 16;
+            _wwHdSkillBriefDescTxt.lineSpacing = 1.14f;
+
+            Image roleSpecCard = MakeImg("RoleSpecCard", page, ForestComicUiSkin.WwZebraRow, Color.white,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -464f), new Vector2(-16f, 76f), false);
+            _wwHdRoleSpecCardTxt = MakeCleanDarkText("RoleSpecTxt", roleSpecCard.transform, "", 15, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            _wwHdRoleSpecCardTxt.rectTransform.offsetMin = new Vector2(16f, 6f);
+            _wwHdRoleSpecCardTxt.rectTransform.offsetMax = new Vector2(-16f, -6f);
+            _wwHdRoleSpecCardTxt.richText = true;
+            _wwHdRoleSpecCardTxt.enableWordWrapping = true;
+            _wwHdRoleSpecCardTxt.enableAutoSizing = true;
+            _wwHdRoleSpecCardTxt.fontSizeMin = 13;
+            _wwHdRoleSpecCardTxt.fontSizeMax = 15;
+            _wwHdRoleSpecCardTxt.lineSpacing = 1.18f;
 
             // 底部饱满主升级按钮（支持按住连升 holdRepeat + ConsumeHoldRepeatSuppressClick 防松手多升 1 次）
             _wwHdLvUpMainBtn = MakeBtn("BtnDetailLevelUp", page, ForestComicUiSkin.BtnBlue, "升级 · 50", 24,
@@ -1769,34 +1824,37 @@ namespace Mori.ForestSlice
             if (_bagInventoryModal != null) return;
             RectTransform rootRt = ForestUiWidgets.Stretch("BagInventoryFullModal", _canvasRt);
             var backdrop = rootRt.gameObject.AddComponent<Image>();
-            backdrop.color = new Color32(34, 41, 70, 255);
+            backdrop.color = ForestComicUiSkin.PageBackdropAqua;
             backdrop.raycastTarget = true;
             _bagInventoryModal = rootRt.gameObject;
 
-            // 顶部手绘松枝废土插画页眉条（uikit_header_bag + 干净大标题 道具，避开 _topSafePad 与右上胶囊）
+            // 方案 E 顶部清透溪水青蓝异形插画页眉条（路牌 + 嫩芽 + 水滴 + 丝带 + 蕨叶，避开 _topSafePad 与右上微信胶囊）
             Image topBar = MakeImg("BagHeaderShell", rootRt, ForestComicUiSkin.GetUiArt("uikit_header_bag", ForestComicUiSkin.WwHeaderShell), Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 116f + _topSafePad), false);
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 152f + _topSafePad), false);
+            ForestUiWidgets.AttachHeaderBannerRibbonTag(topBar.transform, "营地物资");
 
-            MakeText("BagTitle", topBar.transform, "道具", 36, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(26f, -(24f + _topSafePad)), new Vector2(104f, 46f), outline: true);
+            TextMeshProUGUI bagTitleTxt = MakeText("BagTitle", topBar.transform, "道具背包", 32, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -(76f + _topSafePad)), new Vector2(170f, 46f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(bagTitleTxt);
 
-            // 轻量化容量角标移至顶部页眉「道具」右侧（避开右侧微信胶囊，且彻底不再遮挡背包纸框第 6 排道具！）
+            // 轻量化容量角标置于顶部溪水横幅右侧（避开右上微信胶囊，绝不遮挡道具网格）
             Image capPill = MakeImg("BagCapPill", topBar.transform, ForestComicUiSkin.SlimDarkPill, new Color(1f, 1f, 1f, 0.94f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(132f, -(28f + _topSafePad)), new Vector2(188f, 38f), true);
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(204f, -(80f + _topSafePad)), new Vector2(196f, 38f), true);
             capPill.gameObject.AddComponent<Button>().onClick.AddListener(() =>
             {
                 CampNode wh = _sim.Find("warehouse");
                 if (wh != null) OpenBuildConfirmCard(wh);
             });
             _wwBagCapHeaderTxt = MakeText("CapTxt", capPill.transform, "仓库 10/80", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f), outline: true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-16f, 0f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_wwBagCapHeaderTxt);
 
-            // 主体手绘断线双层漫画纸框（上下拉伸自适应刘海屏与全面屏，提高 PPU 倍率保持左右破纸线条精致不变形）
+            // 主体手绘断线双层漫画纸框（2x Retina 1024x1024 PPU=200，精准适配刘海与全面屏）
             Image brokenFrame = MakeImg("BagBrokenSheet", rootRt, ForestComicUiSkin.WwBrokenFrame, Color.white,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, true);
-            brokenFrame.pixelsPerUnitMultiplier = 1.25f;
-            brokenFrame.rectTransform.offsetMin = new Vector2(22f, 134f + _bottomSafePad);
-            brokenFrame.rectTransform.offsetMax = new Vector2(-22f, -(126f + _topSafePad));
+            brokenFrame.pixelsPerUnitMultiplier = 1.0f;
+            brokenFrame.rectTransform.offsetMin = new Vector2(20f, 134f + _bottomSafePad);
+            brokenFrame.rectTransform.offsetMax = new Vector2(-20f, -(160f + _topSafePad));
 
             // 上半部 4 列宽间距切角背包网格视口（严格止于分割线之上，绝无胶囊遮挡最后一行）
             RectTransform bagScrollArea = ForestUiWidgets.Stretch("BagGridScrollViewport", brokenFrame.transform, 28f, 224f, 28f, 24f);
@@ -1815,7 +1873,7 @@ namespace Mori.ForestSlice
             bagSr.decelerationRate = 0.12f;
             bagSr.scrollSensitivity = 32f;
 
-            MakeImg("InspectorDivider", brokenFrame.transform, null, new Color32(86, 98, 204, 255),
+            MakeImg("InspectorDivider", brokenFrame.transform, null, new Color32(38, 174, 192, 255),
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, 208f), new Vector2(636f, 3f), false);
 
             RectTransform inspectorRt = ForestUiWidgets.MakeRect("BagItemInspector", brokenFrame.transform,
@@ -2067,7 +2125,7 @@ namespace Mori.ForestSlice
                 case DelegationPostKind.FarmYield:
                     return ForestComicUiSkin.GetUiArt("ww_dept_farm", ForestComicUiSkin.GetArt("farm_2"));
                 case DelegationPostKind.DefensePower:
-                    return ForestComicUiSkin.GetArt("hunter_tower", ForestComicUiSkin.GetUiArt("ww_dept_build"));
+                    return ForestComicUiSkin.GetUiArt("ico_dept_defense", ForestComicUiSkin.GetArt("hunter_tower", ForestComicUiSkin.GetUiArt("ww_dept_build")));
                 case DelegationPostKind.TruckArmor:
                     return ForestComicUiSkin.GetArt("truck_active", ForestComicUiSkin.GetUiArt("ww_dept_trade"));
                 default:
@@ -3000,6 +3058,21 @@ namespace Mori.ForestSlice
 
                 bool canUpSk = lit && sk.currentLv < sk.maxLv && h.star >= sk.reqStarsForNextLv && ownBooks >= sk.bookCostNext;
                 _wwHdSkillUpgradeDots[m].SetActive(canUpSk);
+            }
+
+            if (_wwHdSkillBriefTitleTxt != null && _wwHdSkillBriefDescTxt != null)
+            {
+                int selIdx = Mathf.Clamp(_wwHdSelectedSkillIdx, 0, 3);
+                HeroSkillDef selSk = _sim.GetHeroSkillDef(_wwHdHeroIdx, selIdx);
+                string tag = selIdx == 0 ? "主动绝技" : "被动天赋";
+                string lvTag = selSk.isUnlocked ? $"Lv.{Mathf.Max(1, selSk.currentLv)}" : $"{selSk.unlockStars}★解锁";
+                _wwHdSkillBriefTitleTxt.text = $"{tag} · {selSk.name}（{lvTag}）";
+                _wwHdSkillBriefDescTxt.text = string.IsNullOrEmpty(selSk.descFormatted) ? h.buffDesc : selSk.descFormatted;
+            }
+            if (_wwHdRoleSpecCardTxt != null)
+            {
+                string coTitle = ForestSurvivalSim.GetFactionCoDriverTitle(h.faction);
+                _wwHdRoleSpecCardTxt.text = $"<color=#2C467A><b>营地委任专长</b></color>：{h.buffDesc}\n<color=#8C5618><b>随车副驾羁绊</b></color>：{coTitle}（与出战小队零冲突共享）";
             }
         }
 

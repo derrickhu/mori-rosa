@@ -236,15 +236,16 @@ namespace Mori.ForestSlice.EditorTools
                 bool isFullBody = key.StartsWith("fullbody_");
                 bool isModelAlbedo = path.StartsWith("Assets/Mori/ForestSlice/Resources/Models/") || key.EndsWith("_albedo");
                 bool useUiMipmaps = isFullBody || key.StartsWith("bust_");
-                int maxSz = (key == "trees_atlas" || key == "battle_arena_bg" || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg" || isAnimStrip || is8DirAtlas)
+                int maxSz = (key == "trees_atlas" || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag" || key == "ww_hero_cabin_bg" || isAnimStrip || is8DirAtlas)
                     ? 2048
-                    : ((key == "uikit_header_bag" || key == "uikit_sheet_broken_paper" || isModelAlbedo) ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512)));
-                bool highDetail = key == "battle_arena_bg" || key.StartsWith("ww_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
+                    : ((key == "uikit_sheet_broken_paper" || isModelAlbedo) ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512)));
+                bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
                 TextureImporterFormat targetFmt = highDetail ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
+                int targetQuality = highDetail ? 100 : 80;
                 var ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
                 bool needNpotFix = (isAnimStrip || isPuppetAtlas || is8DirAtlas) && (imp.npotScale != TextureImporterNPOTScale.None || imp.mipmapEnabled);
                 bool needMipFix = useUiMipmaps && (!imp.mipmapEnabled || imp.filterMode != FilterMode.Trilinear);
-                if (needNpotFix || needMipFix || !ps.overridden || ps.format != targetFmt || ps.maxTextureSize != maxSz || ps.crunchedCompression)
+                if (needNpotFix || needMipFix || !ps.overridden || ps.format != targetFmt || ps.maxTextureSize != maxSz || ps.compressionQuality != targetQuality || ps.crunchedCompression)
                 {
                     if (needNpotFix)
                     {
@@ -263,7 +264,7 @@ namespace Mori.ForestSlice.EditorTools
                     ps.overridden = true;
                     ps.maxTextureSize = maxSz;
                     ps.format = targetFmt;
-                    ps.compressionQuality = 50;
+                    ps.compressionQuality = targetQuality;
                     ps.crunchedCompression = false;
                     ps.textureCompression = TextureImporterCompression.Compressed;
                     imp.SetPlatformTextureSettings(ps);

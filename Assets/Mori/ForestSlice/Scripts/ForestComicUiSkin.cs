@@ -16,15 +16,17 @@ namespace Mori.ForestSlice
     {
         static bool _ready;
 
-        // ---------------- 水世界高对比可读性色板常量 ----------------
-        public static readonly Color32 InkDark = new Color32(34, 41, 68, 255);          // 浅色底卡主文字（深靛蓝黑，无需脏描边）
-        public static readonly Color32 InkMuted = new Color32(96, 108, 142, 255);       // 浅色底卡次级说明文字
-        public static readonly Color32 AccentGreen = new Color32(34, 178, 76, 255);     // +800 / 材料充足绿字
-        public static readonly Color32 AccentRed = new Color32(228, 58, 64, 255);       // 0/2 / 条件不足红字
-        public static readonly Color32 AccentPurple = new Color32(107, 92, 231, 255);   // 品质/星级/页签高亮紫
-        public static readonly Color32 AccentGold = new Color32(255, 212, 76, 255);     // 战力/玩家等级高亮金
-        public static readonly Color32 InkHeaderLight = new Color32(246, 248, 255, 255);// 深靛蓝顶栏亮白标题字
-        public static readonly Color32 DividerLine = new Color32(184, 195, 226, 255);   // #B8C3E2 清爽内部分割线
+        // ---------------- 方案 E · 清透溪水青蓝 & 冰白高可读漫画色板 ----------------
+        public static readonly Color32 InkDark = new Color32(36, 30, 24, 255);          // #241E18 浅冰白纸面暖炭黑主字（与主场景墨线同色）
+        public static readonly Color32 InkMuted = new Color32(98, 92, 84, 255);         // #625C54 清爽次级说明字
+        public static readonly Color32 AccentGreen = new Color32(22, 152, 64, 255);     // +800 / 材料充足鲜明翠绿字
+        public static readonly Color32 AccentRed = new Color32(218, 46, 56, 255);       // 0/2 / 条件不足清晰朱红字
+        public static readonly Color32 AccentPurple = new Color32(126, 56, 188, 255);   // 品质/星级/页签高亮浆果紫
+        public static readonly Color32 AccentGold = new Color32(255, 234, 118, 255);    // 战力/玩家等级明亮暖金字
+        public static readonly Color32 InkHeaderLight = new Color32(255, 255, 254, 255);// 溪水青蓝顶栏纯白标题字
+        public static readonly Color32 DividerLine = new Color32(182, 222, 228, 255);   // #B6DEE4 清透溪水内部分割线
+        public static readonly Color32 PageBackdropAqua = new Color32(204, 240, 246, 255); // #CCF0F6 全屏清透浅溪蓝底
+        public static readonly Color32 FooterAiryAqua = new Color32(230, 248, 251, 255);   // #E6F8FB 底部清透轻盈托底色
 
         // ---------------- 既有通用属性（全量保留兼容 + 升级水世界色板） ----------------
         public static Sprite DialogOuter { get; private set; }      // 皇家深靛蓝漫画墨线弹窗外框 (#2B3566 -> #212952)
@@ -34,11 +36,26 @@ namespace Mori.ForestSlice
         public static Sprite DarkPill { get; private set; }         // 左上HUD/资源栈深海靛蓝半透明胶囊
         public static Sprite SlimDarkPill { get; private set; }     // 紧凑型深色圆角胶囊（支持 18~34px 任意扁高度，绝不压成尖头菱形）
         public static Sprite ProgressTrack { get; private set; }    // 通用内凹圆角进度条底槽
-        public static Sprite ProgressFill { get; private set; }     // 通用纯白圆角进度条填充（可染色，配合 Mask 严格圆角裁切）
+        public static Sprite ProgressFill { get; private set; }     // 通用纯白圆角遮罩（供 Sliced Mask 与外槽严格同心裁切）
+        public static Sprite SolidWhite { get; private set; }       // 4x4 纯白无圆角填充精灵（供 Image.Type.Filled 在圆角 Mask 内使用，杜绝九宫格拉伸成橄榄球！）
         public static Sprite RoundedMask { get; private set; }      // 通用纯白圆角遮罩（头像框/进度条内衬）
         public static Sprite QuestCard { get; private set; }        // 左下浮动主线任务卡（进行中）
         public static Sprite QuestCardDone { get; private set; }    // 左下浮动主线任务卡（已完成绿光底）
         public static Sprite SpeechBubble { get; private set; }     // 头顶冷白底深墨边漫画需求/台词气泡
+        public static Sprite HarvestPinGold { get; private set; }   // 水世界级高光泽明黄水滴收获定位针
+
+        // 水世界级主界面手绘漫画轻盈 HUD 原语（手绘有机墨线 + 无框清透半透底条，与场景画风完全统一）
+        public static Sprite HudGlassStrip { get; private set; }    // 无框半透深蓝灰条（货币/人口/士气/仓库）
+        public static Sprite HudAvatarFlat { get; private set; }    // 手绘美漫墨线方头像框（贴合人像零厚蓝边）
+        public static Sprite HudXpTrackFlat { get; private set; }   // 手绘深皇家靛蓝漫画经验槽底轨
+        public static Sprite HudXpFillFlat { get; private set; }    // 手绘亮暖橙双色漫画经验填充
+        public static Sprite HudXpStar { get; private set; }        // 手绘斜倾胖橙漫画五角星等级徽章
+        public static Sprite HudBangDiamond { get; private set; }   // 水世界同款手绘斜倾红宝石菱形「!」提示徽标
+        public static Sprite HudFloatHalo { get; private set; }     // 右侧无框悬浮图标专用极柔半透底托
+        public static Sprite HudQuestFlat { get; private set; }     // 左下极清透无框半透主线任务条（透出绿草不挡视野）
+        public static Sprite HudQuestFlatDone { get; private set; } // 左下领奖态任务条（保持清透深海蓝底，告别沉重绿框）
+        public static Sprite HudRewardTagFlat { get; private set; } // 扁平暖黄经验角标
+        public static Sprite HudBottomDockBar { get; private set; } // 手绘漫画纸通栏底栏（不规则手绘波浪墨线 + 左右丛林叶探出，零生硬竖分割线）
 
         public static Sprite BtnBlue { get; private set; }          // 升级 / 前往 / 去生产 / 使用 立体漫画蓝钮
         public static Sprite BtnGreen { get; private set; }         // 满足 / 领取 / 可建造 立体漫画绿钮
@@ -59,8 +76,10 @@ namespace Mori.ForestSlice
         public static Sprite Sunburst { get; private set; }         // 恭喜获得 / 新英雄放射光效
         public static Sprite WhiteSoftCircle { get; private set; }  // 波纹点击圈
 
-        // ---------------- 《疯狂水世界》专属新增 UI 原语 ----------------
-        public static Sprite WwHeaderShell { get; private set; }    // 深皇家靛蓝半屏抽屉/弹窗主壳 (#2A3468)
+        // ---------------- 《疯狂水世界》工艺 × 方案 E 溪水青蓝原语 ----------------
+        public static Sprite WwHeaderShell { get; private set; }    // 清透溪水青蓝漫画壳/角标底 (#3FCAD8 -> #28AEC4)
+        public static Sprite AquaAirySheet { get; private set; }    // 方案 E 主体通透冰白纸板 (#FDFFFF -> #F2FAFB + 2px #28211B 墨线)
+        public static Sprite ShapedTopCapAqua { get; private set; } // 方案 E 异形破框溪水顶饰（木路牌 + 嫩芽 + 水滴 + 丝带 + 蕨叶野果）
         public static Sprite WwLightSheet { get; private set; }     // 清爽冷白内衬卡 (#EEF1FA + #B8C3E2 细描边)
         public static Sprite WwSubPanel { get; private set; }       // 柔和长春花蓝灰内嵌框 (#DCE3F5，居民需求/委任部门/属性底框)
         public static Sprite WwZebraRow { get; private set; }       // 英雄6维属性表交替浅蓝横条 (#D4DDF2)
@@ -88,6 +107,7 @@ namespace Mori.ForestSlice
         static TMP_FontAsset _tmpFont;
         static Material _tmpMatOutline;
         static Material _tmpMatClean;
+        static Material _tmpMatBtnCrisp;
         static readonly Dictionary<string, Sprite> UiSpriteCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Sprite> ProcWwFallbackCache = new Dictionary<string, Sprite>();
         static readonly Dictionary<SurvRes, Sprite> ProcResIcons = new Dictionary<SurvRes, Sprite>();
@@ -149,6 +169,34 @@ namespace Mori.ForestSlice
             }
         }
 
+        /// <summary>
+        /// 方案 E 刀切锐利按钮/标题 SDF 材质：100% 不透明暖炭黑实心描边 (0.16, Softness=0) + 零模糊硬切底影 + 锐化 0.28，
+        /// 彻底消灭旧版半透明描边与高斯软阴影造成的文字糊边脏灰！
+        /// </summary>
+        public static Material UiTmpMatBtnCrisp
+        {
+            get
+            {
+                if (_tmpMatBtnCrisp != null) return _tmpMatBtnCrisp;
+                Material baseMat = UiTmpMatOutline;
+                if (baseMat == null) return UiTmpMatClean;
+                _tmpMatBtnCrisp = new Material(baseMat);
+                _tmpMatBtnCrisp.name = "MoriComicSDF_BtnCrisp_Runtime";
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_FaceDilate, 0.0f);
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_OutlineWidth, 0.16f);
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0.0f);
+                _tmpMatBtnCrisp.SetColor(ShaderUtilities.ID_OutlineColor, new Color32(28, 22, 18, 255));
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0.0f);
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -0.28f);
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_UnderlayDilate, 0.04f);
+                _tmpMatBtnCrisp.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0.0f);
+                _tmpMatBtnCrisp.SetColor(ShaderUtilities.ID_UnderlayColor, new Color32(24, 18, 14, 200));
+                if (_tmpMatBtnCrisp.HasProperty("_Sharpness"))
+                    _tmpMatBtnCrisp.SetFloat("_Sharpness", 0.28f);
+                return _tmpMatBtnCrisp;
+            }
+        }
+
         public static void ApplyRuntimeFont(Font runtimeFont)
         {
             if (runtimeFont == null) return;
@@ -186,13 +234,22 @@ namespace Mori.ForestSlice
                 border: 24));
 
             WwHeaderShell = LoadUiKitOr("uikit_panel_navy", () => Make9SliceBevel(
-                96, 18f, 3.0f, 4f,
-                new Color32(46, 57, 112, 255),
-                new Color32(36, 45, 92, 255),
-                new Color32(17, 22, 46, 255),
-                new Color32(82, 100, 178, 190),
-                new Color32(22, 28, 62, 255),
+                96, 18f, 2.2f, 4f,
+                new Color32(66, 206, 218, 255),
+                new Color32(40, 174, 196, 255),
+                new Color32(40, 33, 27, 255),
+                new Color32(150, 238, 245, 200),
+                new Color32(28, 138, 158, 255),
                 border: 24));
+
+            AquaAirySheet = LoadUiKitOr("uikit_panel_airy", () => MakeFlatRoundedBox(
+                96, 96, radius: 16f, outlineW: 2.0f,
+                topCol: new Color32(253, 255, 255, 255),
+                botCol: new Color32(242, 250, 252, 255),
+                outlineCol: new Color32(40, 33, 27, 255),
+                border: 24));
+
+            ShapedTopCapAqua = LoadUiKitOr("uikit_top_cap_aqua", () => null);
 
             // 2. 清透冷白/薰衣草内衬板 & 轻量白卡
             ParchmentPanel = LoadUiKitOr("uikit_panel_cream", () => Make9SliceBevel(
@@ -223,25 +280,21 @@ namespace Mori.ForestSlice
                 new Color32(192, 204, 232, 255),
                 border: 18));
 
-            SubSlot = Make9SliceBevel(
-                64, 11f, 2.0f, 2f,
-                new Color32(224, 231, 247, 255),
-                new Color32(212, 221, 242, 255),
-                new Color32(134, 150, 198, 235),
-                new Color32(248, 250, 255, 180),
-                new Color32(188, 200, 228, 255),
+            SubSlot = MakeFlatRoundedBox(
+                64, 64, radius: 10f, outlineW: 1.5f,
+                topCol: new Color32(255, 255, 255, 255),
+                botCol: new Color32(245, 252, 253, 255),
+                outlineCol: new Color32(120, 186, 198, 255),
                 border: 16);
 
-            SubSlotSelected = Make9SliceBevel(
-                64, 11f, 3.2f, 2f,
-                new Color32(232, 255, 248, 255),
-                new Color32(206, 250, 238, 255),
-                new Color32(46, 226, 180, 255),
-                new Color32(255, 255, 255, 230),
-                new Color32(118, 232, 200, 255),
+            SubSlotSelected = MakeFlatRoundedBox(
+                64, 64, radius: 10f, outlineW: 2.0f,
+                topCol: new Color32(232, 252, 245, 255),
+                botCol: new Color32(220, 248, 238, 255),
+                outlineCol: new Color32(42, 196, 134, 255),
                 border: 16);
 
-            WwZebraRow = MakeZebraStripe(48, 8f, new Color32(212, 221, 242, 255), border: 10);
+            WwZebraRow = MakeZebraStripe(48, 8f, new Color32(236, 248, 250, 255), border: 10);
 
             // 4. 道具背包双层断线漫画框 + 底部石质托盘 + 紫/灰方页签 + 主界面石板底砖
             WwBrokenFrame = LoadUiKitOr("uikit_sheet_broken_paper", () => MakeBrokenComicSheet(128, border: 28));
@@ -277,32 +330,28 @@ namespace Mori.ForestSlice
                 new Color32(12, 16, 36, 238),
                 border: 18));
 
-            SlimDarkPill = Make9SliceBevel(
-                64, 9f, 2.0f, 1.5f,
-                new Color32(30, 41, 78, 234),
-                new Color32(18, 26, 54, 242),
-                new Color32(11, 16, 36, 250),
-                new Color32(104, 130, 212, 128),
-                new Color32(12, 17, 38, 246),
+            SlimDarkPill = MakeFlatRoundedBox(
+                64, 36, radius: 9f, outlineW: 1.4f,
+                topCol: new Color32(34, 148, 168, 242),
+                botCol: new Color32(24, 122, 142, 246),
+                outlineCol: new Color32(28, 52, 60, 240),
                 border: 12);
 
-            ProgressTrack = Make9SliceBevel(
-                64, 8f, 2.0f, 1.0f,
-                new Color32(20, 27, 52, 244),
-                new Color32(14, 20, 40, 250),
-                new Color32(8, 12, 26, 255),
-                new Color32(72, 92, 152, 90),
-                new Color32(28, 38, 72, 245),
+            ProgressTrack = MakeFlatRoundedBox(
+                64, 28, radius: 8f, outlineW: 1.5f,
+                topCol: new Color32(58, 54, 48, 245),
+                botCol: new Color32(46, 42, 38, 248),
+                outlineCol: new Color32(34, 28, 22, 255),
                 border: 11);
 
-            ProgressFill = Make9SliceBevel(
-                64, 7f, 0f, 1.5f,
-                new Color32(255, 255, 255, 255),
-                new Color32(232, 238, 246, 255),
-                new Color32(255, 255, 255, 255),
-                new Color32(255, 255, 255, 220),
-                new Color32(198, 210, 226, 255),
+            ProgressFill = MakeFlatRoundedBox(
+                64, 24, radius: 6f, outlineW: 0f,
+                topCol: new Color32(255, 255, 255, 255),
+                botCol: new Color32(255, 255, 255, 255),
+                outlineCol: new Color32(255, 255, 255, 255),
                 border: 10);
+
+            SolidWhite = MakeSolidWhiteSprite();
 
             RoundedMask = Make9SliceBevel(
                 64, 12f, 0f, 0f,
@@ -332,6 +381,34 @@ namespace Mori.ForestSlice
                 border: 20);
 
             SpeechBubble = MakeSpeechBubbleTex(96, 68);
+            HarvestPinGold = MakeTeardropPinTex(128, 156);
+
+            // 5b. 水世界级主界面手绘漫画轻盈 HUD 原语（手绘有机墨线底栏/头像框/星标/红菱叹号 + 无框极淡半透底条）
+            HudGlassStrip = MakeFlatRoundedBox(64, 40, radius: 7f, outlineW: 0f,
+                topCol: new Color32(14, 26, 50, 134), botCol: new Color32(12, 22, 44, 144),
+                outlineCol: new Color32(0, 0, 0, 0), border: 12);
+            HudAvatarFlat = LoadUiKitOr("uikit_hud_avatar_frame", () => MakeFlatRoundedBox(96, 96, radius: 6f, outlineW: 3.4f,
+                topCol: new Color32(0, 0, 0, 0), botCol: new Color32(0, 0, 0, 0),
+                outlineCol: new Color32(20, 26, 52, 255), border: 18));
+            HudXpTrackFlat = LoadUiKitOr("uikit_hud_xp_track", () => MakeFlatRoundedBox(64, 32, radius: 8f, outlineW: 2.4f,
+                topCol: new Color32(18, 26, 108, 240), botCol: new Color32(24, 36, 132, 246),
+                outlineCol: new Color32(18, 22, 54, 255), border: 12));
+            HudXpFillFlat = LoadUiKitOr("uikit_hud_xp_fill", () => MakeFlatTwoToneBar(64, 24, radius: 6f,
+                topCol: new Color32(255, 178, 52, 255), botCol: new Color32(242, 108, 22, 255)));
+            HudXpStar = LoadUiKitOr("uikit_hud_xp_star", () => GetUiArt("ww_xp_star", RedDotBadge));
+            HudBangDiamond = LoadUiKitOr("uikit_hud_bang_diamond", () => MakeAlertRedDot(48));
+            HudFloatHalo = MakeSoftCircleHalo(96, new Color32(14, 26, 46, 68));
+            HudQuestFlat = MakeFlatRoundedBox(72, 64, radius: 10f, outlineW: 0f,
+                topCol: new Color32(15, 31, 58, 156), botCol: new Color32(13, 26, 50, 166),
+                outlineCol: new Color32(0, 0, 0, 0), border: 14);
+            // 完成态严禁变沉重绿盒！保持同款清爽无框淡蓝底，由大号写字板红菱「!」+ 绿勾 + 金字「领奖」醒目提示
+            HudQuestFlatDone = MakeFlatRoundedBox(72, 64, radius: 10f, outlineW: 0f,
+                topCol: new Color32(20, 38, 70, 166), botCol: new Color32(16, 31, 60, 174),
+                outlineCol: new Color32(0, 0, 0, 0), border: 14);
+            HudRewardTagFlat = MakeFlatRoundedBox(64, 32, radius: 8f, outlineW: 2.0f,
+                topCol: new Color32(255, 196, 62, 255), botCol: new Color32(246, 156, 26, 255),
+                outlineCol: new Color32(26, 34, 56, 255), border: 12);
+            HudBottomDockBar = LoadUiKitOr("uikit_hud_bottom_dock", () => MakeFlatBottomDockStrip(64, 96));
 
             // 6. 水世界商业级立体漫画果冻按钮（优先加载手绘 uikit_btn_*）
             BtnBlue = LoadUiKitOr("uikit_btn_blue", () => MakeJellyButton(80, 15f, new Color32(86, 154, 255, 255), new Color32(52, 116, 240, 255), new Color32(28, 72, 168, 255)));
@@ -359,7 +436,7 @@ namespace Mori.ForestSlice
             };
 
             // 8. 青薄荷发光四角选中括号框 & 品质斜切绶带
-            SelectionCornerBrackets = MakeSelectionBrackets(128, border: 24);
+            SelectionCornerBrackets = LoadUiKitOr("uikit_selection_brackets", () => MakeSelectionBrackets(128, border: 24));
 
             _rarityRibbons = new[]
             {
@@ -374,7 +451,7 @@ namespace Mori.ForestSlice
             // 9. 全域手绘金属圆钮底托 / 摇杆 / 切角 Buff 槽 / 切角红关闭钮（缺失时回退程序精灵）
             CircleActionRing = LoadUiKitOr("ui_action_medallion", () => MakeCircleBadge(128, new Color32(38, 50, 96, 246), new Color32(240, 244, 255, 255), new Color32(107, 92, 231, 255)));
             BuffSocket = LoadUiKitOr("ui_buff_socket", () => DarkPill);
-            BtnCloseX = LoadUiKitOr("ui_btn_close_x", () => BtnRed);
+            BtnCloseX = LoadUiKitOr("uikit_btn_close_x", () => LoadUiKitOr("ui_btn_close_x", () => BtnRed));
             RedDotBadge = MakeAlertRedDot(48);
             CrossBadge = MakeCrossIcon(52);
             CheckBadge = MakeCheckIcon(52);
@@ -850,10 +927,9 @@ namespace Mori.ForestSlice
             var px = new Color32[size * size];
             float half = size * 0.5f;
             Vector2 box = new Vector2(half - 5f, half - 5f);
-            float radius = 15f;
-            Color coreMint = new Color32(69, 246, 200, 255);    // #45F6C8
-            Color innerBright = new Color32(214, 255, 244, 255);
-            Color darkOutline = new Color32(18, 52, 54, 235);
+            float radius = 14f;
+            Color coreMint = new Color32(82, 182, 130, 255);    // 柔和手绘植物薄荷绿（去刺眼荧光）
+            Color darkOutline = new Color32(42, 82, 62, 210);
 
             for (int y = 0; y < size; y++)
             {
@@ -862,7 +938,6 @@ namespace Mori.ForestSlice
                     Vector2 p = new Vector2(x + 0.5f - half, y + 0.5f - half);
                     // 仅保留四角括号区，裁开四边中段 (|x| < 24 或 |y| < 24 的中段留空)
                     float cornerKeep = Mathf.Min(Mathf.Abs(p.x), Mathf.Abs(p.y));
-                    // 当点在水平边中段 (|x| < 24 且 |y| > 24) 或垂直边中段 (|y| < 24 且 |x| > 24) 时平滑裁断
                     float gapDist = Mathf.Max(23f - Mathf.Abs(p.x), 23f - Mathf.Abs(p.y));
                     if (gapDist > 1.5f && cornerKeep < 999f && !(Mathf.Abs(p.x) >= 23f && Mathf.Abs(p.y) >= 23f))
                     {
@@ -874,17 +949,15 @@ namespace Mori.ForestSlice
                         : Mathf.Clamp01(1.0f - gapDist);
 
                     float dRing = Mathf.Abs(SdfRoundBox(p, box, radius));
-                    float outerA = Mathf.Clamp01(5.2f - dRing) * endCapMask;
+                    float outerA = Mathf.Clamp01(3.4f - dRing) * endCapMask;
                     if (outerA <= 0f)
                     {
                         px[y * size + x] = new Color32(0, 0, 0, 0);
                         continue;
                     }
 
-                    float bodyA = Mathf.Clamp01(3.4f - dRing);
-                    float highlightA = Mathf.Clamp01(1.4f - dRing);
+                    float bodyA = Mathf.Clamp01(2.2f - dRing);
                     Color c = Color.Lerp(darkOutline, coreMint, bodyA);
-                    c = Color.Lerp(c, innerBright, highlightA * 0.55f);
                     c.a *= outerA;
                     px[y * size + x] = c;
                 }
@@ -1651,6 +1724,235 @@ namespace Mori.ForestSlice
             tex.SetPixels32(px);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect, new Vector4(18, 18, 18, 16));
+        }
+
+        /// <summary>水世界级 C1 连续高光泽明黄水滴收获气泡针（清晰深靛漫画外描边 + 阳光高光月牙 + 内柔光图标托底）。</summary>
+        static Sprite MakeTeardropPinTex(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[w * h];
+            float cx = w * 0.5f;
+            float cy = h * 0.615f; // 圆球中心在上方
+            float R = w * 0.42f;   // ~53.7px
+            float tipY = 6.5f;
+            float dTC = cy - tipY;
+            float sinT = Mathf.Clamp(R / dTC, 0.05f, 0.95f);
+            float cosT = Mathf.Sqrt(1f - sinT * sinT);
+            float yTan = cy - R * sinT;
+            Vector2 tip = new Vector2(cx, tipY);
+            Vector2 tanR = new Vector2(cx + R * cosT, yTan);
+            Vector2 edgeDir = (tanR - tip).normalized;
+            // 右斜边朝外法线
+            Vector2 edgeNrm = new Vector2(edgeDir.y, -edgeDir.x);
+
+            Color ink = new Color32(24, 32, 58, 255);
+            Color goldTop = new Color32(255, 236, 92, 255);
+            Color goldMid = new Color32(255, 200, 38, 255);
+            Color goldBot = new Color32(238, 146, 18, 255);
+            Color rimHi = new Color32(255, 252, 218, 255);
+            Color innerSpot = new Color32(255, 246, 186, 255);
+
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float pxF = x + 0.5f;
+                    float pyF = y + 0.5f;
+                    float dxAbs = Mathf.Abs(pxF - cx);
+                    float dCircle = Mathf.Sqrt(dxAbs * dxAbs + (pyF - cy) * (pyF - cy)) - R;
+
+                    float d;
+                    if (pyF >= yTan)
+                    {
+                        d = dCircle;
+                    }
+                    else
+                    {
+                        // 对称映射到右半边求到切线的精确有符号距离，尖端做 3.2px 圆角过渡
+                        Vector2 q = new Vector2(cx + dxAbs, pyF);
+                        float dLine = Vector2.Dot(q - tip, edgeNrm);
+                        float dTip = Vector2.Distance(q, new Vector2(cx, tipY + 3.2f)) - 3.2f;
+                        float tCone = Vector2.Dot(q - tip, edgeDir);
+                        d = tCone < 3.2f ? Mathf.Min(dTip, dCircle) : Mathf.Min(dLine, dCircle);
+                    }
+
+                    float a = Mathf.Clamp01(0.65f - d);
+                    if (a <= 0f) { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+
+                    // 4.2px 爽利漫画深靛外描边
+                    float outlineW = 4.2f;
+                    float innerW = Mathf.Clamp01(-d - outlineW + 0.65f);
+                    float grad = Mathf.Clamp01((pyF - tipY) / (cy + R - tipY));
+                    Color fill = grad < 0.45f
+                        ? Color.Lerp(goldBot, goldMid, grad / 0.45f)
+                        : Color.Lerp(goldMid, goldTop, (grad - 0.45f) / 0.55f);
+
+                    // 球心柔亮托底让资源图标极高对比度
+                    float dCenter = Mathf.Sqrt((pxF - cx) * (pxF - cx) + (pyF - cy) * (pyF - cy));
+                    float spotW = Mathf.Clamp01(1f - dCenter / (R * 0.72f));
+                    fill = Color.Lerp(fill, innerSpot, spotW * spotW * 0.34f);
+
+                    // 左上高光月牙（营造立体水世界水滴光泽感）
+                    float hiRim = Mathf.Clamp01(1f - Mathf.Abs((-d) - (outlineW + 3.4f)) / 3.0f);
+                    float upperLeft = Mathf.Clamp01((pyF - (cy + 4f)) / (R * 0.65f)) * Mathf.Clamp01(((cx + 18f) - pxF) / (R * 0.85f));
+                    fill = Color.Lerp(fill, rimHi, hiRim * upperLeft * 0.72f);
+
+                    Color c = Color.Lerp(ink, fill, innerW);
+                    c.a *= a;
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>4x4 纯白直角矩形精灵：专供圆角 Mask 内部的 Image.Type.Filled 进度条填充，彻底杜绝 Filled 模式无视九宫格导致圆角拉扁成橄榄球。</summary>
+        static Sprite MakeSolidWhiteSprite()
+        {
+            var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point,
+            };
+            var px = new Color32[16];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, 255);
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>纯平面 2D 美漫圆角底条（零 3D 倒角与高光塑料感，极克制细墨边）。</summary>
+        static Sprite MakeFlatRoundedBox(int w, int h, float radius, float outlineW, Color32 topCol, Color32 botCol, Color32 outlineCol, int border)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[w * h];
+            Vector2 half = new Vector2(w * 0.5f, h * 0.5f);
+            Vector2 box = half - new Vector2(1f, 1f);
+            Color cTop = topCol, cBot = botCol, cOut = outlineCol;
+            for (int y = 0; y < h; y++)
+            {
+                float ty = y / Mathf.Max(1f, h - 1f);
+                Color fill = Color.Lerp(cBot, cTop, ty);
+                for (int x = 0; x < w; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - half;
+                    float d = SdfRoundBox(p, box, radius);
+                    float a = Mathf.Clamp01(0.6f - d);
+                    if (a <= 0f) { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+                    float inner = outlineW > 0.05f ? Mathf.Clamp01(-d - outlineW + 0.6f) : 1f;
+                    Color c = Color.Lerp(cOut, fill, inner);
+                    c.a *= a;
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
+
+        /// <summary>平面双段赛璐璐进度填充条（上 55% 亮暖橙 + 下 45% 饱满橙，无 3D 凸起）。</summary>
+        static Sprite MakeFlatTwoToneBar(int w, int h, float radius, Color32 topCol, Color32 botCol)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[w * h];
+            Vector2 half = new Vector2(w * 0.5f, h * 0.5f);
+            Vector2 box = half - new Vector2(0.5f, 0.5f);
+            Color cTop = topCol, cBot = botCol;
+            for (int y = 0; y < h; y++)
+            {
+                bool upper = (y + 0.5f) >= h * 0.48f;
+                Color fill = upper ? cTop : cBot;
+                for (int x = 0; x < w; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - half;
+                    float a = Mathf.Clamp01(0.6f - SdfRoundBox(p, box, radius));
+                    if (a <= 0f) { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+                    Color c = fill;
+                    c.a *= a;
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>右侧无框悬浮图标极柔圆底托（保证白字和图标在亮绿草地上清晰又不显盒子厚重）。</summary>
+        static Sprite MakeSoftCircleHalo(int size, Color32 col)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[size * size];
+            float half = size * 0.5f;
+            Color baseC = col;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - half) / half;
+                    float dy = (y + 0.5f - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float falloff = Mathf.Clamp01(1f - r);
+                    falloff = falloff * falloff * (3f - 2f * falloff);
+                    Color c = baseC;
+                    c.a *= falloff;
+                    px[y * size + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+
+        /// <summary>水世界同款通栏浅灰蓝扁平底栏：轻盈浅纸感冷灰白 + 顶部 3px 爽利深靛漫画线 + 2px 浅白高光线，零厚重铁板感！</summary>
+        static Sprite MakeFlatBottomDockStrip(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[w * h];
+            Color cInk = new Color32(28, 38, 66, 255);
+            Color cHi  = new Color32(246, 249, 255, 255);
+            Color cTop = new Color32(226, 232, 244, 248);
+            Color cBot = new Color32(196, 206, 224, 252);
+            for (int y = 0; y < h; y++)
+            {
+                float fromTop = (h - 1) - y;
+                Color row;
+                if (fromTop < 3f)
+                    row = cInk;
+                else if (fromTop < 5f)
+                    row = cHi;
+                else
+                {
+                    float t = Mathf.Clamp01((fromTop - 5f) / Mathf.Max(1f, h - 6f));
+                    row = Color.Lerp(cTop, cBot, t);
+                }
+                Color32 c32 = row;
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = c32;
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 100f, 0, SpriteMeshType.FullRect, new Vector4(4, 12, 4, 12));
         }
 
         static Sprite MakeAlertRedDot(int size)

@@ -19,33 +19,32 @@ ROOT_PAD_BOTTOM = 8  # 最低树根像素距离 cell 底边的像素数
 
 
 def make_deep_variant(im: Image.Image, is_pine: bool) -> Image.Image:
-    """将树干区域压暗为林下暖深褐阴影，树冠保持阳光暖色。"""
+    """深林纵深变体（方案 A 晴日空气透视）：树冠轻微向清透冷青色柔化降噪退后，树干融入冷松林影，绝不压成脏黑。"""
     arr = np.asarray(im).astype(np.float32).copy()
     h, w, _ = arr.shape
     # y=0 是顶部树冠，y=h-1 是底部树根
     y_norm = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
-    # 阔叶树树冠约占上方 60%，松树树冠更低占上方 76%
     t0, t1 = (0.64, 0.84) if is_pine else (0.50, 0.70)
     trunk_mask = np.clip((y_norm - t0) / (t1 - t0), 0.0, 1.0)
-    # 树冠轻微压暗 0.90 区分前后层次，树干压暗到 ~0.48 暖深林阴色
-    r_mul = (1.0 - trunk_mask) * 0.92 + trunk_mask * 0.46
-    g_mul = (1.0 - trunk_mask) * 0.91 + trunk_mask * 0.44
-    b_mul = (1.0 - trunk_mask) * 0.88 + trunk_mask * 0.38
-    arr[:, :, 0] *= r_mul
-    arr[:, :, 1] *= g_mul
-    arr[:, :, 2] *= b_mul
+    # 树冠轻压低对比并向冷青松林氛围微融 14%（让背景退后护眼）；树干冷蓝影而非脏褐
+    r_mul = (1.0 - trunk_mask) * 0.86 + trunk_mask * 0.62
+    g_mul = (1.0 - trunk_mask) * 0.94 + trunk_mask * 0.72
+    b_mul = (1.0 - trunk_mask) * 0.97 + trunk_mask * 0.78
+    arr[:, :, 0] = arr[:, :, 0] * r_mul + (1.0 - trunk_mask) * 14.0
+    arr[:, :, 1] = arr[:, :, 1] * g_mul + (1.0 - trunk_mask) * 20.0
+    arr[:, :, 2] = arr[:, :, 2] * b_mul + (1.0 - trunk_mask) * 24.0
     return Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8), "RGBA")
 
 
 def make_shadow_patch(w: int = 256, h: int = 128) -> Image.Image:
-    """手绘感双层落地接触阴影：树根正下方深色接触核 + 向右下微偏的柔和投射影。"""
+    """水世界级冷调蓝青接触影：去脏黑泥影，紧贴树根与建筑脚底并向右下柔和投射。"""
     ss = 2
     im = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    # 外圈投射椭圆（略偏右下）
-    d.ellipse((34 * ss, 28 * ss, 232 * ss, 102 * ss), fill=(42, 31, 18, 82))
-    # 树根正下方紧贴地面的深色接触影
-    d.ellipse((58 * ss, 38 * ss, 174 * ss, 88 * ss), fill=(32, 23, 13, 125))
+    # 外圈投射椭圆（略偏右下，清透冷蓝灰）
+    d.ellipse((34 * ss, 28 * ss, 232 * ss, 102 * ss), fill=(38, 74, 102, 72))
+    # 树根正下方紧贴地面的深冷接触核
+    d.ellipse((58 * ss, 38 * ss, 174 * ss, 88 * ss), fill=(28, 56, 84, 114))
     im = im.filter(ImageFilter.GaussianBlur(radius=4 * ss))
     return im.resize((w, h), Image.LANCZOS)
 

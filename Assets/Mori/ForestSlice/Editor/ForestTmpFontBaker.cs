@@ -65,11 +65,11 @@ namespace Mori.ForestSlice.EditorTools
 
             TMP_FontAsset fontAsset = TMP_FontAsset.CreateFontAsset(
                 ttf,
-                samplingPointSize: 44,
-                atlasPadding: 6,
+                samplingPointSize: 64,
+                atlasPadding: 10,
                 renderMode: GlyphRenderMode.SDFAA,
-                atlasWidth: 1024,
-                atlasHeight: 1024,
+                atlasWidth: 2048,
+                atlasHeight: 2048,
                 atlasPopulationMode: AtlasPopulationMode.Dynamic,
                 enableMultiAtlasSupport: true);
 
@@ -137,28 +137,32 @@ namespace Mori.ForestSlice.EditorTools
 
         static void ConfigureOutlineMaterial(Material mat, bool withOutline)
         {
-            if (mat.HasProperty("_TextureWidth")) mat.SetFloat("_TextureWidth", 1024f);
-            if (mat.HasProperty("_TextureHeight")) mat.SetFloat("_TextureHeight", 1024f);
-            if (mat.HasProperty("_GradientScale")) mat.SetFloat("_GradientScale", 7f);
-            if (mat.HasProperty("_FaceDilate")) mat.SetFloat("_FaceDilate", withOutline ? 0.08f : 0.0f);
+            if (mat.HasProperty("_TextureWidth")) mat.SetFloat("_TextureWidth", 2048f);
+            if (mat.HasProperty("_TextureHeight")) mat.SetFloat("_TextureHeight", 2048f);
+            if (mat.HasProperty("_GradientScale")) mat.SetFloat("_GradientScale", 11f);
+            if (mat.HasProperty("_Sharpness")) mat.SetFloat("_Sharpness", 0.28f);
+            if (mat.HasProperty("_FaceDilate")) mat.SetFloat("_FaceDilate", 0.0f);
 
             if (withOutline)
             {
                 mat.EnableKeyword("OUTLINE_ON");
                 mat.EnableKeyword("UNDERLAY_ON");
-                if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color32(16, 20, 42, 255));
-                if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.24f);
-                if (mat.HasProperty("_UnderlayColor")) mat.SetColor("_UnderlayColor", new Color32(10, 12, 28, 195));
-                if (mat.HasProperty("_UnderlayOffsetX")) mat.SetFloat("_UnderlayOffsetX", 0.35f);
-                if (mat.HasProperty("_UnderlayOffsetY")) mat.SetFloat("_UnderlayOffsetY", -0.55f);
-                if (mat.HasProperty("_UnderlayDilate")) mat.SetFloat("_UnderlayDilate", 0.12f);
-                if (mat.HasProperty("_UnderlaySoftness")) mat.SetFloat("_UnderlaySoftness", 0.08f);
+                // 100% 不透明暖炭黑实心锐利漫画描边 + 零模糊硬切底影（对齐主场景刀切墨线）
+                if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", new Color32(28, 22, 18, 255));
+                if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0.19f);
+                if (mat.HasProperty("_OutlineSoftness")) mat.SetFloat("_OutlineSoftness", 0.0f);
+                if (mat.HasProperty("_UnderlayColor")) mat.SetColor("_UnderlayColor", new Color32(24, 18, 14, 210));
+                if (mat.HasProperty("_UnderlayOffsetX")) mat.SetFloat("_UnderlayOffsetX", 0.0f);
+                if (mat.HasProperty("_UnderlayOffsetY")) mat.SetFloat("_UnderlayOffsetY", -0.34f);
+                if (mat.HasProperty("_UnderlayDilate")) mat.SetFloat("_UnderlayDilate", 0.05f);
+                if (mat.HasProperty("_UnderlaySoftness")) mat.SetFloat("_UnderlaySoftness", 0.0f);
             }
             else
             {
                 mat.DisableKeyword("OUTLINE_ON");
                 mat.DisableKeyword("UNDERLAY_ON");
                 if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", 0f);
+                if (mat.HasProperty("_OutlineSoftness")) mat.SetFloat("_OutlineSoftness", 0f);
             }
         }
 

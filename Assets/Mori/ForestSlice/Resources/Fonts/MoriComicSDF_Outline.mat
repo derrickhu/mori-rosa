@@ -26,38 +26,38 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _MainTex:
-        m_Texture: {fileID: -5905105356806375275, guid: 414ea66978b9f4be5ae6ea61d7772270, type: 2}
+        m_Texture: {fileID: 7725383629177070022, guid: 414ea66978b9f4be5ae6ea61d7772270, type: 2}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _ColorMask: 15
     - _CullMode: 0
-    - _FaceDilate: 0.08
-    - _GradientScale: 7
+    - _FaceDilate: 0
+    - _GradientScale: 11
     - _MaskSoftnessX: 0
     - _MaskSoftnessY: 0
     - _OutlineSoftness: 0
-    - _OutlineWidth: 0.24
+    - _OutlineWidth: 0.19
     - _PerspectiveFilter: 0.875
-    - _ScaleRatioA: 0.85714287
+    - _ScaleRatioA: 1
     - _ScaleRatioB: 1
-    - _ScaleRatioC: 0.62785715
+    - _ScaleRatioC: 1
     - _ScaleX: 1
     - _ScaleY: 1
     - _ShaderFlags: 0
-    - _Sharpness: 0
+    - _Sharpness: 0.28
     - _Stencil: 0
     - _StencilComp: 8
     - _StencilOp: 0
     - _StencilReadMask: 255
     - _StencilWriteMask: 255
-    - _TextureHeight: 1024
-    - _TextureWidth: 1024
-    - _UnderlayDilate: 0.12
-    - _UnderlayOffsetX: 0.35
-    - _UnderlayOffsetY: -0.55
-    - _UnderlaySoftness: 0.08
+    - _TextureHeight: 2048
+    - _TextureWidth: 2048
+    - _UnderlayDilate: 0.05
+    - _UnderlayOffsetX: 0
+    - _UnderlayOffsetY: -0.34
+    - _UnderlaySoftness: 0
     - _VertexOffsetX: 0
     - _VertexOffsetY: 0
     - _WeightBold: 0.75
@@ -65,6 +65,6 @@ Material:
     m_Colors:
     - _ClipRect: {r: -32767, g: -32767, b: 32767, a: 32767}
     - _FaceColor: {r: 1, g: 1, b: 1, a: 1}
-    - _OutlineColor: {r: 0.0627451, g: 0.078431375, b: 0.16470589, a: 1}
-    - _UnderlayColor: {r: 0.039215688, g: 0.047058824, b: 0.10980392, a: 0.7647059}
+    - _OutlineColor: {r: 0.10980392, g: 0.08627451, b: 0.07058824, a: 1}
+    - _UnderlayColor: {r: 0.09411765, g: 0.07058824, b: 0.05490196, a: 0.8235294}
   m_BuildTextureStacks: []

@@ -23,6 +23,13 @@ namespace Mori.ForestSlice
         public float totalHeal;
     }
 
+    public struct ArenaEnemyHudChip
+    {
+        public string stripKey;
+        public bool isBoss;
+        public bool alive;
+    }
+
     public struct ArenaResultSummary
     {
         public bool finished;
@@ -46,13 +53,37 @@ namespace Mori.ForestSlice
     public sealed class ForestTacticalArena
     {
         public static readonly Vector3 ArenaCenter = new Vector3(220f, 220f, 0f);
-        public const float ArenaOrthoSize = 6.4f;
+        public const float ArenaOrthoSize = 5.15f;
+        public const float ArenaHeroScaleMul = 1.54f;
         public const float StageDurationLimit = 90f;
         public const float ClashIntroSec = 0.55f;
 
-        // 九宫格布阵本地坐标（slot = row * 3 + col; row 0..2 上中下, col 0..2 后中前）
-        static readonly float[] RowLocalY = { 1.15f, -0.35f, -1.85f };
-        static readonly float[] ColLocalX = { -2.85f, -1.85f, -0.85f };
+        // 九宫格布阵本地坐标（贴合白昼明亮中心甲板，留足 1.54x 英雄、前排与首领/后排的清爽呼吸空间）
+        static readonly float[] RowLocalY = { 1.46f, -0.15f, -1.72f };
+        static readonly float[] ColLocalX = { -2.35f, -1.55f, -0.75f };
+
+        // 18 套纯 2D 怪物序列图实测非透明顶边高度（相对 pivotY=0.08），确保血条紧贴头顶绝不悬空！
+        static readonly Dictionary<string, float> StripTopAbovePivot = new Dictionary<string, float>(20)
+        {
+            ["anim_act1_bruiser"] = 0.50f,
+            ["anim_act1_skirmisher"] = 0.67f,
+            ["anim_act1_tank"] = 0.59f,
+            ["anim_act1_assassin"] = 0.86f,
+            ["anim_act1_boss1"] = 0.73f,
+            ["anim_act1_boss2"] = 0.84f,
+            ["anim_act2_bruiser"] = 0.73f,
+            ["anim_act2_skirmisher"] = 0.88f,
+            ["anim_act2_tank"] = 0.87f,
+            ["anim_act2_assassin"] = 0.74f,
+            ["anim_act2_boss1"] = 0.84f,
+            ["anim_act2_boss2"] = 0.84f,
+            ["anim_act3_bruiser"] = 0.81f,
+            ["anim_act3_skirmisher"] = 0.70f,
+            ["anim_act3_tank"] = 0.69f,
+            ["anim_act3_assassin"] = 0.79f,
+            ["anim_act3_boss1"] = 0.87f,
+            ["anim_act3_boss2"] = 0.85f,
+        };
 
         enum EnemyKind
         {
@@ -73,6 +104,7 @@ namespace Mori.ForestSlice
             CryoFlaskArc = 5,
             ElectricBolt = 6,
             GrappleClawBolt = 7,
+            EnemyShot = 8,
         }
 
         enum DamageType
@@ -87,6 +119,9 @@ namespace Mori.ForestSlice
             public int subWave;
             public float spawnTime;
             public int laneRow;
+            public float standX;
+            public float yJitter;
+            public int chipIndex;
             public float maxHp;
             public float atk;
             public float speed;
@@ -191,10 +226,13 @@ namespace Mori.ForestSlice
         {
             public EnemyKind kind;
             public int laneRow;
+            public int chipIndex = -1;
+            public float preferredStandX = 1.45f;
+            public float lastDmgPopupTime = -10f;
             public Vector2 pos;
             public Vector2 lungeOffset;
             public Vector2 knockbackVel;
-            public float baseScale = 0.88f;
+            public float baseScale = 1.48f;
 
             public bool alive = true;
             public float hp;
@@ -225,6 +263,15 @@ namespace Mori.ForestSlice
             public float hitFlashTimer;
             public float stunTimer;
 
+            // 三幕生态机制：Act1 首领蓄力打断 / Act2 孢子再生压制 / Act3 废铁护盾震爆
+            public float shield;
+            public float maxShield;
+            public float bossChargeCooldown;
+            public float bossChargeTimer;
+            public float vulnerableTimer;
+            public float regenSuppressTimer;
+            public float sporeRegenTickTimer;
+
             // 跳尸突袭者状态机：0=进场寻位, 1=红圈预警蓄力, 2=高抛腾空跃后排, 3=落地切后排
             public int jumpPhase;
             public float jumpTimer;
@@ -239,6 +286,10 @@ namespace Mori.ForestSlice
             public Transform bossAuraTr;
             public OverheadBarRig bars;
             public ForestSpriteFlipbook flipbook;
+            public Sprite[] atlas3DFrames;
+            public ZombieRoleKind atlas3DRole;
+            public float atlas3DGait;
+            public float atlas3DAtk;
             public bool isMoving;
             public float attackAnimTimer;
             public float barYOffset = 0.94f;
@@ -249,6 +300,7 @@ namespace Mori.ForestSlice
             public ProjectileStyle style;
             public DamageType dmgType;
             public HeroUnit sourceHero;
+            public EnemyUnit sourceEnemy;
             public EnemyUnit targetEnemy;
             public HeroUnit targetAlly;
             public Vector2 fromLocal;
@@ -256,6 +308,8 @@ namespace Mori.ForestSlice
             public Vector2 curLocal;
             public Vector2 dirNorm;
             public float arcHeight;
+            public float spinSpeed;
+            public Color impactRingColor;
             public float elapsed;
             public float duration;
             public float amount;
@@ -385,8 +439,9 @@ namespace Mori.ForestSlice
 
         readonly List<HeroUnit> _heroes = new List<HeroUnit>(9);
         readonly List<ArenaHeroHudState> _heroStates = new List<ArenaHeroHudState>(9);
-        readonly List<QueuedEnemySpec> _spawnQueue = new List<QueuedEnemySpec>(40);
-        readonly List<EnemyUnit> _aliveEnemies = new List<EnemyUnit>(32);
+        readonly List<ArenaEnemyHudChip> _enemyHudChips = new List<ArenaEnemyHudChip>(8);
+        readonly List<QueuedEnemySpec> _spawnQueue = new List<QueuedEnemySpec>(12);
+        readonly List<EnemyUnit> _aliveEnemies = new List<EnemyUnit>(12);
         readonly List<ArenaProjectile> _projectiles = new List<ArenaProjectile>(48);
         readonly List<ArenaFirePool> _firePools = new List<ArenaFirePool>(12);
         readonly List<ArenaFrostZone> _frostZones = new List<ArenaFrostZone>(8);
@@ -421,6 +476,8 @@ namespace Mori.ForestSlice
         static Sprite _spHookClaw;
         static Sprite _spFrostCircle;
         static Sprite _spLightningSeg;
+        static Sprite _spEnemyOrb;
+        static Sprite _spEnemySaw;
         static readonly Sprite[] _spComicLightnings = new Sprite[3];
         static readonly Sprite[] _spComicSlashes = new Sprite[3];
         static readonly Dictionary<char, Sprite> _glyphSprites = new Dictionary<char, Sprite>(16);
@@ -428,7 +485,11 @@ namespace Mori.ForestSlice
         public bool IsBattleActive { get; private set; }
         public bool IsResultPending { get; private set; }
         public int ActiveStage { get; private set; }
+        public int ActiveEnemyLevel { get; private set; }
         public string ActiveStageTitle { get; private set; } = "";
+        public int ActiveActIndex { get; private set; }
+        public string ActiveFactionLabel { get; private set; } = "畸变兽潮";
+        public string ActiveBiomeTraitTitle { get; private set; } = "野性蓄力";
         public float StageTimerRemaining { get; private set; } = StageDurationLimit;
         public float ElapsedBattleSec { get; private set; }
         public bool CanSkipBattle => IsBattleActive && !IsResultPending && ElapsedBattleSec >= 5f;
@@ -443,6 +504,7 @@ namespace Mori.ForestSlice
         public bool AutoCastUlt { get; set; } = true;
         public int SpeedMultiplier { get; private set; } = 1;
         public IReadOnlyList<ArenaHeroHudState> HeroStates => _heroStates;
+        public IReadOnlyList<ArenaEnemyHudChip> EnemyHudChips => _enemyHudChips;
         public ArenaResultSummary LastResult { get; private set; }
 
         public ForestTacticalArena(Camera cam, ForestSurvivalSim sim, ForestSurvivalWorld world)
@@ -491,7 +553,12 @@ namespace Mori.ForestSlice
             _stageRoot.SetActive(true);
 
             var spec = _sim.GetBattleStageSpec(clampedStage);
+            BattleActDef actDef = ForestSurvivalSim.GetBattleActDef(clampedStage);
             ActiveStage = clampedStage;
+            ActiveEnemyLevel = spec.enemyLevel > 0 ? spec.enemyLevel : clampedStage;
+            ActiveActIndex = actDef.actIndex;
+            ActiveFactionLabel = actDef.factionLabel;
+            ActiveBiomeTraitTitle = actDef.traitTitle;
             ActiveStageTitle = !string.IsNullOrEmpty(spec.title) ? spec.title : $"第 {clampedStage} 关";
             StageTimerRemaining = StageDurationLimit;
             ElapsedBattleSec = 0f;
@@ -841,11 +908,15 @@ namespace Mori.ForestSlice
                     rigProf = ForestSurvivalWorld.ResolveCompanionRigProfile(hid, cid);
                 var puppet = new ForestHeroPuppet(_unitRoot, rigProf, $"ArenaHero_{hid}_s{slot}");
                 puppet.SetSkinTier(spec.skinTier, autoFallbackToBase: true);
+                puppet.Root.localScale = new Vector3(
+                    rigProf.baseScale * ArenaHeroScaleMul,
+                    rigProf.baseScale * ArenaHeroScaleMul,
+                    1f);
                 puppet.SetFacing(true);
                 puppet.SetMode(HeroAnimMode.Idle);
 
-                Transform shadowTr = CreateRoadShadow($"HeroShadow_{hid}", formLocal, melee ? 0.66f : 0.58f, 0.24f);
-                OverheadBarRig bars = CreateOverheadBars(puppet.Root, isHero: true, width: 0.74f, yOffset: 0.94f);
+                Transform shadowTr = CreateRoadShadow($"HeroShadow_{hid}", formLocal, melee ? 0.88f : 0.78f, 0.30f);
+                OverheadBarRig bars = CreateOverheadBars(puppet.Root, isHero: true, width: 0.62f, yOffset: 1.44f);
 
                 // 收集身体部件渲染器以支持受击闪白（排除脚下光环、刀光与头顶血条）
                 var allSrs = puppet.Root.GetComponentsInChildren<SpriteRenderer>(true);
@@ -1143,10 +1214,10 @@ namespace Mori.ForestSlice
 
         void StepMeleeHero(HeroUnit h, EnemyUnit target, float dt)
         {
-            float stopX = target.pos.x - 0.62f;
-            Vector2 desiredSpot = ClampHeroPos(h, new Vector2(stopX, Mathf.Lerp(h.pos.y, target.pos.y, 0.85f)));
+            float stopX = target.pos.x - (target.kind == EnemyKind.GiantBoss ? 1.18f : 0.90f);
+            Vector2 desiredSpot = ClampHeroPos(h, new Vector2(stopX, Mathf.Lerp(h.pos.y, target.pos.y, 0.72f)));
             float distToEnemy = Vector2.Distance(h.pos, target.pos);
-            float meleeReach = target.kind == EnemyKind.GiantBoss ? 1.05f : 0.82f;
+            float meleeReach = target.kind == EnemyKind.GiantBoss ? 1.42f : 1.12f;
             float moveSpd = (h.roleId == 1 || h.heroId == "dachui") ? 2.82f : 2.62f;
 
             if (distToEnemy > meleeReach)
@@ -1288,7 +1359,7 @@ namespace Mori.ForestSlice
             float threatDist = closestThreat != null ? Vector2.Distance(h.pos, closestThreat.pos) : 99f;
             float targetDist = Vector2.Distance(h.pos, target.pos);
 
-            bool needKiteBack = closestThreat != null && threatDist < minIdeal && h.pos.x > -2.92f && h.atkCooldown > 0.12f;
+            bool needKiteBack = closestThreat != null && threatDist < minIdeal && h.pos.x > -2.55f && h.atkCooldown > 0.12f;
             bool needStepForward = targetDist > maxIdeal && h.pos.x < maxAdvanceX;
 
             if (needKiteBack)
@@ -1326,7 +1397,7 @@ namespace Mori.ForestSlice
         void StepMedicHero(HeroUnit h, float dt)
         {
             EnemyUnit closestThreat = FindClosestEnemyTo(h.pos);
-            if (closestThreat != null && Vector2.Distance(h.pos, closestThreat.pos) < 1.25f && h.pos.x > -2.92f && h.atkCooldown > 0.15f)
+            if (closestThreat != null && Vector2.Distance(h.pos, closestThreat.pos) < 1.25f && h.pos.x > -2.55f && h.atkCooldown > 0.15f)
             {
                 Vector2 kite = ClampHeroPos(h, h.pos + new Vector2(-1.65f * dt, (h.formPos.y - h.pos.y) * dt));
                 h.pos = kite;
@@ -1419,7 +1490,7 @@ namespace Mori.ForestSlice
                 h.lungeOffset = new Vector2(h.facingRight ? 0.14f : -0.14f, 0f);
                 AddHeroRage(h, 0.16f);
 
-                Vector2 aimPt = new Vector2(Mathf.Min(2.20f, target.pos.x), target.pos.y + 0.34f);
+                Vector2 aimPt = new Vector2(Mathf.Min(2.65f, target.pos.x), target.pos.y + 0.42f);
                 float dist = Vector2.Distance(muzzle, aimPt);
                 if (dist <= 1.15f)
                 {
@@ -1456,7 +1527,7 @@ namespace Mori.ForestSlice
                 h.lungeOffset = new Vector2(h.facingRight ? -0.05f : 0.05f, 0f);
                 AddHeroRage(h, 0.16f);
 
-                Vector2 aimPt = new Vector2(Mathf.Min(2.20f, target.pos.x), target.pos.y + 0.34f);
+                Vector2 aimPt = new Vector2(Mathf.Min(2.65f, target.pos.x), target.pos.y + 0.42f);
                 Vector2 dir = (aimPt - muzzle);
                 if (dir.sqrMagnitude < 0.001f) dir = Vector2.right;
                 dir.Normalize();
@@ -1485,7 +1556,7 @@ namespace Mori.ForestSlice
                 AddHeroRage(h, 0.16f);
 
                 Vector2 elecMuzzle = h.pos + new Vector2(h.facingRight ? 0.30f : -0.30f, 0.46f);
-                Vector2 aimPt = new Vector2(Mathf.Min(2.20f, target.pos.x), target.pos.y + 0.36f);
+                Vector2 aimPt = new Vector2(Mathf.Min(2.65f, target.pos.x), target.pos.y + 0.44f);
                 Vector2 dir = (aimPt - elecMuzzle);
                 if (dir.sqrMagnitude < 0.001f) dir = Vector2.right;
                 dir.Normalize();
@@ -1554,7 +1625,7 @@ namespace Mori.ForestSlice
                 AddHeroRage(h, 0.14f);
 
                 bool critPierce = isCrit && h.star >= 2;
-                Vector2 aimPt = new Vector2(Mathf.Min(2.20f, target.pos.x), target.pos.y + 0.34f);
+                Vector2 aimPt = new Vector2(Mathf.Min(2.65f, target.pos.x), target.pos.y + 0.42f);
                 Vector2 dir = (aimPt - muzzle);
                 if (dir.sqrMagnitude < 0.001f) dir = Vector2.right;
                 dir.Normalize();
@@ -1563,8 +1634,8 @@ namespace Mori.ForestSlice
                 {
                     float rayLen = Mathf.Max(Vector2.Distance(muzzle, aimPt) + 1.45f, 3.2f);
                     aimPt = muzzle + dir * rayLen;
-                    aimPt.x = Mathf.Clamp(aimPt.x, -2.90f, 2.24f);
-                    aimPt.y = Mathf.Clamp(aimPt.y, -2.20f, 1.55f);
+                    aimPt.x = Mathf.Clamp(aimPt.x, -2.60f, 2.68f);
+                    aimPt.y = Mathf.Clamp(aimPt.y, -2.05f, 1.75f);
                 }
 
                 SpawnArenaProjectile(new ArenaProjectile
@@ -1606,8 +1677,8 @@ namespace Mori.ForestSlice
             for (int p = 0; p < spreadAngles.Length; p++)
             {
                 Vector2 d = Rotate2D(baseDir, spreadAngles[p]);
-                Vector2 endPt = h.pos + d * dist + new Vector2(0f, 0.30f);
-                endPt.x = Mathf.Clamp(endPt.x, -2.95f, 2.25f);
+                Vector2 endPt = h.pos + d * dist + new Vector2(0f, 0.34f);
+                endPt.x = Mathf.Clamp(endPt.x, -2.62f, 2.65f);
                 bool pelletCrit = isCrit && (p == 1 || isDoubleBarrelBonus);
                 SpawnArenaProjectile(new ArenaProjectile
                 {
@@ -1840,9 +1911,9 @@ namespace Mori.ForestSlice
                 float perWaveArrowDmg = ultPower * 0.44f;
                 for (int k = 0; k < 7; k++)
                 {
-                    float laneY = Mathf.Lerp(-2.05f, 1.35f, k / 6f);
+                    float laneY = Mathf.Lerp(-1.80f, 1.50f, k / 6f);
                     Vector2 start = new Vector2(h.pos.x + 0.35f, laneY + 1.35f);
-                    Vector2 end = new Vector2(2.15f, laneY);
+                    Vector2 end = new Vector2(2.58f, laneY);
                     SpawnArenaProjectile(new ArenaProjectile
                     {
                         style = ProjectileStyle.RainArrow,
@@ -1970,8 +2041,8 @@ namespace Mori.ForestSlice
             for (int k = 0; k < fan.Length; k++)
             {
                 Vector2 d = Rotate2D(baseDir, fan[k]);
-                Vector2 end = h.pos + d * 3.4f + new Vector2(0f, 0.30f);
-                end.x = Mathf.Clamp(end.x, -2.95f, 2.25f);
+                Vector2 end = h.pos + d * 3.4f + new Vector2(0f, 0.34f);
+                end.x = Mathf.Clamp(end.x, -2.62f, 2.65f);
                 SpawnArenaProjectile(new ArenaProjectile
                 {
                     style = ProjectileStyle.Buckshot,
@@ -2148,95 +2219,123 @@ namespace Mori.ForestSlice
         }
 
         // =====================================================================
-        // 丧尸军团波次生成与战术索敌（含双防成长、8关+变异酸液元素尸、跳尸 & 巨型首领）
+        // 3~6 人精英小队生成与双线战术索敌（循序渐进解锁 + 真远程后排 + 巨型首领）
         // =====================================================================
+        static bool IsRangedEnemy(EnemyKind k) => k == EnemyKind.FastRunner;
+
         void BuildDeterministicStageWaves(int stage, int rawTotalCount, int recPower, bool isBoss, bool hasFlanker)
         {
             _spawnQueue.Clear();
-            int total = Mathf.Clamp(rawTotalCount > 0 ? rawTotalCount : (6 + stage / 2), 5, 34);
+            _enemyHudChips.Clear();
+
+            BattleActDef actDef = ForestSurvivalSim.GetBattleActDef(stage);
+            BattleStageEnemyPlan plan = ForestSurvivalSim.GetStageEnemyPlan(stage);
+            int total = Mathf.Clamp(plan.TotalCount, 3, 6);
             EnemiesTotal = total;
 
-            // 锚定六维战力尺度的整关敌人总血量与攻击力（计入护甲/抗性真实减伤，确保战力达标稳定通关！）
-            float hpScale = isBoss ? 2.15f : (stage >= 4 ? 1.58f : 1.32f);
+            // 锚定六维战力尺度的整关敌人总血量与精英单兵攻击（3~6名精英高质量对抗，告别20只人海贴纸堆叠！）
+            float hpScale = isBoss ? 2.18f : (stage >= 4 ? 1.62f : 1.35f);
             float totalHpBudget = Mathf.Max(360f, recPower * hpScale);
-            float baseUnitAtk = Mathf.Max(11f, 8f + recPower * 0.0138f);
+            float squadCountMul = total <= 3 ? 1.48f : (total == 4 ? 1.36f : (total == 5 ? 1.24f : 1.16f));
+            float baseUnitAtk = Mathf.Max(13f, (8.5f + recPower * 0.0142f) * squadCountMul);
 
-            int flankerCount = (hasFlanker || (isBoss && stage >= 5)) ? (stage >= 14 ? 2 : 1) : 0;
-            int bossCount = isBoss ? 1 : 0;
-            int normalCount = Mathf.Max(2, total - flankerCount - bossCount);
+            var frontline = new List<EnemyKind>(4);
+            for (int i = 0; i < plan.tankCount; i++) frontline.Add(EnemyKind.HardhatArmored);
+            for (int i = 0; i < plan.bruiserCount; i++) frontline.Add(EnemyKind.Shambler);
 
-            var rawKinds = new List<EnemyKind>(total);
-            for (int i = 0; i < normalCount; i++)
+            var backline = new List<EnemyKind>(4);
+            if (plan.bossCount > 0) backline.Add(EnemyKind.GiantBoss);
+            for (int i = 0; i < plan.rangedCount; i++) backline.Add(EnemyKind.FastRunner);
+            for (int i = 0; i < plan.assassinCount; i++) backline.Add(EnemyKind.BacklineJumper);
+
+            var plannedUnits = new List<(EnemyKind kind, int laneRow, float standX, float yJitter)>(total);
+
+            // 前排近战/重盾：按数量对称展开在三路，彼此留足呼吸空间！
+            int[] fLanes1 = { 1 };
+            int[] fLanes2 = { 0, 2 };
+            int[] fLanes3 = { 0, 1, 2 };
+            int[] fLanes4 = { 0, 1, 2, 1 };
+            int[] fLanes = frontline.Count <= 1 ? fLanes1 : (frontline.Count == 2 ? fLanes2 : (frontline.Count == 3 ? fLanes3 : fLanes4));
+            for (int i = 0; i < frontline.Count; i++)
             {
-                if (stage >= 3 && i % 4 == 2)
-                    rawKinds.Add(EnemyKind.HardhatArmored);
-                else if (stage >= 2 && i % 3 == 1)
-                    rawKinds.Add(EnemyKind.FastRunner);
-                else
-                    rawKinds.Add(EnemyKind.Shambler);
+                int row = fLanes[i % fLanes.Length];
+                float sx = i >= 3 ? 1.88f : (frontline.Count == 3 && row == 1 ? 1.08f : 1.30f);
+                float yj = i >= 3 ? 0.22f : 0f;
+                plannedUnits.Add((frontline[i], row, sx, yj));
             }
-            for (int i = 0; i < flankerCount; i++)
-                rawKinds.Add(EnemyKind.BacklineJumper);
-            if (isBoss)
-                rawKinds.Add(EnemyKind.GiantBoss);
 
-            // 计算权重总和以精确分配总血量池
+            // 后排首领 / 远程射手 / 切后刺客：稳占右后场双线射击位，绝不和前排挤成一团！
+            int rangedIdx = 0;
+            int assassinIdx = 0;
+            int[] rLanes1 = { 0 };
+            int[] rLanes2 = { 0, 2 };
+            int[] rLanes3 = { 0, 1, 2 };
+            int[] rLanes = plan.rangedCount <= 1 ? rLanes1 : (plan.rangedCount == 2 ? rLanes2 : rLanes3);
+            for (int i = 0; i < backline.Count; i++)
+            {
+                EnemyKind k = backline[i];
+                if (k == EnemyKind.GiantBoss)
+                {
+                    plannedUnits.Add((k, 1, 1.54f, 0f));
+                }
+                else if (k == EnemyKind.FastRunner)
+                {
+                    int row = rLanes[rangedIdx % rLanes.Length];
+                    float sx = (plan.rangedCount >= 3 && row == 1) ? 2.38f : 2.26f;
+                    plannedUnits.Add((k, row, sx, 0f));
+                    rangedIdx++;
+                }
+                else
+                {
+                    int row = assassinIdx % 2 == 0 ? 2 : 0;
+                    float sx = 2.30f;
+                    float yj = assassinIdx % 2 == 0 ? -0.10f : 0.10f;
+                    plannedUnits.Add((k, row, sx, yj));
+                    assassinIdx++;
+                }
+            }
+
+            // 权重总和分配整关总血量池
             float weightSum = 0f;
-            for (int i = 0; i < rawKinds.Count; i++)
-                weightSum += GetKindHpWeight(rawKinds[i]);
+            for (int i = 0; i < plannedUnits.Count; i++)
+                weightSum += GetKindHpWeight(plannedUnits[i].kind);
             float hpPerWeight = totalHpBudget / Mathf.Max(1f, weightSum);
 
-            int w0End = Mathf.Max(2, Mathf.RoundToInt(rawKinds.Count * 0.44f));
-            int w1End = Mathf.Max(w0End + 1, Mathf.RoundToInt(rawKinds.Count * 0.78f));
-
             _queuedHpSum = 0f;
-            for (int i = 0; i < rawKinds.Count; i++)
+            for (int i = 0; i < plannedUnits.Count; i++)
             {
-                EnemyKind kind = rawKinds[i];
-                int subWave;
-                float spawnT;
+                var u = plannedUnits[i];
+                float hp = Mathf.Max(55f, Mathf.Round(hpPerWeight * GetKindHpWeight(u.kind)));
+                float atk = baseUnitAtk * GetKindAtkWeight(u.kind);
+                float spd = GetKindSpeed(u.kind);
+                GetKindDefenses(u.kind, stage, out float zArmor, out float zResist);
 
-                if (kind == EnemyKind.GiantBoss)
-                {
-                    subWave = 1;
-                    spawnT = 1.45f;
-                }
-                else if (kind == EnemyKind.BacklineJumper)
-                {
-                    subWave = 1;
-                    spawnT = 2.8f + (i % 2) * 0.9f;
-                }
-                else if (i < w0End)
-                {
-                    subWave = 0;
-                    spawnT = 0.04f * i;
-                }
-                else if (i < w1End)
-                {
-                    subWave = 1;
-                    spawnT = 3.2f + (i - w0End) * 0.24f;
-                }
-                else
-                {
-                    subWave = 2;
-                    spawnT = 6.2f + (i - w1End) * 0.24f;
-                }
+                bool isElemMutant = (u.kind == EnemyKind.GiantBoss && stage >= 8)
+                    || (u.kind == EnemyKind.FastRunner && actDef.actIndex != 2)
+                    || (u.kind == EnemyKind.BacklineJumper && stage >= 16);
 
-                float hp = Mathf.Max(35f, Mathf.Round(hpPerWeight * GetKindHpWeight(kind)));
-                float atk = baseUnitAtk * GetKindAtkWeight(kind);
-                float spd = GetKindSpeed(kind);
-                GetKindDefenses(kind, stage, out float zArmor, out float zResist);
-
-                bool isElemMutant = (kind == EnemyKind.GiantBoss && stage >= 8)
-                    || (kind == EnemyKind.Shambler && stage >= 8 && (i % 2 == 0))
-                    || (kind == EnemyKind.BacklineJumper && stage >= 10);
+                string chipKey = u.kind == EnemyKind.GiantBoss
+                    ? ForestSurvivalSim.GetBossStripKeyForStage(stage)
+                    : (u.kind == EnemyKind.HardhatArmored ? actDef.tankKey
+                    : (u.kind == EnemyKind.FastRunner ? actDef.skirmisherKey
+                    : (u.kind == EnemyKind.BacklineJumper ? actDef.assassinKey : actDef.bruiserKey)));
+                int chipIdx = _enemyHudChips.Count;
+                _enemyHudChips.Add(new ArenaEnemyHudChip
+                {
+                    stripKey = chipKey,
+                    isBoss = u.kind == EnemyKind.GiantBoss,
+                    alive = true,
+                });
 
                 _spawnQueue.Add(new QueuedEnemySpec
                 {
-                    kind = kind,
-                    subWave = subWave,
-                    spawnTime = spawnT,
-                    laneRow = kind == EnemyKind.GiantBoss ? 1 : (i % 3),
+                    kind = u.kind,
+                    subWave = 0,
+                    spawnTime = 0f,
+                    laneRow = u.laneRow,
+                    standX = u.standX,
+                    yJitter = u.yJitter,
+                    chipIndex = chipIdx,
                     maxHp = hp,
                     atk = atk,
                     speed = spd,
@@ -2247,7 +2346,6 @@ namespace Mori.ForestSlice
                 _queuedHpSum += hp;
             }
 
-            _spawnQueue.Sort((a, b) => a.spawnTime.CompareTo(b.spawnTime));
             EnemyTotalMaxHp = Mathf.Max(1f, _queuedHpSum);
             EnemyTotalHp = _queuedHpSum;
         }
@@ -2354,28 +2452,40 @@ namespace Mori.ForestSlice
             switch (kind)
             {
                 case EnemyKind.GiantBoss:
-                    return hasStrip ? 1.78f : 1.32f;
+                    return hasStrip ? 2.42f : 1.75f;
                 case EnemyKind.HardhatArmored:
-                    return hasStrip ? 1.14f : 1.10f;
+                    return hasStrip ? 1.78f : 1.48f;
                 case EnemyKind.BacklineJumper:
-                    return hasStrip ? 1.04f : 0.94f;
+                    return hasStrip ? 1.40f : 1.24f;
                 case EnemyKind.FastRunner:
-                    return hasStrip ? 1.02f : 0.92f;
+                    return hasStrip ? 1.24f : 1.12f;
                 default:
-                    return hasStrip ? 1.06f : 1.04f;
+                    return hasStrip ? 1.48f : 1.32f;
+            }
+        }
+
+        static float ResolveEnemySoftRadius(EnemyKind kind)
+        {
+            switch (kind)
+            {
+                case EnemyKind.GiantBoss: return 1.05f;
+                case EnemyKind.HardhatArmored: return 0.78f;
+                case EnemyKind.FastRunner: return 0.62f;
+                case EnemyKind.BacklineJumper: return 0.64f;
+                default: return 0.68f;
             }
         }
 
         void SpawnEnemyInstance(QueuedEnemySpec q)
         {
             bool isBoss = q.kind == EnemyKind.GiantBoss;
+            bool isRanged = IsRangedEnemy(q.kind);
             if (isBoss && !_isFastSimulating)
                 ForestAudioManager.Play(GameSfx.BossWarning, 0.90f, 0.02f, 0.40f);
-            float jitterY = ((float)_battleRng.NextDouble() - 0.5f) * 0.36f;
-            float inwardOffset = (float)_battleRng.NextDouble() * 0.10f;
-            float startX = isBoss ? 2.95f : (3.05f - inwardOffset);
-            float startY = Mathf.Clamp(RowLocalY[Mathf.Clamp(q.laneRow, 0, 2)] + jitterY, -2.15f, 1.48f);
+            float startX = Mathf.Clamp(q.standX + 0.48f, 1.35f, 2.86f);
+            float startY = Mathf.Clamp(RowLocalY[Mathf.Clamp(q.laneRow, 0, 2)] + q.yJitter, -2.05f, 1.65f);
 
+            BattleActDef actDef = ForestSurvivalSim.GetBattleActDef(ActiveStage);
             string fallbackKey;
             string stripKey;
             float stripFps;
@@ -2384,35 +2494,36 @@ namespace Mori.ForestSlice
             switch (q.kind)
             {
                 case EnemyKind.GiantBoss:
-                    fallbackKey = "zombie_boss_brute";
-                    stripKey = "anim_zom_boss";
-                    stripFps = 5.8f;
+                    fallbackKey = "boar";
+                    stripKey = ForestSurvivalSim.GetBossStripKeyForStage(ActiveStage);
+                    stripFps = 5.4f;
                     stripPpu = 384f;
                     break;
                 case EnemyKind.FastRunner:
-                    fallbackKey = "zombie_runner";
-                    stripKey = "anim_zom_runner";
-                    stripFps = 9.5f;
+                    fallbackKey = "boar";
+                    stripKey = actDef.skirmisherKey;
+                    stripFps = 7.4f;
                     break;
                 case EnemyKind.BacklineJumper:
-                    fallbackKey = "zombie_runner";
-                    stripKey = "anim_zom_runner";
-                    stripFps = 9.5f;
+                    fallbackKey = "boar";
+                    stripKey = actDef.assassinKey;
+                    stripFps = 8.4f;
                     break;
                 case EnemyKind.HardhatArmored:
-                    fallbackKey = "zombie_1";
-                    stripKey = "anim_zom_armored";
-                    stripFps = 6.0f;
+                    fallbackKey = "boar";
+                    stripKey = actDef.tankKey;
+                    stripFps = 5.8f;
                     break;
                 default:
-                    fallbackKey = (_battleRng.NextDouble() < 0.5) ? "zombie_0" : "zombie_1";
-                    stripKey = "anim_zom_shambler";
-                    stripFps = 6.5f;
+                    fallbackKey = "boar";
+                    stripKey = actDef.bruiserKey;
+                    stripFps = 6.8f;
                     break;
             }
 
             float phaseOff = (float)_battleRng.NextDouble() * 6.28f;
-            Sprite fallbackSp = ForestArt.Get(fallbackKey, () => ForestArt.Get("zombie_0", () => ForestPlaceholderArt.Survivor(8)));
+            Sprite fallbackSp = ForestArt.Get(fallbackKey, () => ForestPlaceholderArt.Survivor(8));
+            // 迎击战全面采用纯 2D 粗墨线美漫手绘 4 帧序列图，与我方 1.54x 英雄比例完全协调！
             var flipbook = new ForestSpriteFlipbook(
                 stripKey,
                 frameCount: 4,
@@ -2424,19 +2535,23 @@ namespace Mori.ForestSlice
                 phaseOffset: phaseOff);
 
             float scale = ResolveEnemyVisualScale(q.kind, flipbook);
-            float barY = isBoss ? 1.44f : (q.kind == EnemyKind.HardhatArmored ? 1.00f : 0.92f);
+            float topAbovePivot = StripTopAbovePivot.TryGetValue(stripKey, out float measuredTop) ? measuredTop : 0.76f;
+            float barY = topAbovePivot * scale + (isBoss ? 0.16f : 0.12f);
+            float barW = isBoss ? 0.96f
+                : (q.kind == EnemyKind.HardhatArmored ? 0.64f
+                : (isRanged ? 0.50f : 0.54f));
 
-            var go = new GameObject($"ArenaEnemy_{q.kind}");
+            var go = new GameObject($"ArenaEnemy_Act{actDef.actIndex + 1}_{q.kind}");
             go.transform.SetParent(_unitRoot, false);
             go.transform.localScale = new Vector3(scale, scale, 1f);
             var sr = go.AddComponent<SpriteRenderer>();
             flipbook.ApplyTo(sr, 0f, moving: true, attacking: false);
-            sr.flipX = false; // 资源默认朝左迎向我方阵营
+            sr.flipX = false;
 
-            Transform shadowTr = CreateRoadShadow($"EnemyShadow_{q.kind}", new Vector2(startX, startY), isBoss ? 1.08f : 0.58f, isBoss ? 0.36f : 0.22f);
-            OverheadBarRig bars = CreateOverheadBars(go.transform, isHero: false,
-                width: isBoss ? 1.15f : 0.62f,
-                yOffset: barY);
+            float initShW = isBoss ? 1.56f : (q.kind == EnemyKind.HardhatArmored ? 1.02f : (isRanged ? 0.68f : 0.82f));
+            float initShH = isBoss ? 0.46f : (q.kind == EnemyKind.HardhatArmored ? 0.32f : (isRanged ? 0.22f : 0.26f));
+            Transform shadowTr = CreateRoadShadow($"EnemyShadow_{q.kind}", new Vector2(startX, startY), initShW, initShH);
+            OverheadBarRig bars = CreateOverheadBars(go.transform, isHero: false, width: barW, yOffset: barY);
 
             Transform bossAuraTr = null;
             if (isBoss)
@@ -2446,50 +2561,51 @@ namespace Mori.ForestSlice
                 auraGo.transform.SetParent(_decalRoot, false);
                 var auraSr = auraGo.AddComponent<SpriteRenderer>();
                 auraSr.sprite = _spWarningRing;
-                auraSr.color = new Color(1f, 0.26f, 0.18f, 0.68f);
+                auraSr.color = new Color(1f, 0.26f, 0.18f, 0.64f);
                 auraSr.sortingOrder = -410;
-                auraGo.transform.localScale = new Vector3(1.45f, 0.68f, 1f);
+                auraGo.transform.localScale = new Vector3(1.52f, 0.70f, 1f);
                 bossAuraTr = auraGo.transform;
 
                 var crownGo = new GameObject("BossCrown");
                 crownGo.transform.SetParent(bars.root, false);
-                crownGo.transform.localPosition = new Vector3(0f, 0.18f, 0f);
-                crownGo.transform.localScale = new Vector3(0.42f, 0.42f, 1f);
+                crownGo.transform.localPosition = new Vector3(0f, 0.16f, 0f);
+                crownGo.transform.localScale = new Vector3(0.36f, 0.36f, 1f);
                 var crownSr = crownGo.AddComponent<SpriteRenderer>();
                 crownSr.sprite = _spBossCrown;
                 crownSr.sortingOrder = 3205;
 
                 TriggerMicroShake(0.22f, 0.08f);
             }
-            else if (q.kind == EnemyKind.HardhatArmored)
-            {
-                // 重甲丧尸头顶小钢盾标识
-                var badgeGo = new GameObject("ArmorBadge");
-                badgeGo.transform.SetParent(bars.root, false);
-                badgeGo.transform.localPosition = new Vector3(-0.36f, 0f, 0f);
-                badgeGo.transform.localScale = new Vector3(0.14f, 0.14f, 1f);
-                var bSr = badgeGo.AddComponent<SpriteRenderer>();
-                bSr.sprite = _spWhiteQuad;
-                bSr.color = new Color(0.75f, 0.88f, 1f, 0.95f);
-                bSr.sortingOrder = 3205;
-            }
+
+            float initScrapShield = (actDef.actIndex == 2 && (isBoss || q.kind == EnemyKind.HardhatArmored))
+                ? Mathf.Round(q.maxHp * (isBoss ? 0.22f : 0.28f))
+                : 0f;
 
             var enemy = new EnemyUnit
             {
                 kind = q.kind,
                 laneRow = q.laneRow,
+                chipIndex = q.chipIndex,
+                preferredStandX = q.standX,
                 pos = new Vector2(startX, startY),
                 baseScale = scale,
                 alive = true,
                 hp = q.maxHp,
                 maxHp = q.maxHp,
+                shield = initScrapShield,
+                maxShield = initScrapShield,
+                bossChargeCooldown = (actDef.actIndex == 0 && isBoss) ? 5.2f : 999f,
+                bossChargeTimer = 0f,
+                vulnerableTimer = 0f,
+                regenSuppressTimer = 0f,
+                sporeRegenTickTimer = 0.9f,
                 atk = q.atk,
                 speed = q.speed,
                 armor = q.armor,
                 resistance = q.resistance,
                 isElementalMutant = q.isElementalMutant,
-                atkRange = isBoss ? 0.78f : (q.isElementalMutant && q.kind == EnemyKind.Shambler ? 0.96f : 0.64f),
-                atkCooldown = 0.25f + (float)_battleRng.NextDouble() * 0.25f,
+                atkRange = isBoss ? 1.50f : (isRanged ? 4.75f : (q.kind == EnemyKind.HardhatArmored ? 1.18f : 1.06f)),
+                atkCooldown = 0.28f + (float)_battleRng.NextDouble() * 0.30f,
                 phase = phaseOff,
                 elapsedEntry = 0f,
                 tr = go.transform,
@@ -2498,6 +2614,7 @@ namespace Mori.ForestSlice
                 bossAuraTr = bossAuraTr,
                 bars = bars,
                 flipbook = flipbook,
+                atlas3DFrames = null,
                 isMoving = true,
                 attackAnimTimer = 0f,
                 barYOffset = barY,
@@ -2530,7 +2647,27 @@ namespace Mori.ForestSlice
                 }
                 if (z.chillTimer > 0f) z.chillTimer = Mathf.Max(0f, z.chillTimer - dt);
                 if (z.cryoFreezeTimer > 0f) z.cryoFreezeTimer = Mathf.Max(0f, z.cryoFreezeTimer - dt);
+                if (z.vulnerableTimer > 0f) z.vulnerableTimer = Mathf.Max(0f, z.vulnerableTimer - dt);
+                if (z.regenSuppressTimer > 0f) z.regenSuppressTimer = Mathf.Max(0f, z.regenSuppressTimer - dt);
                 z.lungeOffset = Vector2.MoveTowards(z.lungeOffset, Vector2.zero, dt * 1.9f);
+
+                // 第二幕生态词缀【孢子再生】：重甲树精与花王周期回复生命，受到火焰/雷电等元素伤害压制 65%！
+                if (!inIntro && ActiveActIndex == 1 && (z.kind == EnemyKind.GiantBoss || z.kind == EnemyKind.HardhatArmored) && z.hp < z.maxHp)
+                {
+                    z.sporeRegenTickTimer -= dt;
+                    if (z.sporeRegenTickTimer <= 0f)
+                    {
+                        z.sporeRegenTickTimer = 0.85f;
+                        float suppMul = z.regenSuppressTimer > 0f ? 0.35f : 1f;
+                        float healAmt = z.maxHp * 0.022f * suppMul;
+                        z.hp = Mathf.Min(z.maxHp, z.hp + healAmt);
+                        if (!_isFastSimulating && z.regenSuppressTimer <= 0f)
+                        {
+                            SpawnTransientFx(_spShockRing, z.pos + new Vector2(0f, 0.22f), z.pos + new Vector2(0f, 0.22f),
+                                0.22f, 0.68f, new Color(0.36f, 0.96f, 0.56f, 0.55f), 0.22f, sortOrder: 2410);
+                        }
+                    }
+                }
 
                 // 雷猛 2★ 流血持续物理跳伤
                 if (!inIntro && z.bleedTimer > 0f)
@@ -2540,14 +2677,15 @@ namespace Mori.ForestSlice
                     if (z.bleedTickTimer <= 0f)
                     {
                         z.bleedTickTimer = 0.50f;
-                        DamageEnemy(z, z.bleedDps * 0.50f, z.bleedOwner, isCrit: false, knockbackX: 0f, DamageType.Physical, allowLifesteal: false);
+                        DamageEnemy(z, z.bleedDps * 0.50f, z.bleedOwner, isCrit: false, knockbackX: 0f, DamageType.Physical, allowLifesteal: false, isPeriodicTick: true);
                         if (!z.alive) continue;
                     }
                 }
 
                 bool isBoss = z.kind == EnemyKind.GiantBoss;
-                float rushTargetX = isBoss ? 1.85f : 2.15f;
-                float entryRushSpd = Mathf.Max(z.speed * 2.2f, isBoss ? 2.75f : 2.25f);
+                bool isRanged = IsRangedEnemy(z.kind);
+                float rushTargetX = Mathf.Clamp(z.preferredStandX, 1.05f, 2.38f);
+                float entryRushSpd = Mathf.Max(z.speed * 1.9f, isBoss ? 2.40f : 2.15f);
 
                 if (z.knockbackVel.sqrMagnitude > 0.0004f && z.jumpPhase != 2)
                 {
@@ -2555,7 +2693,7 @@ namespace Mori.ForestSlice
                     z.knockbackVel = Vector2.MoveTowards(z.knockbackVel, Vector2.zero, dt * 8.0f);
                 }
 
-                // 0.0~0.55s 开场亮相期：先遣丧尸快速冲入桥面可见视野 (x <= 2.15 / Boss <= 1.85)！
+                // 0.0~0.55s 开场亮相期：精英小队稳步走入右侧双线战术站位，形成清晰左右对峙！
                 if (inIntro)
                 {
                     if (z.pos.x > rushTargetX)
@@ -2565,23 +2703,81 @@ namespace Mori.ForestSlice
                     continue;
                 }
 
-                // 新刷出的后续波次丧尸先全速冲入屏内可见区 (x <= 2.15 / Boss <= 1.85) 再转入常规战斗！
-                if (z.pos.x > rushTargetX && z.jumpPhase == 0)
+                // 未进入甲板可见区时先步入站位线
+                if (z.pos.x > 2.42f && z.jumpPhase == 0)
                 {
                     z.pos.x = Mathf.MoveTowards(z.pos.x, rushTargetX, entryRushSpd * dt);
                     z.pos = ClampEnemyUnitPos(z, z.pos);
                     z.isMoving = Vector2.Distance(prevStepPos, z.pos) > 0.0003f;
-                    if (z.pos.x > rushTargetX + 0.01f)
+                    if (z.pos.x > 2.42f)
                         continue;
                 }
 
                 if (z.stunTimer > 0f)
                 {
+                    if (z.bossChargeTimer > 0f)
+                    {
+                        z.bossChargeTimer = 0f;
+                        z.vulnerableTimer = 4.0f;
+                        if (!_isFastSimulating)
+                        {
+                            SpawnTransientFx(_spShockRing, z.pos + new Vector2(0f, 0.35f), z.pos + new Vector2(0f, 0.35f),
+                                0.40f, 1.55f, new Color(1f, 0.86f, 0.28f, 0.90f), 0.28f, sortOrder: 2475);
+                            SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.38f), "打断破防 +45%!", new Color32(255, 224, 82, 255), 1.12f);
+                        }
+                    }
                     z.stunTimer = Mathf.Max(0f, z.stunTimer - dt);
                     z.pos = ClampEnemyUnitPos(z, z.pos);
                     z.isMoving = false;
                     z.attackAnimTimer = 0f;
                     continue;
+                }
+
+                // 第一幕生态词缀【野性蓄力】：巨兽首领定期蓄力 1.6s 准备狂暴冲锋，可被晕控或高爆大招打断！
+                if (ActiveActIndex == 0 && isBoss)
+                {
+                    if (z.bossChargeTimer > 0f)
+                    {
+                        z.bossChargeTimer -= dt;
+                        z.isMoving = false;
+                        if (z.bossChargeTimer <= 0f)
+                        {
+                            HeroUnit slamTarget = PickTargetForEnemy(z);
+                            if (slamTarget != null)
+                            {
+                                z.attackAnimTimer = 0.45f;
+                                z.lungeOffset = new Vector2(-0.28f, 0f);
+                                DamageHero(slamTarget, z.atk * 1.55f, knockbackX: -0.26f, attackerEnemy: z, dmgType: DamageType.Physical, isMeleeHit: true);
+                                for (int h = 0; h < _heroes.Count; h++)
+                                {
+                                    HeroUnit other = _heroes[h];
+                                    if (!other.alive || other == slamTarget) continue;
+                                    if (Vector2.Distance(other.pos, slamTarget.pos) <= 1.35f)
+                                        DamageHero(other, z.atk * 0.85f, knockbackX: -0.18f, attackerEnemy: z, dmgType: DamageType.Physical, isMeleeHit: false);
+                                }
+                                TriggerMicroShake(0.22f, 0.09f);
+                                if (!_isFastSimulating)
+                                {
+                                    SpawnTransientFx(_spShockRing, slamTarget.pos + new Vector2(0f, 0.14f), slamTarget.pos + new Vector2(0f, 0.14f),
+                                        0.42f, 1.65f, new Color(1f, 0.24f, 0.18f, 0.90f), 0.30f, sortOrder: 2470);
+                                    SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.35f), "野性重践!", new Color32(255, 118, 92, 255), 1.05f);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    else
+                    {
+                        z.bossChargeCooldown -= dt;
+                        if (z.bossChargeCooldown <= 0f)
+                        {
+                            z.bossChargeCooldown = 8.8f;
+                            z.bossChargeTimer = 1.60f;
+                            if (!_isFastSimulating)
+                                SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.38f), "野性蓄力!", new Color32(255, 134, 96, 255), 1.05f);
+                            continue;
+                        }
+                    }
                 }
 
                 // 跳尸突袭者专属红圈预警 -> 高抛飞跃切后排状态机！
@@ -2603,23 +2799,52 @@ namespace Mori.ForestSlice
                     z.atkCooldown -= dt * chillSpdMul;
 
                 float dist = Vector2.Distance(z.pos, target.pos);
-                if (dist > z.atkRange)
+                if (isRanged)
                 {
-                    float standX = target.pos.x + (target.pos.x <= z.pos.x ? (z.atkRange * 0.80f) : (-z.atkRange * 0.80f));
+                    // 真·远程后排射手（毒囊蛛 / 毒伞奔菇 / 锯轮机）：稳站右后场分路射击位，向我方发射清晰彩色弹道！
+                    float laneAnchorY = RowLocalY[Mathf.Clamp(z.laneRow, 0, 2)];
+                    float desiredStandX = Mathf.Clamp(z.preferredStandX, 1.55f, 2.34f);
+                    if (dist > z.atkRange || z.pos.x > 2.38f)
+                    {
+                        float goalX = dist > z.atkRange ? Mathf.Max(1.25f, target.pos.x + z.atkRange * 0.85f) : desiredStandX;
+                        Vector2 standGoal = new Vector2(goalX, Mathf.Lerp(laneAnchorY, target.pos.y, 0.20f));
+                        z.pos = ClampEnemyUnitPos(z, Vector2.MoveTowards(z.pos, standGoal, z.speed * 0.92f * chillSpdMul * dt));
+                        z.isMoving = Vector2.Distance(prevStepPos, z.pos) > 0.0003f;
+                    }
+                    else if (z.atkCooldown <= 0f)
+                    {
+                        z.atkCooldown = 1.26f;
+                        z.isMoving = false;
+                        z.attackAnimTimer = 0.36f;
+                        float recoilSign = target.pos.x <= z.pos.x ? 1f : -1f;
+                        z.lungeOffset = new Vector2(recoilSign * 0.10f, 0f);
+                        FireEnemyRangedShot(z, target);
+                    }
+                    else
+                    {
+                        z.isMoving = false;
+                    }
+                }
+                else if (dist > z.atkRange)
+                {
+                    float standX = target.pos.x + (target.pos.x <= z.pos.x ? (z.atkRange * 0.88f) : (-z.atkRange * 0.88f));
                     if (target.isMelee)
-                        standX = Mathf.Clamp(standX, -0.60f, isBoss ? 1.72f : 1.65f);
-                    Vector2 standGoal = new Vector2(standX, target.pos.y);
+                        standX = Mathf.Clamp(standX, -0.35f, isBoss ? 2.15f : (z.kind == EnemyKind.HardhatArmored ? 1.85f : 1.70f));
+                    // 强分路纵深弧线站位：让前排近战怪自然呈扇形包夹，绝不缩成一个黑疙瘩！
+                    float laneAnchorY = RowLocalY[Mathf.Clamp(z.laneRow, 0, 2)];
+                    float goalY = isBoss ? Mathf.Lerp(target.pos.y, -0.15f, 0.55f) : Mathf.Lerp(target.pos.y, laneAnchorY, 0.56f);
+                    Vector2 standGoal = new Vector2(standX, goalY);
                     float marchSpd = (z.pos.x > rushTargetX ? entryRushSpd : z.speed) * chillSpdMul;
                     z.pos = ClampEnemyUnitPos(z, Vector2.MoveTowards(z.pos, standGoal, marchSpd * dt));
                     z.isMoving = Vector2.Distance(prevStepPos, z.pos) > 0.0003f;
                 }
                 else if (z.atkCooldown <= 0f)
                 {
-                    z.atkCooldown = isBoss ? 1.25f : (z.kind == EnemyKind.FastRunner ? 0.76f : 0.98f);
+                    z.atkCooldown = isBoss ? 1.25f : 1.02f;
                     z.isMoving = false;
                     z.attackAnimTimer = 0.38f;
                     float dirSign = target.pos.x <= z.pos.x ? -1f : 1f;
-                    z.lungeOffset = new Vector2(dirSign * 0.15f, 0f);
+                    z.lungeOffset = new Vector2(dirSign * 0.16f, 0f);
 
                     if (isBoss)
                     {
@@ -2630,7 +2855,7 @@ namespace Mori.ForestSlice
                         {
                             HeroUnit other = _heroes[h];
                             if (!other.alive || other == target) continue;
-                            if (Vector2.Distance(other.pos, target.pos) <= 1.15f)
+                            if (Vector2.Distance(other.pos, target.pos) <= 1.25f)
                                 DamageHero(other, z.atk * 0.58f, knockbackX: -0.12f, attackerEnemy: z, dmgType: DamageType.Elemental, isMeleeHit: false);
                         }
                         TriggerMicroShake(0.14f, 0.05f);
@@ -2640,15 +2865,6 @@ namespace Mori.ForestSlice
                             : new Color(1f, 0.32f, 0.22f, 0.80f);
                         SpawnTransientFx(_spShockRing, fxPt, fxPt,
                             0.35f, 1.35f, shockCol, 0.24f, sortOrder: 2450);
-                    }
-                    else if (z.isElementalMutant)
-                    {
-                        // 第 8 关+ 酸液/毒雾变异尸：元素腐蚀打击（抗性增强阵 +120 抗性直接大幅减免！）
-                        bool rangedAcid = z.kind == EnemyKind.Shambler && dist > 0.72f;
-                        DamageHero(target, z.atk, knockbackX: -0.05f, attackerEnemy: z, dmgType: DamageType.Elemental, isMeleeHit: !rangedAcid);
-                        Vector2 acidPt = ClampFireAndAoePos(target.pos + new Vector2(0f, 0.16f));
-                        SpawnTransientFx(_spShockRing, acidPt, acidPt,
-                            0.18f, 0.62f, new Color(0.46f, 1f, 0.32f, 0.78f), 0.18f, sortOrder: 2430);
                     }
                     else
                     {
@@ -2661,18 +2877,123 @@ namespace Mori.ForestSlice
                 }
                 z.pos = ClampEnemyUnitPos(z, z.pos);
             }
+
+            // 体型分级软排斥：确保每名精英都有清晰轮廓与呼吸留白，绝不堆叠成团！
+            if (!inIntro && _aliveEnemies.Count > 1)
+            {
+                for (int i = 0; i < _aliveEnemies.Count; i++)
+                {
+                    EnemyUnit a = _aliveEnemies[i];
+                    if (!a.alive || a.jumpPhase == 2) continue;
+                    float ra = ResolveEnemySoftRadius(a.kind);
+                    for (int j = i + 1; j < _aliveEnemies.Count; j++)
+                    {
+                        EnemyUnit b = _aliveEnemies[j];
+                        if (!b.alive || b.jumpPhase == 2) continue;
+                        float rb = ResolveEnemySoftRadius(b.kind);
+                        float minDist = (ra + rb) * 0.90f;
+                        Vector2 diff = a.pos - b.pos;
+                        float d2 = diff.sqrMagnitude;
+                        if (d2 >= minDist * minDist) continue;
+                        float d = Mathf.Sqrt(Mathf.Max(0.0001f, d2));
+                        Vector2 n = d > 0.005f ? (diff / d) : new Vector2(0.15f, (i % 2 == 0 ? 1f : -1f));
+                        float push = Mathf.Min(0.24f, (minDist - d) * 0.55f) * Mathf.Min(1f, dt * 12f);
+                        float wa = a.kind == EnemyKind.GiantBoss ? 0.25f : 0.55f;
+                        float wb = b.kind == EnemyKind.GiantBoss ? 0.25f : 0.55f;
+                        float wSum = wa + wb;
+                        a.pos = ClampEnemyUnitPos(a, a.pos + new Vector2(n.x * 0.72f, n.y * 1.25f) * (push * (wa / wSum)));
+                        b.pos = ClampEnemyUnitPos(b, b.pos - new Vector2(n.x * 0.72f, n.y * 1.25f) * (push * (wb / wSum)));
+                    }
+                }
+            }
+        }
+
+        void FireEnemyRangedShot(EnemyUnit z, HeroUnit target)
+        {
+            if (z == null || target == null || !target.alive) return;
+            float dirSign = target.pos.x <= z.pos.x ? -1f : 1f;
+            Vector2 muzzle = z.pos + new Vector2(dirSign * 0.36f, 0.46f);
+            Vector2 aim = target.pos + new Vector2(0f, 0.48f);
+            float dist = Mathf.Max(0.6f, Vector2.Distance(muzzle, aim));
+
+            string spKey;
+            Color tint;
+            Color ringCol;
+            float arc;
+            float spin;
+            float spd;
+            float scale;
+            DamageType dType;
+
+            if (ActiveActIndex == 2)
+            {
+                // 第三幕：锯轮工蜂高速飞射回旋钢锯片（物理伤害）
+                spKey = "__enemy_saw";
+                tint = new Color(1f, 0.90f, 0.36f, 1f);
+                ringCol = new Color(1f, 0.78f, 0.26f, 0.85f);
+                arc = 0.06f;
+                spin = 780f;
+                spd = 8.4f;
+                scale = 0.52f;
+                dType = DamageType.Physical;
+            }
+            else if (ActiveActIndex == 1)
+            {
+                // 第二幕：毒伞奔菇抛射荧光紫红孢子球（元素伤害）
+                spKey = "__enemy_orb";
+                tint = new Color(1f, 0.34f, 0.86f, 1f);
+                ringCol = new Color(1f, 0.42f, 0.90f, 0.84f);
+                arc = 0.38f;
+                spin = 240f;
+                spd = 6.6f;
+                scale = 0.48f;
+                dType = DamageType.Elemental;
+            }
+            else
+            {
+                // 第一幕：毒囊林蛛喷射霓虹翠绿毒液球（元素伤害）
+                spKey = "__enemy_orb";
+                tint = new Color(0.52f, 1f, 0.24f, 1f);
+                ringCol = new Color(0.48f, 1f, 0.28f, 0.84f);
+                arc = 0.30f;
+                spin = 180f;
+                spd = 7.0f;
+                scale = 0.46f;
+                dType = DamageType.Elemental;
+            }
+
+            SpawnArenaProjectile(new ArenaProjectile
+            {
+                style = ProjectileStyle.EnemyShot,
+                dmgType = dType,
+                sourceEnemy = z,
+                targetAlly = target,
+                fromLocal = muzzle,
+                toLocal = aim,
+                dirNorm = (aim - muzzle).normalized,
+                arcHeight = arc,
+                spinSpeed = spin,
+                impactRingColor = ringCol,
+                duration = Mathf.Clamp(dist / spd, 0.20f, 0.56f),
+                amount = z.atk,
+            }, spKey, tint, scale);
         }
 
         void StepBacklineJumperSpecial(EnemyUnit z, float dt, Vector2 prevStepPos)
         {
             if (z.jumpPhase == 0)
             {
-                // 先疾冲入桥面清晰可见区域 x <= 2.05f，再下蹲拉响后排红色预警圈！
-                if (z.pos.x > 2.05f)
+                // 先在右后场阵位展示 1.2s，再下蹲拉响后排红色预警圈跃向我方后排！
+                if (z.pos.x > 2.28f)
                 {
-                    z.pos.x = Mathf.MoveTowards(z.pos.x, 2.02f, z.speed * 2.2f * dt);
+                    z.pos.x = Mathf.MoveTowards(z.pos.x, 2.24f, z.speed * 1.9f * dt);
                     z.pos = ClampEnemyUnitPos(z, z.pos);
                     z.isMoving = Vector2.Distance(prevStepPos, z.pos) > 0.0003f;
+                    return;
+                }
+                if (z.elapsedEntry < 1.25f)
+                {
+                    z.isMoving = false;
                     return;
                 }
 
@@ -2756,8 +3077,8 @@ namespace Mori.ForestSlice
 
             if (bestBackHero != null)
             {
-                float landX = Mathf.Clamp(bestBackHero.pos.x - 0.25f, -2.85f, -1.85f);
-                float landY = Mathf.Clamp(bestBackHero.pos.y + 0.12f, -2.15f, 1.45f);
+                float landX = Mathf.Clamp(bestBackHero.pos.x + 0.35f, -2.42f, -1.45f);
+                float landY = Mathf.Clamp(bestBackHero.pos.y + 0.12f, -1.95f, 1.62f);
                 return new Vector2(landX, landY);
             }
 
@@ -2781,6 +3102,10 @@ namespace Mori.ForestSlice
                     sr.sprite = _spHookClaw != null ? _spHookClaw : _spWhiteQuad;
                 else if (spriteKey == "__lightning_seg")
                     sr.sprite = _spLightningSeg != null ? _spLightningSeg : _spWhiteQuad;
+                else if (spriteKey == "__enemy_orb")
+                    sr.sprite = _spEnemyOrb != null ? _spEnemyOrb : _spWhiteQuad;
+                else if (spriteKey == "__enemy_saw")
+                    sr.sprite = _spEnemySaw != null ? _spEnemySaw : _spWhiteQuad;
                 else
                     sr.sprite = ForestArt.Get(spriteKey, () => _spWhiteQuad);
                 sr.color = tint;
@@ -2808,10 +3133,15 @@ namespace Mori.ForestSlice
 
                 if (!p.piercing && p.style != ProjectileStyle.MolotovArc && p.style != ProjectileStyle.CryoFlaskArc)
                 {
-                    if (IsEnemyTargetable(p.targetEnemy))
-                        p.toLocal = new Vector2(Mathf.Min(2.20f, p.targetEnemy.pos.x), p.targetEnemy.pos.y + 0.34f);
+                    if (p.style == ProjectileStyle.EnemyShot)
+                    {
+                        if (p.targetAlly != null && p.targetAlly.alive)
+                            p.toLocal = p.targetAlly.pos + new Vector2(0f, 0.48f);
+                    }
+                    else if (IsEnemyTargetable(p.targetEnemy))
+                        p.toLocal = new Vector2(Mathf.Min(2.65f, p.targetEnemy.pos.x), p.targetEnemy.pos.y + 0.42f);
                     else if (p.targetAlly != null && p.targetAlly.alive)
-                        p.toLocal = p.targetAlly.pos + new Vector2(0f, 0.38f);
+                        p.toLocal = p.targetAlly.pos + new Vector2(0f, 0.46f);
                 }
 
                 Vector2 basePt = Vector2.Lerp(p.fromLocal, p.toLocal, u);
@@ -2825,6 +3155,10 @@ namespace Mori.ForestSlice
                     if (p.style == ProjectileStyle.MolotovArc || p.style == ProjectileStyle.CryoFlaskArc)
                     {
                         p.tr.Rotate(0f, 0f, -540f * dt);
+                    }
+                    else if (p.style == ProjectileStyle.EnemyShot && Mathf.Abs(p.spinSpeed) > 1f)
+                    {
+                        p.tr.Rotate(0f, 0f, p.spinSpeed * dt);
                     }
                     else
                     {
@@ -2876,6 +3210,19 @@ namespace Mori.ForestSlice
 
         void ResolveProjectileArrival(ArenaProjectile p)
         {
+            if (p.style == ProjectileStyle.EnemyShot)
+            {
+                HeroUnit victim = p.targetAlly;
+                if (victim != null && victim.alive)
+                {
+                    DamageHero(victim, p.amount, knockbackX: -0.04f, attackerEnemy: p.sourceEnemy, dmgType: p.dmgType, isMeleeHit: false);
+                    Vector2 hitPt = ClampFireAndAoePos(victim.pos + new Vector2(0f, 0.32f));
+                    Color ringCol = p.impactRingColor.a > 0.01f ? p.impactRingColor : new Color(0.50f, 1f, 0.30f, 0.80f);
+                    SpawnTransientFx(_spShockRing, hitPt, hitPt, 0.16f, 0.54f, ringCol, 0.18f, sortOrder: 2440);
+                }
+                return;
+            }
+
             if (p.style == ProjectileStyle.HealHerb)
             {
                 HeroUnit ally = p.targetAlly;
@@ -3032,7 +3379,7 @@ namespace Mori.ForestSlice
                         EnemyUnit z = _aliveEnemies[e];
                         if (!IsEnemyTargetable(z)) continue;
                         if (Vector2.Distance(z.pos, fp.localPos) <= fp.radius + 0.18f)
-                            DamageEnemy(z, tickDmg, fp.owner, isCrit: false, knockbackX: 0f, DamageType.Elemental, allowLifesteal: false);
+                            DamageEnemy(z, tickDmg, fp.owner, isCrit: false, knockbackX: 0f, DamageType.Elemental, allowLifesteal: false, isPeriodicTick: true);
                     }
                 }
 
@@ -3130,7 +3477,8 @@ namespace Mori.ForestSlice
             bool isCrit,
             float knockbackX,
             DamageType dmgType = DamageType.Physical,
-            bool allowLifesteal = true)
+            bool allowLifesteal = true,
+            bool isPeriodicTick = false)
         {
             if (z == null || !z.alive) return;
 
@@ -3177,8 +3525,63 @@ namespace Mori.ForestSlice
             float defStat = Mathf.Max(0f, dmgType == DamageType.Elemental ? (z.resistance * resistShredMul) : (z.armor * armorShredMul));
             float mit = 1f - defStat / (defStat + 300f);
 
+            if (z.vulnerableTimer > 0f)
+                bonusMul *= 1.45f;
+
+            // 第一幕：重暴击 / 高额大招命中蓄力巨兽同样触发打断破防！
+            if (ActiveActIndex == 0 && z.bossChargeTimer > 0f && (isCrit || rawDmg >= z.maxHp * 0.055f))
+            {
+                z.bossChargeTimer = 0f;
+                z.vulnerableTimer = 4.0f;
+                z.stunTimer = Mathf.Max(z.stunTimer, 0.75f);
+                bonusMul *= 1.45f;
+                if (!_isFastSimulating)
+                {
+                    SpawnTransientFx(_spShockRing, z.pos + new Vector2(0f, 0.35f), z.pos + new Vector2(0f, 0.35f),
+                        0.40f, 1.55f, new Color(1f, 0.86f, 0.28f, 0.90f), 0.28f, sortOrder: 2475);
+                    SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.38f), "打断破防 +45%!", new Color32(255, 224, 82, 255), 1.12f);
+                }
+            }
+
+            // 第二幕：火焰/雷电/寒霜等元素伤害命中树精或花王时压制孢子再生 65%！
+            if (ActiveActIndex == 1 && dmgType == DamageType.Elemental && (z.kind == EnemyKind.GiantBoss || z.kind == EnemyKind.HardhatArmored))
+            {
+                bool freshSuppress = z.regenSuppressTimer <= 0.1f;
+                z.regenSuppressTimer = 4.0f;
+                if (freshSuppress && !_isFastSimulating)
+                    SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.18f), "元素抑再生!", new Color32(124, 232, 255, 255), 0.94f);
+            }
+
             float finalDmg = Mathf.Max(1f, rawDmg * bonusMul * mit);
-            z.hp = Mathf.Max(0f, z.hp - finalDmg);
+
+            // 第三幕【废铁护盾】：护盾优先吸收伤害，击破瞬间触发破盾震爆重创 + 顿挫！
+            if (z.shield > 0f)
+            {
+                float absorbed = Mathf.Min(z.shield, finalDmg);
+                z.shield = Mathf.Max(0f, z.shield - absorbed);
+                float overflow = finalDmg - absorbed;
+                if (overflow > 0f)
+                    z.hp = Mathf.Max(0f, z.hp - overflow);
+
+                if (z.shield <= 0.01f)
+                {
+                    z.shield = 0f;
+                    float shatterDmg = z.maxHp * 0.08f;
+                    z.hp = Mathf.Max(0f, z.hp - shatterDmg);
+                    z.stunTimer = Mathf.Max(z.stunTimer, 0.55f);
+                    TriggerMicroShake(0.15f, 0.06f);
+                    if (!_isFastSimulating)
+                    {
+                        SpawnTransientFx(_spShockRing, z.pos + new Vector2(0f, 0.30f), z.pos + new Vector2(0f, 0.30f),
+                            0.35f, 1.48f, new Color(0.45f, 0.90f, 1f, 0.92f), 0.28f, sortOrder: 2475);
+                        SpawnWorldFloatingText(z.pos + new Vector2(0f, 1.25f), "破盾震爆!", new Color32(128, 234, 255, 255), 1.08f);
+                    }
+                }
+            }
+            else
+            {
+                z.hp = Mathf.Max(0f, z.hp - finalDmg);
+            }
             z.hitFlashTimer = 0.11f;
             if (!_isFastSimulating)
             {
@@ -3222,17 +3625,28 @@ namespace Mori.ForestSlice
 
             if (!_isFastSimulating)
             {
-                int intDmg = Mathf.Max(1, Mathf.RoundToInt(finalDmg));
-                Vector3 worldHit = ArenaCenter + new Vector3(z.pos.x, z.pos.y + (z.kind == EnemyKind.GiantBoss ? 0.85f : 0.56f), 0f);
-                if (_world != null && _world.HasDamageNumberListeners)
-                    _world.RaiseCombatDamageNumber(worldHit, intDmg, isCrit);
-                else
-                    SpawnWorldNumber(z.pos + new Vector2(0f, 0.65f), intDmg, isHeal: false, isCrit: isCrit);
+                bool allowPopup = isCrit || !isPeriodicTick || (ElapsedBattleSec - z.lastDmgPopupTime >= 0.32f);
+                if (allowPopup)
+                {
+                    z.lastDmgPopupTime = ElapsedBattleSec;
+                    int intDmg = Mathf.Max(1, Mathf.RoundToInt(finalDmg));
+                    Vector3 worldHit = ArenaCenter + new Vector3(z.pos.x, z.pos.y + (z.kind == EnemyKind.GiantBoss ? 1.18f : 0.78f), 0f);
+                    if (_world != null && _world.HasDamageNumberListeners)
+                        _world.RaiseCombatDamageNumber(worldHit, intDmg, isCrit);
+                    else
+                        SpawnWorldNumber(z.pos + new Vector2(0f, 0.80f), intDmg, isHeal: false, isCrit: isCrit);
+                }
             }
 
             if (z.hp <= 0f)
             {
                 z.alive = false;
+                if (z.chipIndex >= 0 && z.chipIndex < _enemyHudChips.Count)
+                {
+                    ArenaEnemyHudChip ch = _enemyHudChips[z.chipIndex];
+                    ch.alive = false;
+                    _enemyHudChips[z.chipIndex] = ch;
+                }
                 if (attacker != null)
                     AddHeroRage(attacker, 0.12f);
                 for (int i = 0; i < _heroes.Count; i++)
@@ -3310,7 +3724,7 @@ namespace Mori.ForestSlice
                 if (thorns > 0.001f)
                 {
                     float reflectRaw = Mathf.Max(2f, rawDmg * thorns);
-                    DamageEnemy(attackerEnemy, reflectRaw, h, isCrit: false, knockbackX: 0.04f, DamageType.Physical, allowLifesteal: false);
+                    DamageEnemy(attackerEnemy, reflectRaw, h, isCrit: false, knockbackX: 0.04f, DamageType.Physical, allowLifesteal: false, isPeriodicTick: true);
                 }
             }
 
@@ -3357,7 +3771,7 @@ namespace Mori.ForestSlice
         // 索敌与软分离（前排吸收火力 + 跳尸切后排）
         // =====================================================================
         static bool IsEnemyTargetable(EnemyUnit z)
-            => z != null && z.alive && z.jumpPhase != 2 && z.pos.x <= 2.25f;
+            => z != null && z.alive && z.jumpPhase != 2 && z.pos.x <= 2.68f;
 
         bool HasAnyTargetableEnemy()
         {
@@ -3450,7 +3864,7 @@ namespace Mori.ForestSlice
 
         void ResolveSoftUnitSeparation()
         {
-            // 英雄之间柔和错位，且严格遵守近战 [-2.95, +1.05] / 远程 [-2.95, -0.45] 边界！
+            // 英雄之间柔和错位（适应 1.54x 更大身形，保持清爽无重叠）
             for (int i = 0; i < _heroes.Count; i++)
             {
                 if (!_heroes[i].alive) continue;
@@ -3459,9 +3873,9 @@ namespace Mori.ForestSlice
                     if (!_heroes[j].alive) continue;
                     Vector2 d = _heroes[j].pos - _heroes[i].pos;
                     float m = d.magnitude;
-                    if (m < 0.44f)
+                    if (m < 0.68f)
                     {
-                        Vector2 push = m > 0.001f ? (d / m) * (0.44f - m) * 0.35f : new Vector2(0f, 0.12f);
+                        Vector2 push = m > 0.001f ? (d / m) * (0.68f - m) * 0.35f : new Vector2(0f, 0.14f);
                         _heroes[i].pos = ClampHeroPos(_heroes[i], _heroes[i].pos - push);
                         _heroes[j].pos = ClampHeroPos(_heroes[j], _heroes[j].pos + push);
                     }
@@ -3477,11 +3891,11 @@ namespace Mori.ForestSlice
                     EnemyUnit b = _aliveEnemies[j];
                     if (!b.alive || b.jumpPhase == 2) continue;
                     Vector2 d = b.pos - a.pos;
-                    float minSep = (a.kind == EnemyKind.GiantBoss || b.kind == EnemyKind.GiantBoss) ? 0.62f : 0.38f;
+                    float minSep = (a.kind == EnemyKind.GiantBoss || b.kind == EnemyKind.GiantBoss) ? 0.96f : 0.62f;
                     float m = d.magnitude;
                     if (m < minSep)
                     {
-                        Vector2 push = m > 0.001f ? (d / m) * (minSep - m) * 0.32f : new Vector2(0.05f, 0.10f);
+                        Vector2 push = m > 0.001f ? (d / m) * (minSep - m) * 0.36f : new Vector2(0.06f, 0.14f);
                         a.pos = ClampEnemyUnitPos(a, a.pos - push);
                         b.pos = ClampEnemyUnitPos(b, b.pos + push);
                     }
@@ -3491,38 +3905,40 @@ namespace Mori.ForestSlice
 
         static Vector2 ClampHeroPos(HeroUnit h, Vector2 p)
         {
-            float maxX = -0.45f;
+            float maxX = -0.35f;
             if (h != null)
             {
-                if (h.range <= 1) maxX = 1.05f;
-                else if (h.heroId == "asa" || h.range == 2) maxX = 0.55f;
-                else if (h.range <= 3) maxX = 0.25f;
-                else maxX = -0.45f;
+                if (h.range <= 1) maxX = 0.95f;
+                else if (h.heroId == "asa" || h.range == 2) maxX = 0.50f;
+                else if (h.range <= 3) maxX = 0.20f;
+                else maxX = -0.40f;
             }
-            p.x = Mathf.Clamp(p.x, -2.95f, maxX);
-            p.y = Mathf.Clamp(p.y, -2.25f, 1.55f);
+            p.x = Mathf.Clamp(p.x, -2.55f, maxX);
+            p.y = Mathf.Clamp(p.y, -2.05f, 1.72f);
             return p;
         }
 
         static Vector2 ClampEnemyUnitPos(EnemyUnit z, Vector2 p)
         {
-            float maxX = 3.05f;
+            float maxX = 2.86f;
             if (z != null)
             {
                 if (z.kind == EnemyKind.GiantBoss)
-                    maxX = z.elapsedEntry > 0.45f ? 1.75f : 2.95f;
+                    maxX = z.elapsedEntry > 0.45f ? 2.15f : 2.82f;
+                else if (IsRangedEnemy(z.kind))
+                    maxX = z.elapsedEntry > 0.45f ? 2.48f : 2.88f;
                 else
-                    maxX = z.elapsedEntry > 0.45f ? 2.20f : 3.05f;
+                    maxX = z.elapsedEntry > 0.45f ? 2.42f : 2.88f;
             }
-            p.x = Mathf.Clamp(p.x, -2.85f, maxX);
-            p.y = Mathf.Clamp(p.y, -2.25f, 1.55f);
+            p.x = Mathf.Clamp(p.x, -2.45f, maxX);
+            p.y = Mathf.Clamp(p.y, -2.05f, 1.72f);
             return p;
         }
 
         static Vector2 ClampFireAndAoePos(Vector2 p)
         {
-            p.x = Mathf.Clamp(p.x, -2.60f, 1.95f);
-            p.y = Mathf.Clamp(p.y, -2.15f, 1.45f);
+            p.x = Mathf.Clamp(p.x, -2.35f, 2.38f);
+            p.y = Mathf.Clamp(p.y, -1.95f, 1.65f);
             return p;
         }
 
@@ -3623,10 +4039,44 @@ namespace Mori.ForestSlice
             bool isCryoHardFrozen = z.cryoFreezeTimer > 0f && z.stunTimer > 0f;
             float animSpdMul = SpeedMultiplier * (isCryoHardFrozen ? 0f : (z.chillTimer > 0f ? 0.75f : 1f));
             bool isAttackingWindow = z.attackAnimTimer > 0f && !isCryoHardFrozen;
-            z.flipbook?.ApplyTo(z.sr, rawDt, moving: z.isMoving && !isCryoHardFrozen, attacking: isAttackingWindow, speedMul: animSpdMul);
+            HeroUnit lookHero = PickTargetForEnemy(z);
+            bool faceRight = lookHero != null && lookHero.pos.x > z.pos.x + 0.08f;
 
-            bool hasStrip = z.flipbook != null && z.flipbook.IsLoaded;
-            z.baseScale = ResolveEnemyVisualScale(z.kind, z.flipbook);
+            bool has3DAtlas = z.atlas3DFrames != null && z.atlas3DFrames.Length >= 96;
+            bool hasStrip = has3DAtlas || (z.flipbook != null && z.flipbook.IsLoaded);
+            if (has3DAtlas)
+            {
+                int dirIdx = faceRight ? 0 : 4; // 真 8 向图集：东(0)/西(4)，不翻转保持左上统一暖光！
+                int fIdx;
+                if (z.hitFlashTimer > 0.04f && !isCryoHardFrozen)
+                {
+                    fIdx = 10; // 受击后仰顿挫帧
+                }
+                else if (isAttackingWindow)
+                {
+                    z.atlas3DAtk += rawDt * animSpdMul * 10.5f;
+                    fIdx = 6 + (Mathf.FloorToInt(z.atlas3DAtk) % 4);
+                }
+                else
+                {
+                    z.atlas3DAtk = 0f;
+                    if (z.isMoving && !isCryoHardFrozen)
+                    {
+                        float gaitFps = z.kind == EnemyKind.FastRunner ? 12.5f : (z.kind == EnemyKind.GiantBoss ? 7.2f : 9.2f);
+                        z.atlas3DGait += rawDt * animSpdMul * gaitFps;
+                    }
+                    fIdx = Mathf.FloorToInt(z.atlas3DGait) % 6;
+                    if (fIdx < 0) fIdx += 6;
+                }
+                z.sr.sprite = z.atlas3DFrames[dirIdx * 12 + fIdx];
+                z.sr.flipX = false;
+                z.baseScale = z.kind == EnemyKind.GiantBoss ? 1.24f : 1.18f;
+            }
+            else
+            {
+                z.flipbook?.ApplyTo(z.sr, rawDt, moving: z.isMoving && !isCryoHardFrozen, attacking: isAttackingWindow, speedMul: animSpdMul);
+                z.baseScale = ResolveEnemyVisualScale(z.kind, z.flipbook);
+            }
 
             Vector2 displayPos = z.pos;
             if (z.grappleVisualTimer > 0f)
@@ -3673,43 +4123,49 @@ namespace Mori.ForestSlice
                 z.bars.root.localScale = new Vector3(invScale, invScale, 1f);
             }
 
-            // 若跳尸跃至英雄左侧，自动翻转朝右扑咬后排！
-            HeroUnit lookHero = PickTargetForEnemy(z);
-            if (lookHero != null && Mathf.Abs(lookHero.pos.x - z.pos.x) > 0.08f)
+            // 仅旧 2D 条带图需要翻转；3D 8向图集已按真实东/西方向切换零翻转！
+            if (!has3DAtlas && lookHero != null && Mathf.Abs(lookHero.pos.x - z.pos.x) > 0.08f)
                 z.sr.flipX = lookHero.pos.x > z.pos.x;
 
             int order = Mathf.RoundToInt(-displayPos.y * 100f) + 505;
             z.sr.sortingOrder = order;
 
-            Color baseCol = z.kind == EnemyKind.BacklineJumper
-                ? new Color(1f, 0.80f, 0.85f, 1f)
-                : (z.isElementalMutant && z.kind != EnemyKind.GiantBoss
-                    ? new Color(0.76f, 1f, 0.72f, 1f)
-                    : (!hasStrip && z.kind == EnemyKind.HardhatArmored ? new Color(0.88f, 0.94f, 1f, 1f) : Color.white));
-            if (z.defenseShredTimer > 0f || z.asaArmorShredTimer > 0f)
-                baseCol = Color.Lerp(baseCol, new Color(1f, 0.62f, 0.40f, 1f), 0.45f);
+            // 保留手绘 2D 粗墨线怪物的真实质感，仅在受控/破防/蓄力/受击时做清晰视觉反馈，不强刷脏色滤镜！
+            Color baseCol = Color.white;
+            if (z.bossChargeTimer > 0f)
+            {
+                float cPulse = 0.5f + 0.5f * Mathf.Sin(ElapsedBattleSec * 22f);
+                baseCol = Color.Lerp(Color.white, new Color(1f, 0.42f, 0.34f, 1f), 0.32f + cPulse * 0.28f);
+            }
+            else if (z.vulnerableTimer > 0f)
+                baseCol = Color.Lerp(Color.white, new Color(1f, 0.88f, 0.42f, 1f), 0.34f);
+            else if (z.defenseShredTimer > 0f || z.asaArmorShredTimer > 0f)
+                baseCol = Color.Lerp(baseCol, new Color(1f, 0.68f, 0.48f, 1f), 0.32f);
             if (isCryoHardFrozen)
-                baseCol = Color.Lerp(baseCol, new Color(0.38f, 0.88f, 1f, 1f), 0.68f);
+                baseCol = Color.Lerp(baseCol, new Color(0.42f, 0.88f, 1f, 1f), 0.62f);
             else if (z.chillTimer > 0f)
-                baseCol = Color.Lerp(baseCol, new Color(0.52f, 0.90f, 1f, 1f), 0.42f);
-            z.sr.color = z.hitFlashTimer > 0f ? new Color(1f, 0.42f, 0.38f, 1f) : baseCol;
+                baseCol = Color.Lerp(baseCol, new Color(0.58f, 0.90f, 1f, 1f), 0.36f);
+            z.sr.color = z.hitFlashTimer > 0f ? new Color(1f, 0.46f, 0.42f, 1f) : baseCol;
 
             if (z.shadowTr != null)
             {
                 z.shadowTr.localPosition = new Vector3(displayPos.x, displayPos.y - 0.02f, 0f);
                 float shScale = z.jumpPhase == 2 ? 0.65f : 1f;
                 bool boss = z.kind == EnemyKind.GiantBoss;
-                z.shadowTr.localScale = new Vector3((boss ? 1.08f : 0.58f) * shScale, (boss ? 0.36f : 0.22f) * shScale, 1f);
+                float sw = boss ? 1.56f : (z.kind == EnemyKind.HardhatArmored ? 1.02f : (IsRangedEnemy(z.kind) ? 0.68f : 0.82f));
+                float sh = boss ? 0.46f : (z.kind == EnemyKind.HardhatArmored ? 0.32f : (IsRangedEnemy(z.kind) ? 0.22f : 0.26f));
+                z.shadowTr.localScale = new Vector3(sw * shScale, sh * shScale, 1f);
             }
 
             if (z.bossAuraTr != null)
             {
                 z.bossAuraTr.localPosition = new Vector3(z.pos.x, z.pos.y - 0.01f, 0f);
-                float pulse = 1.42f + Mathf.Sin(ElapsedBattleSec * 5.5f) * 0.10f;
-                z.bossAuraTr.localScale = new Vector3(pulse, pulse * 0.46f, 1f);
+                bool charging = z.bossChargeTimer > 0f;
+                float pulse = (charging ? 2.15f : 1.84f) + Mathf.Sin(ElapsedBattleSec * (charging ? 18f : 5.5f)) * (charging ? 0.22f : 0.12f);
+                z.bossAuraTr.localScale = new Vector3(pulse, pulse * 0.44f, 1f);
             }
 
-            UpdateOverheadBarRig(z.bars, z.hp, z.maxHp, 0f, 0f, showRage: false);
+            UpdateOverheadBarRig(z.bars, z.hp, z.maxHp, z.shield, 0f, showRage: false);
         }
 
         void TickPostBattleIdle(float dt)
@@ -3723,7 +4179,10 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _aliveEnemies.Count; i++)
             {
                 EnemyUnit z = _aliveEnemies[i];
-                if (z.alive && z.sr != null && z.flipbook != null)
+                if (!z.alive || z.sr == null) continue;
+                if (z.atlas3DFrames != null && z.atlas3DFrames.Length >= 96)
+                    z.sr.sprite = z.atlas3DFrames[4 * 12];
+                else if (z.flipbook != null)
                     z.flipbook.ApplyTo(z.sr, dt, moving: false, attacking: false, speedMul: 1f);
             }
             TickVisualOnlyPopupsAndFx(dt);
@@ -3799,7 +4258,8 @@ namespace Mori.ForestSlice
 
         void RefreshBackdropAndGridDecals()
         {
-            Sprite artSp = LoadArenaBackgroundSprite();
+            BattleActDef actDef = ForestSurvivalSim.GetBattleActDef(ActiveStage);
+            Sprite artSp = LoadArenaBackgroundSprite(actDef.bgArtKey);
             if (_artBgSr != null)
             {
                 _artBgSr.sprite = artSp;
@@ -3818,7 +4278,7 @@ namespace Mori.ForestSlice
 
         static float ComputeArenaOrthoSize(Camera cam, out float safeAspect)
         {
-            const float targetHalfWidth = 3.6f;
+            const float targetHalfWidth = 2.95f;
             float rawAspect = (cam != null && cam.aspect > 0.1f) ? cam.aspect : (720f / 1280f);
             safeAspect = Mathf.Max(0.42f, rawAspect);
             return Mathf.Max(ArenaOrthoSize, targetHalfWidth / safeAspect);
@@ -3837,8 +4297,7 @@ namespace Mori.ForestSlice
                 ScaleSpriteToCover(_artBgSr, viewW, viewH);
         }
 
-        static Sprite _cachedArtArenaBgSp;
-        static Texture2D _cachedArtArenaBgTex;
+        static readonly Dictionary<string, Sprite> _cachedActArenaBgs = new Dictionary<string, Sprite>(4);
 
         static void ScaleSpriteToCover(SpriteRenderer sr, float targetW, float targetH)
         {
@@ -3853,54 +4312,66 @@ namespace Mori.ForestSlice
             sr.transform.localPosition = new Vector3(-bc.x * uniform, -bc.y * uniform, 0f);
         }
 
-        static Sprite LoadArenaBackgroundSprite()
+        static Sprite LoadArenaBackgroundSprite(string bgKey)
         {
-            string[] paths = { "ForestArt/battle_arena_bg", "ForestSlice/battle_arena_bg" };
+            string key = string.IsNullOrEmpty(bgKey) ? "battle_arena_bg_act1" : bgKey;
+            if (_cachedActArenaBgs.TryGetValue(key, out Sprite cached) && cached != null && cached.texture != null)
+                return cached;
+
+            string[] paths = { "ForestArt/" + key, "ForestArt/battle_arena_bg", "ForestSlice/battle_arena_bg" };
             for (int i = 0; i < paths.Length; i++)
             {
                 Texture2D tex = Resources.Load<Texture2D>(paths[i]);
                 if (tex != null)
                 {
-                    if (_cachedArtArenaBgSp != null && _cachedArtArenaBgTex == tex)
-                        return _cachedArtArenaBgSp;
-
-                    _cachedArtArenaBgTex = tex;
-                    _cachedArtArenaBgSp = Sprite.Create(
+                    Sprite sp = Sprite.Create(
                         tex,
                         new Rect(0, 0, tex.width, tex.height),
                         new Vector2(0.5f, 0.5f),
                         100f,
                         0,
                         SpriteMeshType.FullRect);
-                    _cachedArtArenaBgSp.name = "battle_arena_bg_centered";
-                    _cachedArtArenaBgSp.hideFlags = HideFlags.DontUnloadUnusedAsset;
-                    return _cachedArtArenaBgSp;
+                    sp.name = key + "_centered";
+                    sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    _cachedActArenaBgs[key] = sp;
+                    return sp;
                 }
 
-                Sprite sp = Resources.Load<Sprite>(paths[i]);
-                if (sp != null) return sp;
+                Sprite rawSp = Resources.Load<Sprite>(paths[i]);
+                if (rawSp != null)
+                {
+                    _cachedActArenaBgs[key] = rawSp;
+                    return rawSp;
+                }
             }
             return null;
         }
 
         void UpdateGridDecalFade()
         {
-            // 开战前 0.55s 高亮展示九宫格阵位 (82% alpha)，冲锋接战后平滑淡化至 25% alpha！
-            float t = Mathf.Clamp01((ElapsedBattleSec - ClashIntroSec) / 0.55f);
-            float alpha = Mathf.Lerp(0.82f, 0.25f, t);
+            // 开战前 0.55s 清晰展示九宫格布阵框，开打后彻底淡出至 0% 保持明亮干净甲板！
+            float t = Mathf.Clamp01((ElapsedBattleSec - ClashIntroSec) / 0.45f);
+            float alpha = Mathf.Lerp(0.76f, 0f, t);
+            bool visible = alpha > 0.008f;
 
             for (int slot = 0; slot < 9; slot++)
             {
                 SpriteRenderer sr = _slotDecalSrs[slot];
                 if (sr == null) continue;
+                sr.enabled = visible;
+                if (!visible) continue;
                 Color baseCol = _slotDecalHighlighted[slot]
-                    ? new Color(1f, 0.86f, 0.36f, alpha)
-                    : new Color(0.92f, 0.94f, 0.96f, alpha * 0.78f);
+                    ? new Color(1f, 0.84f, 0.28f, alpha)
+                    : new Color(0.28f, 0.34f, 0.44f, alpha * 0.62f);
                 sr.color = baseCol;
             }
 
             if (_scrimmageLineSr != null)
-                _scrimmageLineSr.color = new Color(1f, 0.90f, 0.64f, Mathf.Lerp(0.45f, 0.16f, t));
+            {
+                _scrimmageLineSr.enabled = visible;
+                if (visible)
+                    _scrimmageLineSr.color = new Color(0.28f, 0.36f, 0.46f, Mathf.Lerp(0.36f, 0f, t));
+            }
         }
 
         OverheadBarRig CreateOverheadBars(Transform unitParent, bool isHero, float width, float yOffset)
@@ -3912,43 +4383,45 @@ namespace Mori.ForestSlice
             rootGo.transform.localPosition = new Vector3(0f, yOffset * invScale, 0f);
             rootGo.transform.localScale = new Vector3(invScale, invScale, 1f);
 
-            float barH = isHero ? 0.135f : 0.095f;
+            // 极简清爽纤细血条（对标《疯狂水世界》薄边窄条，绝不抢人物主体视觉）
+            float barH = isHero ? 0.092f : 0.066f;
             var bgGo = new GameObject("Bg");
             bgGo.transform.SetParent(rootGo.transform, false);
-            bgGo.transform.localScale = new Vector3(width + 0.04f, barH + 0.035f, 1f);
+            bgGo.transform.localScale = new Vector3(width + 0.032f, barH + 0.026f, 1f);
             var bgSr = bgGo.AddComponent<SpriteRenderer>();
             bgSr.sprite = _spWhiteQuad;
-            bgSr.color = new Color(0.08f, 0.07f, 0.06f, 0.86f);
+            bgSr.color = new Color(0.08f, 0.09f, 0.11f, 0.88f);
             bgSr.sortingOrder = 3200;
 
-            float hpH = isHero ? 0.082f : 0.072f;
-            float hpY = isHero ? 0.022f : 0f;
+            float hpH = isHero ? 0.056f : 0.050f;
+            float hpY = isHero ? 0.016f : 0f;
             var hpGo = new GameObject("HpFill");
             hpGo.transform.SetParent(rootGo.transform, false);
             hpGo.transform.localPosition = new Vector3(-width * 0.5f, hpY, 0f);
             hpGo.transform.localScale = new Vector3(width, hpH, 1f);
             var hpSr = hpGo.AddComponent<SpriteRenderer>();
             hpSr.sprite = _spWhiteLeftBar;
-            hpSr.color = isHero ? new Color(0.30f, 0.90f, 0.38f, 1f) : new Color(0.94f, 0.26f, 0.24f, 1f);
+            hpSr.color = isHero ? new Color(0.26f, 0.86f, 0.34f, 1f) : new Color(0.92f, 0.25f, 0.22f, 1f);
             hpSr.sortingOrder = 3201;
 
-            SpriteRenderer shieldSr = null;
+            // 敌我均支持护盾覆盖层（大锤护盾 / 第三幕废铁重盾均直观可见）
+            var shGo = new GameObject("ShieldFill");
+            shGo.transform.SetParent(rootGo.transform, false);
+            shGo.transform.localPosition = new Vector3(-width * 0.5f, hpY, 0f);
+            shGo.transform.localScale = new Vector3(0f, hpH * 0.90f, 1f);
+            var shieldSr = shGo.AddComponent<SpriteRenderer>();
+            shieldSr.sprite = _spWhiteLeftBar;
+            shieldSr.color = isHero ? new Color(0.92f, 0.98f, 1f, 0.92f) : new Color(0.60f, 0.90f, 1f, 0.94f);
+            shieldSr.sortingOrder = 3202;
+            shieldSr.enabled = false;
+
             SpriteRenderer rageSr = null;
             if (isHero)
             {
-                var shGo = new GameObject("ShieldFill");
-                shGo.transform.SetParent(rootGo.transform, false);
-                shGo.transform.localPosition = new Vector3(-width * 0.5f, hpY, 0f);
-                shGo.transform.localScale = new Vector3(0f, hpH * 0.92f, 1f);
-                shieldSr = shGo.AddComponent<SpriteRenderer>();
-                shieldSr.sprite = _spWhiteLeftBar;
-                shieldSr.color = new Color(0.94f, 0.98f, 1f, 0.92f);
-                shieldSr.sortingOrder = 3202;
-
                 var rgGo = new GameObject("RageFill");
                 rgGo.transform.SetParent(rootGo.transform, false);
-                rgGo.transform.localPosition = new Vector3(-width * 0.5f, -0.038f, 0f);
-                rgGo.transform.localScale = new Vector3(width * 0.3f, 0.042f, 1f);
+                rgGo.transform.localPosition = new Vector3(-width * 0.5f, -0.028f, 0f);
+                rgGo.transform.localScale = new Vector3(width * 0.3f, 0.026f, 1f);
                 rageSr = rgGo.AddComponent<SpriteRenderer>();
                 rageSr.sprite = _spWhiteLeftBar;
                 rageSr.color = new Color(1f, 0.78f, 0.18f, 1f);
@@ -4044,20 +4517,20 @@ namespace Mori.ForestSlice
 
         void SpawnWorldNumber(Vector2 localPos, int value, bool isHeal, bool isCrit)
         {
-            if (_isFastSimulating || _fxRoot == null || _numberPopups.Count >= 22) return;
+            if (_isFastSimulating || _fxRoot == null || _numberPopups.Count >= 6) return;
 
-            string text = (isHeal ? "+" : "-") + Mathf.Max(1, value).ToString();
+            string text = (isHeal ? "+" : "") + Mathf.Max(1, value).ToString();
             Color col = isHeal
-                ? new Color(0.32f, 1f, 0.54f, 1f)
-                : (isCrit ? new Color(1f, 0.84f, 0.24f, 1f) : new Color(1f, 0.96f, 0.90f, 1f));
+                ? new Color(0.24f, 0.92f, 0.46f, 1f)
+                : (isCrit ? new Color(1f, 0.76f, 0.18f, 1f) : new Color(1f, 0.98f, 0.94f, 1f));
 
             float jitterX = ((float)_battleRng.NextDouble() - 0.5f) * 0.22f;
-            Vector2 start = localPos + new Vector2(jitterX, 0f);
+            Vector2 start = localPos + new Vector2(jitterX, 0.24f);
 
             var rootGo = new GameObject("ArenaWorldNum");
             rootGo.transform.SetParent(_fxRoot, false);
             rootGo.transform.localPosition = new Vector3(start.x, start.y, 0f);
-            float scale = isCrit ? 1.25f : 1.0f;
+            float scale = isCrit ? 0.96f : 0.78f;
             rootGo.transform.localScale = new Vector3(scale, scale, 1f);
 
             var popup = new WorldNumberPopup
@@ -4065,7 +4538,7 @@ namespace Mori.ForestSlice
                 root = rootGo.transform,
                 startLocal = start,
                 elapsed = 0f,
-                duration = 0.62f,
+                duration = 0.52f,
                 baseColor = col,
             };
 
@@ -4089,7 +4562,7 @@ namespace Mori.ForestSlice
 
         void SpawnWorldFloatingText(Vector2 localPos, string content, Color textColor, float scale = 1.0f)
         {
-            if (_isFastSimulating || _worldTextCanvasRt == null || string.IsNullOrEmpty(content) || _textPopups.Count >= 16)
+            if (_isFastSimulating || _worldTextCanvasRt == null || string.IsNullOrEmpty(content) || _textPopups.Count >= 3)
                 return;
 
             if (_worldTextCanvas != null && _worldTextCanvas.worldCamera == null)
@@ -4098,14 +4571,14 @@ namespace Mori.ForestSlice
             var go = new GameObject("ArenaFloatText", typeof(RectTransform));
             go.transform.SetParent(_worldTextCanvasRt, false);
             var rt = go.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(300f, 58f);
+            rt.sizeDelta = new Vector2(260f, 44f);
             rt.anchoredPosition = localPos * 100f;
             rt.localScale = new Vector3(scale, scale, 1f);
 
             var txt = go.AddComponent<TextMeshProUGUI>();
             if (ForestComicUiSkin.UiTmpFont != null) txt.font = ForestComicUiSkin.UiTmpFont;
             ForestUiWidgets.SetComicOutline(txt, true);
-            txt.fontSize = 26;
+            txt.fontSize = 20;
             txt.fontStyle = FontStyles.Bold;
             txt.alignment = TextAlignmentOptions.Center;
             txt.enableWordWrapping = false;
@@ -4122,7 +4595,7 @@ namespace Mori.ForestSlice
                 baseColor = textColor,
                 baseScale = scale,
                 elapsed = 0f,
-                duration = 0.86f,
+                duration = 0.72f,
             });
         }
 
@@ -4433,6 +4906,7 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _aliveEnemies.Count; i++)
                 DestroyEnemyVisuals(_aliveEnemies[i]);
             _aliveEnemies.Clear();
+            _enemyHudChips.Clear();
             _spawnQueue.Clear();
             _queuedHpSum = 0f;
 
@@ -4482,6 +4956,8 @@ namespace Mori.ForestSlice
             if (_spHookClaw == null) _spHookClaw = BuildHookClawSprite(48);
             if (_spFrostCircle == null) _spFrostCircle = BuildFrostCircleSprite(128);
             if (_spLightningSeg == null) _spLightningSeg = BuildLightningSegmentSprite(96, 28);
+            if (_spEnemyOrb == null) _spEnemyOrb = BuildEnemyOrbSprite(48);
+            if (_spEnemySaw == null) _spEnemySaw = BuildEnemySawSprite(56);
             for (int k = 0; k < 3; k++)
             {
                 if (_spComicLightnings[k] == null)
@@ -4523,6 +4999,67 @@ namespace Mori.ForestSlice
             tex.SetPixels32(px);
             tex.Apply();
             var sp = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0f, 0.5f), 64f, 0, SpriteMeshType.FullRect);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
+        }
+
+        static Sprite BuildEnemyOrbSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[size * size];
+            float h = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 d = new Vector2(x + 0.5f - h, y + 0.5f - h) / h;
+                    float r = d.magnitude;
+                    if (r > 0.92f) continue;
+                    if (r >= 0.74f)
+                    {
+                        // 粗美漫黑墨描边
+                        px[y * size + x] = new Color32(26, 24, 30, 255);
+                    }
+                    else
+                    {
+                        float spec = Vector2.Distance(d, new Vector2(-0.24f, 0.24f));
+                        byte v = spec < 0.22f ? (byte)255 : (byte)Mathf.RoundToInt(Mathf.Lerp(248f, 185f, r / 0.74f));
+                        px[y * size + x] = new Color32(v, v, v, 255);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+            sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
+            return sp;
+        }
+
+        static Sprite BuildEnemySawSprite(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[size * size];
+            float h = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    Vector2 d = new Vector2(x + 0.5f - h, y + 0.5f - h) / h;
+                    float r = d.magnitude;
+                    float ang = Mathf.Atan2(d.y, d.x);
+                    float tooth = 0.74f + 0.20f * Mathf.Clamp01(Mathf.Sin(ang * 8f) * 0.65f + 0.5f);
+                    if (r > tooth) continue;
+                    if (r < 0.22f)
+                        px[y * size + x] = new Color32(34, 32, 38, 255);
+                    else if (r > tooth - 0.10f)
+                        px[y * size + x] = new Color32(28, 26, 32, 255);
+                    else
+                        px[y * size + x] = new Color32(242, 246, 252, 255);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            var sp = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
             sp.hideFlags = HideFlags.DontUnloadUnusedAsset;
             return sp;
         }

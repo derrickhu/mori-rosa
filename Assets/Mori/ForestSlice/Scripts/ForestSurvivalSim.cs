@@ -217,13 +217,50 @@ namespace Mori.ForestSlice
         public float rageGainBonus;
     }
 
+    public struct BattleActDef
+    {
+        public int actIndex;          // 0=第一幕(1-30), 1=第二幕(31-60), 2=第三幕(61-90), 后续每30关无缝续扩
+        public string actRoman;       // "第一幕" / "第二幕" / "第三幕"
+        public string actName;        // "深山畸变兽潮" / "血藤孢子密林" / "废土掠夺团"
+        public string factionLabel;   // 战场顶栏敌军名："畸变兽潮" / "血藤菌群" / "废土掠夺团"
+        public string alertLabel;     // 营地左侧警报名："兽潮将至" / "血藤袭营" / "匪帮来袭"
+        public string flankerTag;     // 切后预警文案
+        public string traitTitle;     // 生态词缀名
+        public string traitHint;      // 生态词缀简述
+        public string bgArtKey;       // 专属暗调战场背景
+        public string bruiserKey;     // 常规前排 4帧2D序列
+        public string skirmisherKey;  // 高速突击 4帧2D序列
+        public string tankKey;        // 高甲肉盾 4帧2D序列
+        public string assassinKey;    // 越排切后 4帧2D序列
+        public string bossAKey;       // 中幕首领 4帧2D序列 (384x384)
+        public string bossBKey;       // 章末大Boss 4帧2D序列 (384x384)
+    }
+
+    public struct BattleStageEnemyPlan
+    {
+        public int bruiserCount;    // 常规近战（腐牙狼 / 绞杀藤 / 电锯匪）
+        public int rangedCount;     // 远程后排（毒囊蛛 / 奔菇 / 锯轮机）
+        public int tankCount;       // 高甲重盾（骨甲猪 / 铁皮树精 / 铁盾暴徒）
+        public int assassinCount;   // 切后刺客（血翼夜枭 / 捕蝇花 / 喷射匪）
+        public int bossCount;       // 首领（0 或 1）
+        public bool useGrandBoss;   // true = 幕末大Boss(第30/60/90关), false = 中幕首领(10/15/20/25)
+        public int enemyLevel;      // 敌人等级 (1..90)
+        public int TotalCount => bruiserCount + rangedCount + tankCount + assassinCount + bossCount;
+    }
+
     public struct BattleStageSpec
     {
-        public int stage;              // 1..40
-        public string title;           // e.g. "第 1 关 · 山口游尸"
-        public string subtitle;        // e.g. "清剿逼近断桥防线的先遣尸群"
-        public bool isBossStage;       // stage == 3 || stage % 5 == 0
-        public bool hasBacklineFlanker;// stage >= 4 && stage % 2 == 0 (跳尸突袭后排)
+        public int stage;              // 1..90 (可扩展至 120+)
+        public int actIndex;           // 0..2
+        public string actName;         // e.g. "深山畸变兽潮"
+        public string factionLabel;    // e.g. "畸变兽潮"
+        public string biomeTraitTag;   // e.g. "[词缀 · 野性蓄力]"
+        public string title;           // e.g. "第 1 关 · 溪谷腐牙狼群"
+        public string subtitle;        // e.g. "击退沿木栈桥逼近营地的腐牙畸变狼群"
+        public bool isBossStage;       // localStage == 10, 15, 20, 25, 30
+        public bool hasBacklineFlanker;// localStage >= 16 且配置刺客切后
+        public int enemyLevel;         // 1..90
+        public BattleStageEnemyPlan enemyPlan;
         public int recommendedPower;
         public int enemyTotalCount;
         public int rewardXp;
@@ -663,7 +700,172 @@ namespace Mori.ForestSlice
         public const int MinPlayableChunk = 1;
         public const int MaxPlayableChunk = 9;
         public const int MaxCampLevel = 15;
-        public const int MaxBattleStages = 40;
+        public const int StagesPerAct = 30;
+        public const int MaxBattleStages = 90;
+
+        public static readonly BattleActDef[] BattleActs =
+        {
+            new BattleActDef
+            {
+                actIndex = 0,
+                actRoman = "第一幕",
+                actName = "深山畸变兽潮",
+                factionLabel = "畸变兽潮",
+                alertLabel = "兽潮将至",
+                flankerTag = "[! 血翼夜枭切后]",
+                traitTitle = "野性蓄力",
+                traitHint = "巨兽首领定期蓄力冲锋，绝技/晕控打断可破防易伤+45%",
+                bgArtKey = "battle_arena_bg_act1",
+                bruiserKey = "anim_act1_bruiser",
+                skirmisherKey = "anim_act1_skirmisher",
+                tankKey = "anim_act1_tank",
+                assassinKey = "anim_act1_assassin",
+                bossAKey = "anim_act1_boss1",
+                bossBKey = "anim_act1_boss2",
+            },
+            new BattleActDef
+            {
+                actIndex = 1,
+                actRoman = "第二幕",
+                actName = "血藤孢子密林",
+                factionLabel = "血藤菌群",
+                alertLabel = "血藤袭营",
+                flankerTag = "[! 捕蝇花偷袭后排]",
+                traitTitle = "孢子再生",
+                traitHint = "重甲树精与花王持续再生回血，火焰/雷电等元素伤害可压制65%",
+                bgArtKey = "battle_arena_bg_act2",
+                bruiserKey = "anim_act2_bruiser",
+                skirmisherKey = "anim_act2_skirmisher",
+                tankKey = "anim_act2_tank",
+                assassinKey = "anim_act2_assassin",
+                bossAKey = "anim_act2_boss1",
+                bossBKey = "anim_act2_boss2",
+            },
+            new BattleActDef
+            {
+                actIndex = 2,
+                actRoman = "第三幕",
+                actName = "废土掠夺团",
+                factionLabel = "废土掠夺团",
+                alertLabel = "匪帮来袭",
+                flankerTag = "[! 喷射匪越排切后]",
+                traitTitle = "废铁护盾",
+                traitHint = "铁盾暴徒与钻头机甲自带废铁重盾，击破护盾触发震爆重创",
+                bgArtKey = "battle_arena_bg_act3",
+                bruiserKey = "anim_act3_bruiser",
+                skirmisherKey = "anim_act3_skirmisher",
+                tankKey = "anim_act3_tank",
+                assassinKey = "anim_act3_assassin",
+                bossAKey = "anim_act3_boss1",
+                bossBKey = "anim_act3_boss2",
+            },
+        };
+
+        public static BattleActDef GetBattleActDef(int stage1Based)
+        {
+            int s = Mathf.Clamp(stage1Based, 1, MaxBattleStages);
+            int idx = Mathf.Clamp((s - 1) / StagesPerAct, 0, BattleActs.Length - 1);
+            return BattleActs[idx];
+        }
+
+        public static BattleStageEnemyPlan GetStageEnemyPlan(int stage1Based)
+        {
+            int s = Mathf.Clamp(stage1Based, 1, MaxBattleStages);
+            int local = ((s - 1) % StagesPerAct) + 1; // 1..30 幕内循序渐进解锁节奏
+            var plan = new BattleStageEnemyPlan { enemyLevel = s };
+
+            // 全90关严控 3~6 名精英对决：不靠堆叠人海取胜，靠等级成长 + 兵种逐步解锁 + 前后排阵型对抗！
+            switch (local)
+            {
+                // 1~4：纯基础近战小队（先熟悉英雄动作与技能）
+                case 1: plan.bruiserCount = 3; break;
+                case 2: plan.bruiserCount = 3; break;
+                case 3: plan.bruiserCount = 4; break;
+                case 4: plan.bruiserCount = 4; break;
+
+                // 5~9：解锁第2种怪【远程后排射手】（近战前排 + 远程后排双线对射！）
+                case 5: plan.bruiserCount = 2; plan.rangedCount = 2; break;
+                case 6: plan.bruiserCount = 3; plan.rangedCount = 1; break;
+                case 7: plan.bruiserCount = 2; plan.rangedCount = 2; break;
+                case 8: plan.bruiserCount = 3; plan.rangedCount = 2; break;
+                case 9: plan.bruiserCount = 2; plan.rangedCount = 3; break;
+
+                // 10：解锁第3种怪【中幕首领 BossA 首秀】
+                case 10: plan.bossCount = 1; plan.bruiserCount = 2; plan.rangedCount = 1; break;
+
+                // 11~14：解锁第4种怪【高甲重盾坦克】（前排抗伤 + 后排远程组合）
+                case 11: plan.tankCount = 2; plan.bruiserCount = 2; break;
+                case 12: plan.tankCount = 1; plan.bruiserCount = 2; plan.rangedCount = 2; break;
+                case 13: plan.tankCount = 2; plan.rangedCount = 2; break;
+                case 14: plan.tankCount = 2; plan.bruiserCount = 1; plan.rangedCount = 2; break;
+
+                // 15：中幕精英首领战（BossA + 重盾 + 远程）
+                case 15: plan.bossCount = 1; plan.tankCount = 1; plan.rangedCount = 2; break;
+
+                // 16~19：解锁第5种怪【越排切后刺客】（每关精选 2~3 种怪，绝不大杂烩）
+                case 16: plan.bruiserCount = 2; plan.assassinCount = 2; break;
+                case 17: plan.tankCount = 2; plan.rangedCount = 2; plan.assassinCount = 1; break;
+                case 18: plan.bruiserCount = 2; plan.rangedCount = 2; plan.assassinCount = 1; break;
+                case 19: plan.tankCount = 1; plan.bruiserCount = 2; plan.assassinCount = 2; break;
+
+                // 20：首领突袭战（BossA + 重盾 + 远程 + 刺客）
+                case 20: plan.bossCount = 1; plan.tankCount = 1; plan.rangedCount = 1; plan.assassinCount = 1; break;
+
+                // 21~24：高阶 5 人精锐战术编队（每关 2~3 兵种主题轮换）
+                case 21: plan.tankCount = 3; plan.rangedCount = 2; break;
+                case 22: plan.bruiserCount = 2; plan.rangedCount = 3; break;
+                case 23: plan.tankCount = 2; plan.rangedCount = 1; plan.assassinCount = 2; break;
+                case 24: plan.bruiserCount = 3; plan.assassinCount = 2; break;
+
+                // 25：幕末前哨首领战（BossA + 双重盾 + 双远程）
+                case 25: plan.bossCount = 1; plan.tankCount = 2; plan.rangedCount = 2; break;
+
+                // 26~29：高阶 6 人精锐卫队决战前夜
+                case 26: plan.tankCount = 2; plan.bruiserCount = 2; plan.rangedCount = 2; break;
+                case 27: plan.tankCount = 3; plan.rangedCount = 3; break;
+                case 28: plan.tankCount = 2; plan.rangedCount = 2; plan.assassinCount = 2; break;
+                case 29: plan.tankCount = 2; plan.bruiserCount = 2; plan.assassinCount = 2; break;
+
+                // 30：解锁第6种怪【章末大 BossB 终极登场！】
+                default:
+                    plan.bossCount = 1;
+                    plan.useGrandBoss = true;
+                    plan.tankCount = 1;
+                    plan.rangedCount = 2;
+                    plan.assassinCount = 1;
+                    break;
+            }
+            return plan;
+        }
+
+        public static string GetBossStripKeyForStage(int stage1Based)
+        {
+            int s = Mathf.Clamp(stage1Based, 1, MaxBattleStages);
+            BattleActDef act = GetBattleActDef(s);
+            BattleStageEnemyPlan plan = GetStageEnemyPlan(s);
+            return plan.useGrandBoss ? act.bossBKey : act.bossAKey;
+        }
+
+        public static string GetHeadlineEnemyStripKeyForStage(int stage1Based, out bool isBossStrip)
+        {
+            int s = Mathf.Clamp(stage1Based, 1, MaxBattleStages);
+            BattleActDef act = GetBattleActDef(s);
+            BattleStageEnemyPlan plan = GetStageEnemyPlan(s);
+            int local = ((s - 1) % StagesPerAct) + 1;
+            if (plan.bossCount > 0)
+            {
+                isBossStrip = true;
+                return plan.useGrandBoss ? act.bossBKey : act.bossAKey;
+            }
+            isBossStrip = false;
+            if (plan.assassinCount > 0 && (local == 16 || local == 19 || local == 24 || local == 28))
+                return act.assassinKey;
+            if (plan.tankCount > 0 && (local == 11 || local == 13 || local == 21 || local == 27))
+                return act.tankKey;
+            if (plan.rangedCount > 0 && (local == 5 || local == 7 || local == 9 || local == 22))
+                return act.skirmisherKey;
+            return act.bruiserKey;
+        }
 
         readonly Dictionary<SurvRes, int> _res = new Dictionary<SurvRes, int>();
         readonly HashSet<SurvRes> _revealedRes = new HashSet<SurvRes>();
@@ -1970,7 +2172,7 @@ namespace Mori.ForestSlice
                     }
                     else if (slot == 2)
                     {
-                        sName = "焊甲反震"; sIcon = "ww_skill_shield"; metric = "护盾减伤比例";
+                        sName = "焊甲反震"; sIcon = "ico_fmt_default"; metric = "护盾减伤比例";
                         tiers = new[] { "20%", "24%", "28%", "32%", "36%" };
                         descTemplate = "护盾持续期间受到伤害降低 <color=#22B24C>{0}</color>，并对近战撕咬目标反弹<color=#E86A1C>物理伤害</color>。";
                     }
@@ -1997,7 +2199,7 @@ namespace Mori.ForestSlice
                     }
                     else if (slot == 2)
                     {
-                        sName = "熔甲灼烧"; sIcon = "ww_skill_fire"; metric = "双防削弱比例";
+                        sName = "熔甲灼烧"; sIcon = "ico_fmt_spear"; metric = "双防削弱比例";
                         tiers = new[] { "20%", "24%", "28%", "32%", "36%" };
                         descTemplate = "烈焰火海内的敌人护甲与抗性降低 <color=#22B24C>{0}</color>，克制重甲安全帽尸卫。";
                     }
@@ -3621,67 +3823,140 @@ namespace Mori.ForestSlice
             return sum;
         }
 
-        static readonly string[] StageNames40 =
+        static readonly string[] StageNames90 =
         {
-            "山口游尸", "断桥拾荒尸", "铁锤尸卫首领", "夜袭跳尸群", "盘山重甲尸王",
-            "隧洞疾行尸", "安全帽工地尸", "迷雾猎杀跳尸", "汽修街狂暴尸", "裂谷暴君首领",
-            "收费站尸群", "林场伐木恶尸", "断崖狂奔尸潮", "防空洞腐毒尸", "血月屠夫首领",
-            "高架桥暗影尸", "废弃加油站尸群", "索桥突袭跳尸", "林区重装尸卫", "深涧巨骸尸王",
-            "城区外环尸群", "地铁口奔袭尸", "急诊街变异尸", "天桥飞跃跳尸", "装甲警卫尸王",
-            "旧货场铁甲尸", "冷链仓寒霜尸", "钟楼猎手跳尸", "防卫库狂尸群", "毁灭重锤尸皇",
-            "焦土公路尸潮", "高压塔电弧尸", "矿道噬骨恶尸", "裂隙飞扑跳尸", "深渊督军尸王",
-            "黑雾封锁尸潮", "废墟钢铁尸群", "绝壁狂袭跳尸", "血色前哨死士", "深渊尸潮暴君",
+            // ==================== 第一幕（1–30）：深山畸变兽潮（循序渐进解锁 6 种怪） ====================
+            // 1-4 纯狼群 | 5-9 狼+远程毒蛛 | 10 铁脊暴熊首秀 | 11-14 骨甲猪解锁 | 15 暴熊重甲阵 | 16-29 夜枭解锁轮换 | 30 枯藤鹿皇终局
+            "溪谷腐牙狼群", "木桥游荡狼队", "林缘灰狼头领", "松林狂狼猎群", "毒囊林蛛初现",
+            "林间狼蛛联队", "双排毒腺射阵", "裂谷狼蛛压境", "毒囊蛛群齐射", "深山首领·铁脊暴熊",
+            "骨甲狂猪初现", "重甲狼蛛小队", "骨猪毒蛛双线", "铁鬃重甲突进", "怒链熊王卫队",
+            "血翼夜枭初现", "重甲夜枭猎阵", "狼蛛夜枭合围", "双翼夜枭奇袭", "暴熊暗枭联军",
+            "骨甲猪墙防线", "毒蛛远射阵线", "骨猪夜枭夹击", "狂狼夜枭突袭", "铁脊熊王铁壁",
+            "深谷精锐兽队", "重甲毒蛛炮阵", "骨猪暗枭精锐", "山林异变总攻", "深山兽潮之主·枯藤鹿皇",
+
+            // ==================== 第二幕（31–60）：血藤孢子密林（循序渐进解锁 6 种怪） ====================
+            "废厂绞杀藤群", "石庭藤蔓巡哨", "枯藤先锋小队", "密集荆棘鞭阵", "毒伞奔菇初现",
+            "藤蔓奔菇联队", "双线孢子喷射", "毒沼藤菇压境", "荧光奔菇齐射", "菌林首领·毒雾菇皇",
+            "铁皮树精初现", "古树藤菇小队", "树精奔菇双线", "再生古树突进", "菌塔菇皇卫队",
+            "捕蝇魔花初现", "古树魔花猎阵", "藤菇捕蝇合围", "双株魔花切后", "菇皇魔花联军",
+            "千年树精铁壁", "毒菇孢子射阵", "树精魔花夹击", "绞杀藤花突袭", "灾厄菇皇铁壁",
+            "深渊菌群精锐", "古树毒菇炮阵", "再生魔花精锐", "血藤林核心总攻", "孢子密林之主·血藤母皇",
+
+            // ==================== 第三幕（61–90）：废土掠夺团 × 失控机甲（循序渐进解锁 6 种怪） ====================
+            "矿道电锯狂徒", "废车场电锯队", "油锯头目小队", "铁轨电锯突击", "锯轮工蜂初现",
+            "电锯工蜂联队", "双线圆锯飞射", "矿区匪帮压境", "失控锯轮齐射", "机甲首领·重装钻机",
+            "铁盾暴徒初现", "盾卫匪帮小队", "铁盾锯轮双线", "钢板盾墙突进", "重装钻机卫队",
+            "喷射掠夺初现", "铁盾喷射猎阵", "电锯喷射合围", "双翼喷射切后", "巨钻空降联军",
+            "废铁盾墙堡垒", "锯轮机群火力", "铁盾喷射夹击", "电锯空降突袭", "黑烟巨钻铁壁",
+            "矿场掠夺精锐", "铁盾锯轮炮阵", "重盾空降精锐", "掠夺团堡垒总攻", "废土霸主·焦土战争督军",
         };
 
-        static readonly string[] StageSubs40 =
+        static readonly string[] StageSubs90 =
         {
-            "清剿逼近断桥防线的先遣尸群",
-            "击退围攻工兵营地的外围游尸",
-            "迎战手持施工重锤的变异首领",
-            "警惕跃过前排直扑后卫的夜行跳尸",
-            "击溃身披路障钢板的盘山尸王",
-            "狭窄山道隧洞涌出成群疾跑丧尸",
-            "佩戴工地硬盔的尸群正面强压防线",
-            "秋雾掩护下跳尸突袭我方远程后排",
-            "扫荡盘踞旧公路汽修站的狂暴尸群",
-            "裂谷重装尸王携跳尸精锐发起总攻",
-            "突破盘山收费站残骸处的密集尸墙",
-            "清剿废弃伐木场里游荡的壮硕恶尸",
-            "在断崖窄道稳住阵脚迎击疾奔尸潮",
-            "肃清山腰防空洞涌出的饥饿感染群",
-            "血月之下重甲屠夫首领狂暴冲锋",
-            "清理高架引桥上成建制的游荡尸群",
-            "引爆火力防线阻击油站方向尸潮",
-            "小心双路跳尸越过前排偷袭医官猎手",
-            "盾甲重装尸卫列阵推进考验前排抗性",
-            "击败镇守深涧大桥的巨型尸王",
-            "推进至沦陷市区外环迎战大批尸群",
-            "封堵坍塌地铁口源源不断的奔袭尸",
-            "肃清医院街口高攻速变异感染者",
-            "加固后排阵型抵御天桥跳尸连环切后",
-            "击破身穿防暴重甲的警卫尸王",
-            "重火力轰开旧货场集装箱间的铁甲尸",
-            "迎战冷链仓库冲出的高耐久寒霜尸",
-            "防备钟楼制高点扑下的精锐跳尸群",
-            "清剿旧城防卫总库外围的狂暴尸潮",
-            "正面决战挥舞巨型路灯的毁灭尸皇",
-            "在焦土国道构筑交叉火力网歼灭尸潮",
-            "顶住高压变电站周边的高危变异尸",
-            "清理废弃矿道深处涌出的噬骨恶尸",
-            "铁桶阵护卫后排粉碎跳尸集群突袭",
-            "斩杀统领外城尸群的深渊督军尸王",
-            "穿透浓重黑雾迎击四面合围的尸潮",
-            "重甲先锋顶住废墟钢铁尸群强攻",
-            "火力全开拦截绝壁跃下的狂袭跳尸",
-            "拔除尸巢核心门户最后的死士尸卫",
-            "决战深渊尸潮暴君，彻底肃清山口威胁！",
+            // Act 1 (1-30)
+            "击退沿溪谷甲板逼近营地的 3 只腐牙畸变狼",
+            "更强壮的游荡狼队现身，考验前排承伤与集火",
+            "4 只高阶灰狼精锐列阵逼近，首通可招募强力新骨干",
+            "4 只松林狂狼分路包抄，善用九宫格站位稳守防线",
+            "后排远程【毒囊林蛛】初次登场！会远距离喷射毒液球",
+            "前排腐牙狼掩护后排毒蛛输出，快速突破前排防线",
+            "2 前排狼 + 2 远程毒蛛标准双线阵型，检验对射火力",
+            "5 名高阶兽群精锐压境，注意保持我方前排护盾续航",
+            "3 只后排毒蛛同时齐射毒球，优先用范围技能压制后排",
+            "第一幕中幕首领【铁脊暴熊】登场！打断蓄力可破防 +45%",
+            "高物甲重盾【骨甲狂猪】初次登场！火焰与雷电可轻松克制",
+            "骨甲猪顶在前线吸收物理伤害，后排毒蛛持续远射施压",
+            "双骨甲猪 + 双毒蛛经典攻防阵，善用元素爆发融化重甲",
+            "5 名高阶重甲兽群步步紧逼，合理分配绝技清场节奏",
+            "铁脊暴熊率重甲骨猪与远程毒蛛发起中幕精锐反扑",
+            "切后刺客【血翼夜枭】初次登场！注意红圈预警保护后排",
+            "骨甲猪正面硬顶 + 血翼夜枭伺机偷袭我方远程核心",
+            "狼、蛛、枭三兵种协同作战，调整阵型守好医官与射手",
+            "双血翼夜枭同步越排切入后排，考验脆皮保护与爆发点杀",
+            "铁脊暴熊携全兵种精锐突袭！把握控场与绝技释放时机",
+            "三头高甲骨猪组成钢铁兽墙，必须依靠元素火力破局",
+            "三只高攻毒蛛组成后排火力网，速战速决避免持久消耗",
+            "骨猪前排吸引火力，双夜枭高空俯冲直取后排脆皮",
+            "高机动狂狼与双夜枭闪电突袭，优先守住后排核心阵位",
+            "铁脊熊王率双骨猪双毒蛛镇守前哨，打断蓄力是破局关键",
+            "6 名高阶畸变兽群精锐齐出，全面检验我方小队战力",
+            "三骨甲猪 + 三毒蛛满编重火力阵，开启阵营光环强势碾压",
+            "双骨猪掩护双夜枭与双毒蛛，兼顾正面破甲与后排反制",
+            "肃清山林外围最后一道 6 人兽群防线，直面幕末霸主",
+            "第一幕终局决战！荒野霸主【枯藤鹿皇】降临，击败解锁第二幕！",
+
+            // Act 2 (31-60)
+            "踏入晨雾石庭，清理率先袭来的 3 株绞杀藤蔓怪",
+            "更强韧的藤蔓巡哨逼近，熟悉第二幕毒林战斗节奏",
+            "4 株枯藤先锋分路抽打前排，稳住护盾与治疗循环",
+            "4 株高阶荆棘藤蔓交叉压进，合理利用范围技能清场",
+            "后排远程【毒伞奔菇】初次登场！会远距离抛射荧光孢子弹",
+            "前排绞杀藤顶线 + 后排奔菇远程泼洒孢子，拉开双线对决",
+            "2 绞杀藤 + 2 远程奔菇标准菌林阵型，注意后排减伤抗性",
+            "5 株高阶藤菇精锐压境，稳步集火逐个击破防线",
+            "3 株毒伞奔菇后排齐射孢子球，快速切入瓦解远程火力",
+            "第二幕中幕首领【毒雾菇皇】登场！元素伤害可压制 65% 再生",
+            "高甲再生重盾【铁皮树精】初次登场！必须用火焰/雷电抑再生",
+            "铁皮树精自带持续再生回血，搭配后排奔菇形成持久战",
+            "双树精 + 双奔菇强续航编队，持续元素灼烧是制胜核心",
+            "5 株高阶再生菌群步步压迫，切忌纯物理刮痧拖入超时",
+            "毒雾菇皇率铁皮树精与远程奔菇强势来袭，全力压制再生",
+            "切后刺客【捕蝇魔花】初次登场！警惕红圈预警防后排被偷",
+            "铁皮树精正面承伤再生，捕蝇魔花伺机跃入后排偷袭脆皮",
+            "绞杀藤、奔菇与捕蝇花三路联动，灵活调整九宫格站位",
+            "双株捕蝇魔花同步钻地突袭后排，护盾与集火双管齐下",
+            "毒雾菇皇携全系血藤精锐总攻！精准压制再生速决首领",
+            "三尊高甲铁皮古树结成再生壁垒，火焰雷电火力全开熔解",
+            "三株荧光奔菇组成密集孢子炮阵，快速突破前排清剿后排",
+            "双古树正面死守 + 双捕蝇花连环切后，极度考验阵型韧性",
+            "绞杀藤潮配双魔花高速突袭，稳住前排保护后排输出核心",
+            "灾厄毒雾菇皇率双树精双奔菇把守林心，元素爆发撕裂防线",
+            "6 株高阶血藤菌群精锐齐聚石庭，全员爆发迎战巅峰考验",
+            "三铁皮树精 + 三远程奔菇满编再生炮阵，元素克制轻松破局",
+            "双古树掩护双奔菇与双魔花，注意控制后排血线与抗性",
+            "斩断通往密林母巢的最后 6 人卫队，准备迎战血藤母皇",
+            "第二幕终局决战！巨型霸主【血藤母皇】苏醒，击败挺进第三幕！",
+
+            // Act 3 (61-90)
+            "踏入晴空采石甲板，迎战率先冲锋的 3 名废铁电锯狂徒",
+            "高阶废车场电锯小队挥锯逼近，稳守前排铁壁防线",
+            "4 名油锯头目精锐强攻甲板，善用控制与爆发压低敌血线",
+            "4 名高攻电锯匪分路切入，前排嘲讽护盾确保后排安稳",
+            "后排远程【失控锯轮机】初次登场！会高速发射回旋钢锯片",
+            "前排电锯狂徒掩护后排锯轮机远射，进入双线火力对轰",
+            "2 电锯匪 + 2 锯轮机标准废土阵型，注意规避连续物理齐射",
+            "5 名高阶掠夺团精锐压境，稳扎稳打逐一瓦解敌方编队",
+            "3 台失控锯轮机后排齐发钢锯，集火爆发速拆敌方火力点",
+            "第三幕中幕首领【重装钻机】登场！击破废铁护盾触发震爆重创",
+            "自带废铁重盾【铁盾暴徒】初次登场！集火破盾引发眩晕震爆",
+            "铁盾暴徒开场架盾顶线，配合后排锯轮机形成严密火力阵",
+            "双铁盾暴徒 + 双锯轮机钢铁阵线，快速破盾打出连环僵直",
+            "5 名高阶护盾匪帮稳步推进，把握破盾窗口倾泻绝技爆发",
+            "重装柴油钻机率铁盾暴徒与锯轮机来袭，连续破盾抢占先机",
+            "切后刺客【喷射掠夺者】初次登场！警惕红圈空降偷袭后排",
+            "铁盾暴徒正面架盾扛伤，喷射匪点火飞跃直切我方后排核心",
+            "电锯、锯轮与喷射匪立体攻势，前后排协同守住反击节奏",
+            "双喷射掠夺者同步空降切后，前排迅速破盾后排合力反杀",
+            "重装钻机率全兵种掠夺精锐强攻甲板！破盾震爆掌控战局",
+            "三名铁盾暴徒筑起厚重钢盾壁垒，高爆发连续破盾粉碎铁壁",
+            "三台锯轮机组成超高频钢锯弹幕，优先清场压制敌方远程",
+            "双铁盾正面拖延 + 双喷射匪高空切后，考验阵容全员练度",
+            "高攻电锯帮与双喷射刺客闪电突击，护盾治疗绝不可断档",
+            "黑烟重装钻机携双铁盾双锯轮镇守矿区枢纽，全力破盾攻坚",
+            "6 名高阶掠夺团与机甲精锐全员出击，展开钢铁甲板血战",
+            "三铁盾暴徒 + 三锯轮机满编钢铁炮阵，破盾震爆打开缺口",
+            "双铁盾掩护双锯轮与双喷射匪，兼顾正面攻坚与后排防护",
+            "撕裂掠夺团堡垒外围最后 6 人铁壁守军，直抵战争督军王座",
+            "第三幕终局传奇决战！击溃【焦土战争督军】称霸荒野防线！",
         };
 
         public BattleStageSpec GetBattleStageSpec(int stage1Based)
         {
             int s = Mathf.Clamp(stage1Based, 1, MaxBattleStages);
-            bool isBoss = (s == 3) || (s % 5 == 0);
-            bool hasFlanker = (s >= 4) && (s % 2 == 0);
+            BattleActDef actDef = GetBattleActDef(s);
+            BattleStageEnemyPlan plan = GetStageEnemyPlan(s);
+            bool isBoss = plan.bossCount > 0;
+            bool hasFlanker = plan.assassinCount > 0;
 
             int recPower;
             switch (s)
@@ -3693,16 +3968,19 @@ namespace Mori.ForestSlice
                 case 5: recPower = 3350; break;
                 default:
                 {
-                    float raw = 3350f + (s - 5) * 620f + Mathf.Pow(s - 5, 1.72f) * 62f;
+                    // 1..90 关平滑成长曲线（1..40 保持原有手感，41..90 随三幕高阶养成平滑递进）
+                    float raw = s <= 40
+                        ? (3350f + (s - 5) * 620f + Mathf.Pow(s - 5, 1.72f) * 62f)
+                        : (53000f + (s - 40) * 2450f + Mathf.Pow(s - 40, 1.55f) * 140f);
                     if (isBoss) raw *= 1.08f;
                     recPower = Mathf.RoundToInt(raw / 10f) * 10;
                     break;
                 }
             }
 
-            int enemyCnt = s == 1 ? 6 : (s == 2 ? 8 : (s == 3 ? 9 : Mathf.Clamp(8 + s / 2 + (isBoss ? 2 : 0), 8, 32)));
+            int enemyCnt = plan.TotalCount;
             int rwXp = (isBoss ? 30 : 18) + s * 3;
-            int rwCoins = (isBoss ? 180 : 110) + s * 35;
+            int rwCoins = (isBoss ? 180 : 110) + s * 38;
             int rwMedals = (isBoss ? 2 : 1) + s / 6;
             int rwBp = isBoss ? (2 + s / 8) : (1 + s / 14);
 
@@ -3710,10 +3988,11 @@ namespace Mori.ForestSlice
             if (s <= 4) rwHeroExp = 320 + (s - 1) * 190;
             else if (s <= 10) rwHeroExp = 1200 + (s - 5) * 450;
             else if (s <= 20) rwHeroExp = 4200 + (s - 11) * 860;
-            else rwHeroExp = 15000 + (s - 21) * 2600;
+            else if (s <= 40) rwHeroExp = 15000 + (s - 21) * 2600;
+            else rwHeroExp = 65000 + (s - 41) * 4200;
             if (isBoss) rwHeroExp = Mathf.RoundToInt(rwHeroExp * 1.15f);
 
-            int rwTickets = isBoss ? (s >= 10 ? 3 : 2) : 1;
+            int rwTickets = isBoss ? (s >= 60 ? 5 : (s >= 30 ? 4 : (s >= 10 ? 3 : 2))) : 1;
             int rwBooks = s <= 4 ? (2 + s / 2) : (s <= 10 ? (4 + (s - 4)) : (8 + (s - 10) * 3 / 2));
 
             int unlockHero = -1;
@@ -3732,7 +4011,6 @@ namespace Mori.ForestSlice
             }
             else if (Heroes.Count >= 9)
             {
-                // 按稀有度权重覆盖全部 9 名英雄 (0..8)：铁叔(稀有)高频，小棠/雷猛/老陈头/青禾(史诗)中频，大锤/林砚/阿飒/周博士(传说)首领及精英关精选
                 int[] bossPool = { 0, 3, 6, 7, 8, 1, 2, 5 };
                 int[] stageWeighted9 = { 4, 1, 2, 6, 0, 4, 5, 3, 4, 7, 1, 6, 8, 2, 4, 5, 0, 3, 7, 8 };
                 shardHero = isBoss
@@ -3759,6 +4037,12 @@ namespace Mori.ForestSlice
                     milestone = $"首通招募：{Heroes[unlockHero].name}（{GetFactionName(Heroes[unlockHero].faction)}·{Heroes[unlockHero].RarityTag}）";
                 else if (unlockFmt >= 0)
                     milestone = $"首通解锁图谱：【{GetFormationName((TacticalFormationId)unlockFmt)}】" + (s == 10 ? " + 先手电芯徽章" : "");
+                else if (s == 30)
+                    milestone = "第一幕终局首通：解锁第二幕【血藤孢子密林】· 招募卡×4";
+                else if (s == 60)
+                    milestone = "第二幕终局首通：解锁第三幕【废土掠夺团】· 招募卡×5";
+                else if (s == 90)
+                    milestone = "第三幕终局传奇首通：荒野霸主荣耀奖励 · 招募卡×5";
                 else if (isBoss)
                     milestone = $"首领里程碑：招募卡×{rwTickets} · 战术徽章 · 万能碎片";
             }
@@ -3766,10 +4050,16 @@ namespace Mori.ForestSlice
             return new BattleStageSpec
             {
                 stage = s,
-                title = $"第 {s} 关 · {StageNames40[s - 1]}",
-                subtitle = StageSubs40[s - 1],
+                actIndex = actDef.actIndex,
+                actName = actDef.actName,
+                factionLabel = actDef.factionLabel,
+                biomeTraitTag = $"[词缀 · {actDef.traitTitle}]",
+                title = $"第 {s} 关 · {StageNames90[s - 1]}",
+                subtitle = StageSubs90[s - 1],
                 isBossStage = isBoss,
                 hasBacklineFlanker = hasFlanker,
+                enemyLevel = plan.enemyLevel,
+                enemyPlan = plan,
                 recommendedPower = recPower,
                 enemyTotalCount = enemyCnt,
                 rewardXp = rwXp,
@@ -6627,7 +6917,7 @@ namespace Mori.ForestSlice
             {
                 if (!n.siteUncovered)
                 {
-                    baseQuest.text = string.Format("向{0}砍伐林木扩展领地，寻找【{1}】", n.compassDir, n.activeTitle);
+                    baseQuest.text = string.Format("向{0}砍林寻找{1}", n.compassDir, n.activeTitle);
                     baseQuest.actionKind = QuestActionKind.FocusWorld;
                     baseQuest.cur = 0;
                     baseQuest.max = 1;
@@ -6635,7 +6925,7 @@ namespace Mori.ForestSlice
                 }
                 else if (!n.siteSalvageCleared)
                 {
-                    baseQuest.text = string.Format("收集整合新空地发现的【{0}】以解锁【{1}】", n.salvageLabel, n.activeTitle);
+                    baseQuest.text = string.Format("收集{0}解锁{1}", n.salvageLabel, n.activeTitle);
                     baseQuest.actionKind = QuestActionKind.FocusWorld;
                     baseQuest.cur = 0;
                     baseQuest.max = 1;
@@ -6656,7 +6946,7 @@ namespace Mori.ForestSlice
                     int w = sawBuilt ? 18 : Mathf.Min(Get(SurvRes.Wood), 18);
                     q = new QuestInfo
                     {
-                        step = 0, text = $"点选林缘树木或木堆收集原木 ({w}/18)",
+                        step = 0, text = $"砍树收集原木 ({w}/18)",
                         cur = w, max = 18, done = w >= 18,
                         focusGrid = new Vector2(15.8f, 17.2f), targetNodeId = null,
                         actionKind = QuestActionKind.FocusWorld,
@@ -6668,7 +6958,7 @@ namespace Mori.ForestSlice
                     bool ok = GetNodeLevel("sawmill", 0) >= 1;
                     q = new QuestInfo
                     {
-                        step = 1, text = $"建造【锯木木艺坊】开启木板加工 ({(ok ? 1 : 0)}/1)",
+                        step = 1, text = $"建造锯木木艺坊 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(22.9f, 16.0f), targetNodeId = "sawmill",
                         actionKind = QuestActionKind.BuildOrUpgradeNode,
@@ -6680,7 +6970,7 @@ namespace Mori.ForestSlice
                     int p = Mathf.Min(4, Mathf.Max(PlanksCraftedTotal, Get(SurvRes.Plank)));
                     q = new QuestInfo
                     {
-                        step = 2, text = $"在【锯木木艺坊】切割 4 份厚木板 ({p}/4)",
+                        step = 2, text = $"加工4份厚木板 ({p}/4)",
                         cur = p, max = 4, done = p >= 4,
                         focusGrid = new Vector2(22.9f, 16.0f), targetNodeId = "sawmill",
                         actionKind = QuestActionKind.OpenWorkshop,
@@ -6696,8 +6986,8 @@ namespace Mori.ForestSlice
                     {
                         step = 3,
                         text = !fBuilt
-                            ? "开垦西南【生态选种农田】 (0/2)"
-                            : $"在【生态农田】播下种子并收获 ({cur}/2)",
+                            ? "开垦生态农田 (0/2)"
+                            : $"农田播种收获 ({cur}/2)",
                         cur = cur, max = 2, done = fBuilt && fHarv,
                         focusGrid = new Vector2(12.6f, 13.8f), targetNodeId = "farm_a",
                         actionKind = !fBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenFarmDrawer,
@@ -6713,8 +7003,8 @@ namespace Mori.ForestSlice
                     {
                         step = 4,
                         text = !kBuilt
-                            ? "建造西侧【野味炊事房】支起灶锅 (0/2)"
-                            : $"在【野味炊事房】烹制烤果串补口粮 ({cur}/2)",
+                            ? "建造野味炊事房 (0/2)"
+                            : $"炊事房烹制烤果串 ({cur}/2)",
                         cur = cur, max = 2, done = kBuilt && cooked,
                         focusGrid = new Vector2(9.0f, 18.2f), targetNodeId = "kitchen",
                         actionKind = !kBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenWorkshop,
@@ -6726,7 +7016,7 @@ namespace Mori.ForestSlice
                     bool ok = OrdersCompletedTotal >= 1 || SatisfiedToday >= 1 || CampLevel >= 2;
                     q = new QuestInfo
                     {
-                        step = 5, text = $"打开【居民订单】交付 1 单餐饮需求 ({(ok ? 1 : 0)}/1)",
+                        step = 5, text = $"交付1单居民订单 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(16.0f, 18.5f), targetNodeId = null,
                         actionKind = QuestActionKind.OpenResidentOrders,
@@ -6740,7 +7030,7 @@ namespace Mori.ForestSlice
                         if (Heroes[i].unlocked && Heroes[i].level >= 2) { anyLv2 = true; break; }
                     q = new QuestInfo
                     {
-                        step = 6, text = $"打开【骨干】将大锤或小棠升至 Lv.2 ({(anyLv2 ? 1 : 0)}/1)",
+                        step = 6, text = $"升级1名英雄至2级 ({(anyLv2 ? 1 : 0)}/1)",
                         cur = anyLv2 ? 1 : 0, max = 1, done = anyLv2,
                         focusGrid = new Vector2(16.0f, 19.0f), targetNodeId = null,
                         actionKind = QuestActionKind.OpenHeroGrowth,
@@ -6752,7 +7042,7 @@ namespace Mori.ForestSlice
                     bool ok = GetNodeLevel("relic_well", 0) >= 1;
                     q = new QuestInfo
                     {
-                        step = 7, text = $"修缮东南【净水石井】汲取山泉水 ({(ok ? 1 : 0)}/1)",
+                        step = 7, text = $"修缮净水石井 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(22.6f, 12.0f), targetNodeId = "relic_well",
                         actionKind = QuestActionKind.BuildOrUpgradeNode,
@@ -6768,8 +7058,8 @@ namespace Mori.ForestSlice
                     {
                         step = 8,
                         text = !hOk
-                            ? $"建造西北【1号避风民居】扩充人口 ({cur}/2)"
-                            : $"升级【营地物资仓库】至 Lv.2 扩容量 ({cur}/2)",
+                            ? $"建造1号民居 ({cur}/2)"
+                            : $"升级仓库至Lv.2 ({cur}/2)",
                         cur = cur, max = 2, done = hOk && wOk,
                         focusGrid = !hOk ? new Vector2(10.6f, 22.4f) : new Vector2(19.6f, 18.4f),
                         targetNodeId = !hOk ? "house_1" : "warehouse",
@@ -6786,8 +7076,8 @@ namespace Mori.ForestSlice
                     {
                         step = 9,
                         text = !rBuilt
-                            ? "建造正西【山林畜牧栏】开启饲养 (0/2)"
-                            : $"在【山林畜牧栏】投喂鲜蔬净水收获 ({cur}/2)",
+                            ? "建造山林畜牧栏 (0/2)"
+                            : $"畜牧栏投喂收获 ({cur}/2)",
                         cur = cur, max = 2, done = rBuilt && rCol,
                         focusGrid = new Vector2(7.4f, 13.6f), targetNodeId = "beast_ranch",
                         actionKind = !rBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenRanchDrawer,
@@ -6799,7 +7089,7 @@ namespace Mori.ForestSlice
                     bool ok = CompostUsedTotal >= 1 || GetNodeLevel("farm_a", 0) >= 3;
                     q = new QuestInfo
                     {
-                        step = 10, text = $"在【生态农田】施用有机堆肥催熟 ({(ok ? 1 : 0)}/1)",
+                        step = 10, text = $"农田施用堆肥催熟 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(12.6f, 13.8f), targetNodeId = "farm_a",
                         actionKind = QuestActionKind.OpenFarmDrawer,
@@ -6815,8 +7105,8 @@ namespace Mori.ForestSlice
                     {
                         step = 11,
                         text = !smBuilt
-                            ? "建造正东【废铁锻造坊】开启五金重工 (0/2)"
-                            : $"在【废铁锻造坊】锤炼铁钉铆件 ({cur}/2)",
+                            ? "建造废铁锻造坊 (0/2)"
+                            : $"锻造铁钉铆件 ({cur}/2)",
                         cur = cur, max = 2, done = smBuilt && nailsOk,
                         focusGrid = new Vector2(26.9f, 15.2f), targetNodeId = "smithy",
                         actionKind = !smBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenWorkshop,
@@ -6832,8 +7122,8 @@ namespace Mori.ForestSlice
                     {
                         step = 12,
                         text = !tlBuilt
-                            ? "建造东北【裁缝防具坊】开启防寒制衣 (0/2)"
-                            : $"在【裁缝防具坊】缝制耐磨麻布衣 ({cur}/2)",
+                            ? "建造裁缝防具坊 (0/2)"
+                            : $"缝制耐磨麻布衣 ({cur}/2)",
                         cur = cur, max = 2, done = tlBuilt && clothOk,
                         focusGrid = new Vector2(22.6f, 22.2f), targetNodeId = "tailor",
                         actionKind = !tlBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenWorkshop,
@@ -6849,8 +7139,8 @@ namespace Mori.ForestSlice
                     {
                         step = 13,
                         text = !dkBuilt
-                            ? "修建南岸【河畔钓鱼台】 (0/2)"
-                            : $"前往【河畔钓鱼台】垂钓山溪鲜鱼 ({cur}/2)",
+                            ? "修建河畔钓鱼台 (0/2)"
+                            : $"钓鱼台垂钓鲜鱼 ({cur}/2)",
                         cur = cur, max = 2, done = dkBuilt && fishOk,
                         focusGrid = new Vector2(13.2f, 4.6f), targetNodeId = "river_dock",
                         actionKind = !dkBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenFishing,
@@ -6866,8 +7156,8 @@ namespace Mori.ForestSlice
                     {
                         step = 14,
                         text = !wOk
-                            ? $"升级【净水石井】至 Lv.2 自动滴灌 ({cur}/2)"
-                            : $"升级【篝火供暖塔】至 Lv.2 扩上限 ({cur}/2)",
+                            ? $"升级石井至Lv.2 ({cur}/2)"
+                            : $"升级供暖塔Lv.2 ({cur}/2)",
                         cur = cur, max = 2, done = wOk && htOk,
                         focusGrid = !wOk ? new Vector2(22.6f, 12.0f) : new Vector2(13.0f, 18.2f),
                         targetNodeId = !wOk ? "relic_well" : "heat_tower",
@@ -6884,8 +7174,8 @@ namespace Mori.ForestSlice
                     {
                         step = 15,
                         text = !h2Ok
-                            ? $"建造【2号原木民居】扩充人口 ({cur}/2)"
-                            : $"布设正南【尖木拒马防线】 ({cur}/2)",
+                            ? $"建造2号原木民居 ({cur}/2)"
+                            : $"布设拒马防线 ({cur}/2)",
                         cur = cur, max = 2, done = h2Ok && barOk,
                         focusGrid = !h2Ok ? new Vector2(6.2f, 22.2f) : new Vector2(17.6f, 9.6f),
                         targetNodeId = !h2Ok ? "house_2" : "barricade",
@@ -6898,7 +7188,7 @@ namespace Mori.ForestSlice
                     bool ok = GetNodeLevel("watchtower", 0) >= 1;
                     q = new QuestInfo
                     {
-                        step = 16, text = $"架设北侧【捕猎木哨塔】自动狩猎 ({(ok ? 1 : 0)}/1)",
+                        step = 16, text = $"架设捕猎木哨塔 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(14.6f, 25.8f), targetNodeId = "watchtower",
                         actionKind = QuestActionKind.BuildOrUpgradeNode,
@@ -6915,8 +7205,8 @@ namespace Mori.ForestSlice
                     {
                         step = 17,
                         text = !hbBuilt
-                            ? "建造【山林草药坊】开启防疫制药 (0/2)"
-                            : $"在【山林草药坊】熬制止血草药包 ({cur}/2)",
+                            ? "建造山林草药坊 (0/2)"
+                            : $"熬制止血草药包 ({cur}/2)",
                         cur = cur, max = 2, done = hbBuilt && medOk,
                         focusGrid = new Vector2(7.6f, 4.8f), targetNodeId = "herb_hut",
                         actionKind = !hbBuilt ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenWorkshop,
@@ -6932,8 +7222,8 @@ namespace Mori.ForestSlice
                     {
                         step = 18,
                         text = !trOk
-                            ? $"改装【末日武装皮卡】准备远征 ({cur}/2)"
-                            : $"清理东北山口【盘山公路关卡】路障 ({cur}/2)",
+                            ? $"改装武装皮卡 ({cur}/2)"
+                            : $"打通公路关卡 ({cur}/2)",
                         cur = cur, max = 2, done = trOk && rdOk,
                         focusGrid = !trOk ? new Vector2(10.2f, 26.8f) : new Vector2(19.2f, 26.4f),
                         targetNodeId = !trOk ? "relic_truck" : "relic_road_gate",
@@ -6946,7 +7236,7 @@ namespace Mori.ForestSlice
                     bool ok = GetNodeLevel("relic_generator", 0) >= 1;
                     q = new QuestInfo
                     {
-                        step = 19, text = $"修复正东【山涧发电房】并网提速 ({(ok ? 1 : 0)}/1)",
+                        step = 19, text = $"修复山涧发电房 ({(ok ? 1 : 0)}/1)",
                         cur = ok ? 1 : 0, max = 1, done = ok,
                         focusGrid = new Vector2(26.8f, 20.2f), targetNodeId = "relic_generator",
                         actionKind = QuestActionKind.BuildOrUpgradeNode,
@@ -6962,8 +7252,8 @@ namespace Mori.ForestSlice
                     {
                         step = 20,
                         text = !radOk
-                            ? "建造东北【山口行商电台】联络驼队 (0/2)"
-                            : $"打开【行商】完成 1 次大宗物资交割 ({cur}/2)",
+                            ? "建造行商电台 (0/2)"
+                            : $"完成1次行商交易 ({cur}/2)",
                         cur = cur, max = 2, done = radOk && trdOk,
                         focusGrid = new Vector2(26.4f, 25.2f), targetNodeId = "radio_post",
                         actionKind = !radOk ? QuestActionKind.BuildOrUpgradeNode : QuestActionKind.OpenCaravan,
@@ -6977,10 +7267,10 @@ namespace Mori.ForestSlice
                     bool lvOk = CampLevel >= MaxCampLevel;
                     int cur = (h3Ok ? 1 : 0) + (shOk ? 1 : 0) + (lvOk ? 1 : 0);
                     string txt = !h3Ok
-                        ? $"兴建【3号幸存者木楼】冲刺30人口 ({cur}/3)"
+                        ? $"建造3号幸存者木楼 ({cur}/3)"
                         : (!shOk
-                            ? $"将【避难所议事厅】升至 Lv.3 木堡 ({cur}/3)"
-                            : $"交付订单或扩建营地晋升至 ★Lv.15 ({CampLevel}/{MaxCampLevel})");
+                            ? $"升级避难所至Lv.3 ({cur}/3)"
+                            : $"提升营地至Lv.15 ({CampLevel}/{MaxCampLevel})");
                     q = new QuestInfo
                     {
                         step = 21,
@@ -6997,7 +7287,7 @@ namespace Mori.ForestSlice
                     q = new QuestInfo
                     {
                         step = 21,
-                        text = "★Lv.15 传奇深山避难所已大成！自由经营",
+                        text = "传奇避难所大成 · 自由经营",
                         cur = 1, max = 1, done = false,
                         focusGrid = new Vector2(16.0f, 21.0f), targetNodeId = null,
                         actionKind = QuestActionKind.OpenResidentOrders,

@@ -85,12 +85,14 @@ namespace Mori.ForestSlice
 
         public static FontStyles ToTmpStyle(FontStyle style)
         {
+            // MoriBold.ttf 本身已是 ExtraBold 漫画黑体，严禁再叠加合成 FontStyles.Bold 导致汉字内白糊成一团！
             switch (style)
             {
-                case FontStyle.Italic: return FontStyles.Italic;
-                case FontStyle.BoldAndItalic: return FontStyles.Bold | FontStyles.Italic;
-                case FontStyle.Normal: return FontStyles.Normal;
-                default: return FontStyles.Bold;
+                case FontStyle.Italic:
+                case FontStyle.BoldAndItalic:
+                    return FontStyles.Italic;
+                default:
+                    return FontStyles.Normal;
             }
         }
 
@@ -98,6 +100,14 @@ namespace Mori.ForestSlice
         {
             if (txt == null) return;
             Material targetMat = enabled ? ForestComicUiSkin.UiTmpMatOutline : ForestComicUiSkin.UiTmpMatClean;
+            if (targetMat != null && txt.fontSharedMaterial != targetMat)
+                txt.fontSharedMaterial = targetMat;
+        }
+
+        public static void SetCrispButtonStyle(TMP_Text txt)
+        {
+            if (txt == null) return;
+            Material targetMat = ForestComicUiSkin.UiTmpMatBtnCrisp;
             if (targetMat != null && txt.fontSharedMaterial != targetMat)
                 txt.fontSharedMaterial = targetMat;
         }
@@ -171,19 +181,30 @@ namespace Mori.ForestSlice
             if (onClick != null) btn.onClick.AddListener(onClick);
             AttachButtonFeedback(btn, useCustomCloseX ? GameSfx.UiBack : GameSfx.UiClick, true);
 
-            float labelOffsetY = size.y >= 56f ? 2f : 0f;
-            labelOut = MakeText("Label", img.transform, useCustomCloseX ? "" : label, fontSize, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, labelOffsetY), new Vector2(-10f, 0f), outline: true);
+            float labelOffsetY = 0.5f;
+            int effFont = size.y >= 62f
+                ? Mathf.Max(fontSize, 24)
+                : (size.y >= 46f ? Mathf.Max(fontSize, 21) : (size.y >= 36f ? Mathf.Max(fontSize, 19) : Mathf.Max(fontSize, 16)));
+            labelOut = MakeText("Label", img.transform, useCustomCloseX ? "" : label, effFont, new Color32(255, 255, 252, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, labelOffsetY), new Vector2(-12f, -4f), outline: false);
+            SetCrispButtonStyle(labelOut);
+            if (!useCustomCloseX && (string.IsNullOrEmpty(label) || !label.Contains("\n")))
+            {
+                labelOut.enableWordWrapping = false;
+                labelOut.enableAutoSizing = true;
+                labelOut.fontSizeMin = Mathf.Max(14f, effFont - 5f);
+                labelOut.fontSizeMax = effFont;
+            }
             return btn;
         }
 
         /// <summary>
-        /// 商业级标准圆角进度条：内凹圆角底槽 (ProgressTrack) + 圆角 Mask 裁切 + 高光圆角填充条 (ProgressFill)，
-        /// 彻底杜绝窄胶囊九宫格压扁成菱形与硬直角填充方块戳出外框！
+        /// 商业级标准同心圆角进度条：Sliced 圆角底槽 (ProgressTrack) + 同心圆角 Sliced Mask (ProgressFill) + 无圆角纯白 Filled 矩形 (SolidWhite)，
+        /// 彻底杜绝 Unity Image.Type.Filled 无视九宫格把圆角横向拉成橄榄球尖头与三角漏边！
         /// </summary>
         public static Image MakeRoundedProgressBar(string name, Transform parent,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size,
-            Color fillColor, out Image fillOut, float innerPad = 3f)
+            Color fillColor, out Image fillOut, float innerPad = 2f, Image.OriginHorizontal fillOrigin = Image.OriginHorizontal.Left)
         {
             Image track = MakeSlicedImage(name, parent, ForestComicUiSkin.ProgressTrack, Color.white,
                 anchorMin, anchorMax, pivot, pos, size, false);
@@ -195,13 +216,60 @@ namespace Mori.ForestSlice
 
             RectTransform fillRt = Stretch("Fill", maskImg.transform);
             fillOut = fillRt.gameObject.AddComponent<Image>();
-            fillOut.sprite = ForestComicUiSkin.ProgressFill;
+            fillOut.sprite = ForestComicUiSkin.SolidWhite;
             fillOut.color = fillColor;
             fillOut.type = Image.Type.Filled;
             fillOut.fillMethod = Image.FillMethod.Horizontal;
-            fillOut.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fillOut.fillOrigin = (int)fillOrigin;
             fillOut.raycastTarget = false;
             return track;
+        }
+
+        // 方案 E · 清透溪水青蓝异形破框顶饰挂载器（木路牌 + 嫩芽 + 水滴 + 斜倾丝带标题牌 + 蕨叶自由探出面板上沿）
+        public static Image MountShapedTopCap(Transform panelParent, float widthExtra = 10f, float capHeight = 148f, float riseAboveTop = 58f, bool asFirstSibling = false, string ribbonTag = null)
+        {
+            Sprite capSp = ForestComicUiSkin.ShapedTopCapAqua;
+            if (capSp == null || panelParent == null) return null;
+            RectTransform rt = MakeRect("ShapedTopCapAqua", panelParent,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, riseAboveTop), new Vector2(widthExtra, capHeight));
+            var img = rt.gameObject.AddComponent<Image>();
+            img.sprite = capSp;
+            img.color = Color.white;
+            img.type = Image.Type.Simple;
+            img.preserveAspect = false;
+            img.raycastTarget = false;
+            if (asFirstSibling) rt.SetAsFirstSibling();
+
+            if (!string.IsNullOrEmpty(ribbonTag))
+            {
+                // 精准贴合顶饰左上斜倾米白丝带的居中标题（深溪水青墨色 + 2.4° 俏皮漫画微倾）
+                int fontSz = capHeight >= 130f ? 19 : 17;
+                TextMeshProUGUI tag = MakeText("RibbonTag", rt, ribbonTag, fontSz, new Color32(18, 86, 100, 255), TextAnchor.MiddleCenter,
+                    new Vector2(0.356f, 0.695f), new Vector2(0.356f, 0.695f), new Vector2(0.5f, 0.5f),
+                    Vector2.zero, new Vector2(142f, 32f), outline: false);
+                tag.enableWordWrapping = false;
+                tag.enableAutoSizing = true;
+                tag.fontSizeMin = 13f;
+                tag.fontSizeMax = fontSz;
+                tag.rectTransform.localEulerAngles = new Vector3(0f, 0f, 2.4f);
+            }
+            return img;
+        }
+
+        /// <summary>在 uikit_header_bag 全屏横幅顶饰的斜倾米白丝带内居中贴合页面主标签。</summary>
+        public static TextMeshProUGUI AttachHeaderBannerRibbonTag(Transform headerBanner, string ribbonTag)
+        {
+            if (headerBanner == null || string.IsNullOrEmpty(ribbonTag)) return null;
+            TextMeshProUGUI tag = MakeText("BannerRibbonTag", headerBanner, ribbonTag, 20, new Color32(18, 86, 100, 255), TextAnchor.MiddleCenter,
+                new Vector2(0.356f, 0.625f), new Vector2(0.356f, 0.625f), new Vector2(0.5f, 0.5f),
+                Vector2.zero, new Vector2(148f, 34f), outline: false);
+            tag.enableWordWrapping = false;
+            tag.enableAutoSizing = true;
+            tag.fontSizeMin = 14f;
+            tag.fontSizeMax = 20f;
+            tag.rectTransform.localEulerAngles = new Vector3(0f, 0f, 2.4f);
+            return tag;
         }
 
         /// <summary>左下角标志性的红底圆角返回弯箭头按钮。</summary>

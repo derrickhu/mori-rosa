@@ -44,6 +44,7 @@ npm-debug.log*
 /TextToolDatas/
 
 # 本地自检截图、AI 3D 原始大体积缓存与临时文件
+/tmp/
 /Screenshots/
 /Captures/
 /Assets/Screenshots/

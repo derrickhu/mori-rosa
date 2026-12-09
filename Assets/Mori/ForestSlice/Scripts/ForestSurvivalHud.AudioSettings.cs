@@ -94,7 +94,32 @@ namespace Mori.ForestSlice
 
         RectTransform AttachCompactAudioButton(Transform parent, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size, bool showSubLabel)
         {
-            bool useDarkSocket = !showSubLabel && ForestComicUiSkin.BuffSocket != null && ForestComicUiSkin.BuffSocket != ForestComicUiSkin.DarkPill;
+            if (showSubLabel)
+            {
+                // 主营地右侧水世界级无框悬浮声音按钮（去厚重灰方盒，柔和圆底托 + 爽利白字黑边）
+                RectTransform rt = ForestUiWidgets.MakeRect("AudioEntryBtn", parent, anchor, anchor, pivot, pos, size);
+                Image hitImg = rt.gameObject.AddComponent<Image>();
+                hitImg.color = new Color(1f, 1f, 1f, 0.002f);
+                hitImg.raycastTarget = true;
+                var btnF = rt.gameObject.AddComponent<Button>();
+                btnF.targetGraphic = hitImg;
+                btnF.onClick.AddListener(OpenAudioSettingsModal);
+                ForestUiWidgets.AttachButtonFeedback(btnF, GameSfx.UiClick, true);
+
+                ForestUiWidgets.MakeIcon("Halo", rt, ForestComicUiSkin.HudFloatHalo, new Vector2(0f, 10f), new Vector2(62f, 62f));
+                Image spkF = ForestUiWidgets.MakeIcon("SpkIco", rt, GetSpeakerSprite(ForestAudioManager.IsMuted),
+                    new Vector2(0f, 10f), new Vector2(44f, 44f));
+                _audioSpeakerBadges.Add(spkF);
+
+                TextMeshProUGUI subF = ForestUiWidgets.MakeText("SpkSub", rt, ForestAudioManager.IsMuted ? "已静音" : "声音",
+                    16, Color.white, TextAnchor.LowerCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(-4f, 0f), outline: true);
+                subF.enableWordWrapping = false;
+                _audioSpeakerSubTxts.Add(subF);
+                return rt;
+            }
+
+            bool useDarkSocket = ForestComicUiSkin.BuffSocket != null && ForestComicUiSkin.BuffSocket != ForestComicUiSkin.DarkPill;
             Sprite bgSp = useDarkSocket ? ForestComicUiSkin.BuffSocket : ForestComicUiSkin.WwDockSlate;
             Image tile = ForestUiWidgets.MakeSlicedImage("AudioEntryBtn", parent, bgSp, new Color(1f, 1f, 1f, 0.96f),
                 anchor, anchor, pivot, pos, size, true);
@@ -108,42 +133,31 @@ namespace Mori.ForestSlice
             btn.onClick.AddListener(OpenAudioSettingsModal);
             ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
 
-            float icoSize = showSubLabel ? 36f : Mathf.Min(size.x, size.y) * 0.62f;
-            float icoY = showSubLabel ? 9f : 0f;
+            float icoSize = Mathf.Min(size.x, size.y) * 0.62f;
             Image spk = ForestUiWidgets.MakeIcon("SpkIco", tile.transform, GetSpeakerSprite(ForestAudioManager.IsMuted),
-                new Vector2(0f, icoY), new Vector2(icoSize, icoSize));
+                Vector2.zero, new Vector2(icoSize, icoSize));
             _audioSpeakerBadges.Add(spk);
-
-            if (showSubLabel)
-            {
-                TextMeshProUGUI sub = ForestUiWidgets.MakeText("SpkSub", tile.transform, ForestAudioManager.IsMuted ? "已静音" : "声音",
-                    17, ForestComicUiSkin.InkDark, TextAnchor.LowerCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 5f), new Vector2(-6f, -4f), outline: false);
-                sub.enableWordWrapping = false;
-                _audioSpeakerSubTxts.Add(sub);
-            }
-            else
-            {
-                _audioSpeakerSubTxts.Add(null);
-            }
+            _audioSpeakerSubTxts.Add(null);
             return tile.rectTransform;
         }
 
         void BuildAudioSettingsModal()
         {
-            _audioSettingsModal = MakeModalMask("AudioSettingsModal", 0.68f, CloseAudioSettingsModal);
+            _audioSettingsModal = MakeModalMask("AudioSettingsModal", 0.34f, CloseAudioSettingsModal);
 
-            Image shell = ForestUiWidgets.MakeSlicedImage("AsShell", _audioSettingsModal.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
+            Image shell = ForestUiWidgets.MakeSlicedImage("AsShell", _audioSettingsModal.transform, ForestComicUiSkin.AquaAirySheet, Color.white,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(586f, 592f), true);
+            ForestUiWidgets.MountShapedTopCap(shell.transform, widthExtra: 18f, capHeight: 128f, riseAboveTop: 49f, ribbonTag: "系统设置");
 
             // 居中顶栏
             RectTransform hdr = ForestUiWidgets.MakeRect("AsHeader", shell.transform,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(-28f, 56f));
-            ForestUiWidgets.MakeText("Title", hdr, "系统与存档设置", 28, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-110f, 0f));
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(-28f, 56f));
+            TextMeshProUGUI asTitle = ForestUiWidgets.MakeText("Title", hdr, "系统与存档设置", 28, Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-110f, 0f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(asTitle);
 
             Button closeBtn = ForestUiWidgets.MakeJellyButton("BtnClose", hdr, ForestComicUiSkin.BtnRed, "×", 28,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(46f, 46f),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(22f, 20f), new Vector2(52f, 52f),
                 CloseAudioSettingsModal, out _);
             var closeFb = closeBtn.GetComponent<ComicButtonFeedback>();
             if (closeFb != null) closeFb.clickSfx = GameSfx.UiBack;

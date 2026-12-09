@@ -29,18 +29,18 @@ namespace Mori.ForestSlice
         public const float CardInnerPad = 20f;
         public const float CardGap = 16f;
 
-        // ---------------- 漫画高对比色板 ----------------
-        public static readonly Color32 BgBackdropNavy = new Color32(22, 27, 62, 255);
-        public static readonly Color32 BgChalkboardTeal = new Color32(20, 54, 72, 255);
-        public static readonly Color32 HeaderTitleLight = new Color32(248, 250, 255, 255);
-        public static readonly Color32 InkDark = new Color32(32, 39, 66, 255);
-        public static readonly Color32 InkMuted = new Color32(92, 104, 140, 255);
-        public static readonly Color32 AccentGold = new Color32(255, 214, 76, 255);
-        public static readonly Color32 AccentGreen = new Color32(36, 184, 82, 255);
-        public static readonly Color32 AccentRed = new Color32(232, 62, 68, 255);
-        public static readonly Color32 AccentPurple = new Color32(107, 92, 231, 255);
-        public static readonly Color32 AccentCyan = new Color32(104, 218, 255, 255);
-        public static readonly Color32 DividerSoft = new Color32(184, 195, 226, 255);
+        // ---------------- 方案 E · 清透溪水青蓝 & 冰白漫画色板 ----------------
+        public static readonly Color32 BgBackdropNavy = new Color32(204, 240, 246, 255);    // #CCF0F6 清透溪水浅雾全屏底（告别旧深蓝沉闷）
+        public static readonly Color32 BgChalkboardTeal = new Color32(20, 54, 72, 255);     // 战术黑板保留深青黑板底
+        public static readonly Color32 HeaderTitleLight = new Color32(255, 255, 254, 255);  // 溪水青蓝顶饰纯白标题字
+        public static readonly Color32 InkDark = new Color32(36, 30, 24, 255);              // #241E18 暖炭黑正文（对齐主场景墨线）
+        public static readonly Color32 InkMuted = new Color32(98, 92, 84, 255);             // #625C54 清爽次级灰墨字
+        public static readonly Color32 AccentGold = new Color32(255, 234, 118, 255);        // 明亮暖金高光字
+        public static readonly Color32 AccentGreen = new Color32(22, 152, 64, 255);         // 鲜明翠绿满足字
+        public static readonly Color32 AccentRed = new Color32(218, 46, 56, 255);           // 清晰朱红警示字
+        public static readonly Color32 AccentPurple = new Color32(126, 56, 188, 255);       // 浆果紫稀有度标签字
+        public static readonly Color32 AccentCyan = new Color32(38, 174, 192, 255);         // 溪水青蓝主点缀色
+        public static readonly Color32 DividerSoft = new Color32(182, 222, 228, 255);       // #B6DEE4 清透水蓝分割线
 
         public static float ClampFontSize(int size) => Mathf.Max(FontCaption, size);
     }

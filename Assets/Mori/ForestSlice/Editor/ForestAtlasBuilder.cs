@@ -78,8 +78,8 @@ namespace Mori.ForestSlice.Editor
             }
 
             CreateOrUpdateAtlas("Atlas_UiKit", uiKit, padding: 4, highQualityUi: true);
-            CreateOrUpdateAtlas("Atlas_UiIcons", uiIcons, padding: 4, highQualityUi: false);
-            CreateOrUpdateAtlas("Atlas_CampWorld", campWorld, padding: 4, highQualityUi: false);
+            CreateOrUpdateAtlas("Atlas_UiIcons", uiIcons, padding: 4, highQualityUi: true);
+            CreateOrUpdateAtlas("Atlas_CampWorld", campWorld, padding: 4, highQualityUi: true);
             CreateOrUpdateAtlas("Atlas_CombatVfx", combatVfx, padding: 4, highQualityUi: false);
 
             AssetDatabase.SaveAssets();
@@ -138,7 +138,7 @@ namespace Mori.ForestSlice.Editor
             plat.name = platformName;
             plat.overridden = true;
             plat.maxTextureSize = 2048;
-            plat.compressionQuality = 50;
+            plat.compressionQuality = highQualityUi ? 100 : 80;
             plat.format = highQualityUi ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
             atlas.SetPlatformSettings(plat);
         }

@@ -410,18 +410,21 @@ namespace Mori.ForestSlice
         // =====================================================================
         void BuildWarGarageAndLeaderModal()
         {
-            _warGarageModal = MakeModalMask("WarGarageAndLeaderModal", 0.76f, CloseAllModals);
-            Image shell = ForestUiWidgets.MakeSlicedImage("Shell", _warGarageModal.transform, ForestComicUiSkin.WwHeaderShell, Color.white,
+            _warGarageModal = MakeModalMask("WarGarageAndLeaderModal", 0.36f, CloseAllModals);
+            Image shell = ForestUiWidgets.MakeSlicedImage("Shell", _warGarageModal.transform, ForestComicUiSkin.AquaAirySheet, Color.white,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -12f), new Vector2(664f, 1020f), true);
+            ForestUiWidgets.MountShapedTopCap(shell.transform, widthExtra: 20f, capHeight: 152f, riseAboveTop: 54f, ribbonTag: "战车车库");
 
-            ForestUiWidgets.MakeText("HeaderTitle", shell.transform, "战车改装与车长整备", 26, Color.white, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(-120f, 36f));
+            TextMeshProUGUI wgHdrTitle = ForestUiWidgets.MakeText("HeaderTitle", shell.transform, "战车改装与车长整备", 26, Color.white, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(-120f, 36f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(wgHdrTitle);
 
-            _wgTopResourceTxt = ForestUiWidgets.MakeText("ResInfo", shell.transform, "", 15, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -52f), new Vector2(-100f, 26f));
+            _wgTopResourceTxt = ForestUiWidgets.MakeText("ResInfo", shell.transform, "", 16, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -50f), new Vector2(-100f, 26f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_wgTopResourceTxt);
 
             ForestUiWidgets.MakeJellyButton("BtnClose", shell.transform, ForestComicUiSkin.BtnRed, "×", 25,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -14f), new Vector2(46f, 46f), CloseAllModals, out _);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(12f, 16f), new Vector2(52f, 52f), CloseAllModals, out _);
 
             // 顶部三大页签按钮：[0] 战车改装  [1] 车长阿澈  [2] 英雄副驾
             string[] tabTitles = { "战车改装", "车长阿澈", "英雄副驾" };
@@ -1183,16 +1186,10 @@ namespace Mori.ForestSlice
                 pTxt.enableWordWrapping = false;
                 pTxt.raycastTarget = false;
 
-                Image barBg = ForestUiWidgets.MakeSlicedImage("BarBg", tagBg.transform, ForestComicUiSkin.SlimDarkPill, new Color32(14, 18, 28, 225),
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(16f, 5f), new Vector2(-46f, 15f), false);
+                Image barBg = ForestUiWidgets.MakeRoundedProgressBar("BarBg", tagBg.transform,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(16f, 5f), new Vector2(-46f, 15f),
+                    new Color32(222, 138, 56, 255), out Image pFill, innerPad: 1.5f);
                 barBg.raycastTarget = false;
-
-                RectTransform pFillRt = ForestUiWidgets.MakeRect("Fill", barBg.transform,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-2f, -2f));
-                Image pFill = pFillRt.gameObject.AddComponent<Image>();
-                pFill.sprite = ForestComicUiSkin.BtnOrange;
-                pFill.type = Image.Type.Filled;
-                pFill.fillMethod = Image.FillMethod.Horizontal;
                 pFill.raycastTarget = false;
 
                 TextMeshProUGUI subTxt = ForestUiWidgets.MakeText("Sub", barBg.transform, "可搜刮 · 零件", 11, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
@@ -1243,18 +1240,13 @@ namespace Mori.ForestSlice
             _cdTruckProgIco = ForestUiWidgets.MakeIcon("Ico", truckProgBg.transform, ForestComicUiSkin.ResIcon(SurvRes.Water),
                 new Vector2(-86f, 0f), new Vector2(26f, 26f));
             _cdTruckProgIco.raycastTarget = false;
-            Image tpBarBg = ForestUiWidgets.MakeSlicedImage("BarBg", truckProgBg.transform, ForestComicUiSkin.SlimDarkPill, new Color32(10, 14, 22, 232),
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(14f, 20f), new Vector2(-42f, 22f), false);
+            Image tpBarBg = ForestUiWidgets.MakeRoundedProgressBar("BarBg", truckProgBg.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f), new Vector2(14f, 20f), new Vector2(-42f, 22f),
+                new Color32(222, 138, 56, 255), out _cdTruckProgFill, innerPad: 2f);
             tpBarBg.raycastTarget = false;
-            RectTransform tpFillRt = ForestUiWidgets.MakeRect("Fill", tpBarBg.transform,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-2f, -2f));
-            _cdTruckProgFill = tpFillRt.gameObject.AddComponent<Image>();
-            _cdTruckProgFill.sprite = ForestComicUiSkin.BtnOrange;
-            _cdTruckProgFill.type = Image.Type.Filled;
-            _cdTruckProgFill.fillMethod = Image.FillMethod.Horizontal;
             _cdTruckProgFill.raycastTarget = false;
             _cdTruckProgTxt = ForestUiWidgets.MakeText("Txt", tpBarBg.transform, "搜刮中 0%", 12, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: false);
             _cdTruckProgTxt.enableWordWrapping = false;
             _cdTruckProgTxt.raycastTarget = false;
             _cdTruckProgRoot.gameObject.SetActive(false);
@@ -1367,15 +1359,11 @@ namespace Mori.ForestSlice
             _cdCargoTxt.raycastTarget = false;
 
             // 2e. 主卡正下方齐平的【单行动态进度条】（396×30）
-            Image stripBg = ForestUiWidgets.MakeSlicedImage("CitySingleStatusStrip", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color(1f, 1f, 1f, 0.94f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 80f), new Vector2(396f, 30f), false);
-            RectTransform sFillRt = ForestUiWidgets.MakeRect("Fill", stripBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f));
-            _cdStatusStripFill = sFillRt.gameObject.AddComponent<Image>();
-            _cdStatusStripFill.sprite = ForestComicUiSkin.BtnOrange;
-            _cdStatusStripFill.type = Image.Type.Filled;
-            _cdStatusStripFill.fillMethod = Image.FillMethod.Horizontal;
+            Image stripBg = ForestUiWidgets.MakeRoundedProgressBar("CitySingleStatusStrip", _cityDriveHud.transform,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 80f), new Vector2(396f, 30f),
+                new Color32(222, 138, 56, 255), out _cdStatusStripFill, innerPad: 2.5f);
             _cdStatusStripTxt = ForestUiWidgets.MakeText("Txt", stripBg.transform, "", 13, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, 0f));
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, 0f), outline: false);
             _cdStatusStripGo = stripBg.gameObject;
             _cdStatusStripGo.SetActive(false);
 
@@ -2958,7 +2946,7 @@ namespace Mori.ForestSlice
             if (_cityArena.IsInExtractGate && _cityArena.ExtractGateProgress01 > 0.01f)
             {
                 _cdStatusStripGo.SetActive(true);
-                _cdStatusStripFill.sprite = ForestComicUiSkin.BtnGreen;
+                _cdStatusStripFill.color = new Color32(72, 168, 108, 255);
                 _cdStatusStripFill.fillAmount = _cityArena.ExtractGateProgress01;
                 _cdStatusStripTxt.text = $"★ 正在驶出安全撤离高速口  {Mathf.RoundToInt(_cityArena.ExtractGateProgress01 * 100f)}%";
             }
@@ -2966,14 +2954,14 @@ namespace Mori.ForestSlice
             {
                 var p = _cityArena.ActivePoi;
                 _cdStatusStripGo.SetActive(true);
-                _cdStatusStripFill.sprite = p.tier == 2 ? ForestComicUiSkin.BtnRed : ForestComicUiSkin.BtnOrange;
+                _cdStatusStripFill.color = p.tier == 2 ? (Color)new Color32(216, 94, 100, 255) : (Color)new Color32(222, 138, 56, 255);
                 _cdStatusStripFill.fillAmount = p.progress01;
                 _cdStatusStripTxt.text = $"搜刮：{p.title}  {Mathf.RoundToInt(p.progress01 * 100f)}% · 读满获得";
             }
             else if (_cityArena.IsBossAlive && Vector2.Distance(_cityArena.TruckWorldPos, Vector2.zero) < 12.5f)
             {
                 _cdStatusStripGo.SetActive(true);
-                _cdStatusStripFill.sprite = ForestComicUiSkin.BtnRed;
+                _cdStatusStripFill.color = new Color32(216, 94, 100, 255);
                 _cdStatusStripFill.fillAmount = _cityArena.BossHpRatio;
                 _cdStatusStripTxt.text = $"首领：{(_cityArena.CurrentSite != null ? _cityArena.CurrentSite.bossName : "区域尸王")}";
             }
@@ -2996,14 +2984,14 @@ namespace Mori.ForestSlice
                     if (_cityArena.IsInExtractGate && _cityArena.ExtractGateProgress01 > 0.01f)
                     {
                         _cdTruckProgIco.sprite = ForestComicUiSkin.GetArt("ico_wheel_go", ForestComicUiSkin.ResIcon(SurvRes.Scrap));
-                        _cdTruckProgFill.sprite = ForestComicUiSkin.BtnGreen;
+                        _cdTruckProgFill.color = new Color32(72, 168, 108, 255);
                         _cdTruckProgFill.fillAmount = _cityArena.ExtractGateProgress01;
                         _cdTruckProgTxt.text = $"撤离中 {Mathf.RoundToInt(_cityArena.ExtractGateProgress01 * 100f)}%";
                     }
                     else if (_cityArena.ActivePodCapture01 > 0.01f)
                     {
                         _cdTruckProgIco.sprite = ForestComicUiSkin.GetArt("orb_tesla_storm");
-                        _cdTruckProgFill.sprite = ForestComicUiSkin.BtnBlue;
+                        _cdTruckProgFill.color = new Color32(76, 138, 200, 255);
                         _cdTruckProgFill.fillAmount = _cityArena.ActivePodCapture01;
                         _cdTruckProgTxt.text = $"接入超频舱 {Mathf.RoundToInt(_cityArena.ActivePodCapture01 * 100f)}%";
                     }
@@ -3011,7 +2999,7 @@ namespace Mori.ForestSlice
                     {
                         var ap = _cityArena.ActivePoi;
                         _cdTruckProgIco.sprite = GetEconResIcon(ap.tier == 2 ? SurvRes.MutantChip : ap.mainRes);
-                        _cdTruckProgFill.sprite = ap.tier == 2 ? ForestComicUiSkin.BtnRed : ForestComicUiSkin.BtnOrange;
+                        _cdTruckProgFill.color = ap.tier == 2 ? (Color)new Color32(216, 94, 100, 255) : (Color)new Color32(222, 138, 56, 255);
                         _cdTruckProgFill.fillAmount = ap.progress01;
                         _cdTruckProgTxt.text = $"搜刮中 {Mathf.RoundToInt(ap.progress01 * 100f)}% · {ForestSurvivalSim.ResName(ap.mainRes)}";
                     }
@@ -3233,7 +3221,7 @@ namespace Mori.ForestSlice
                 if (showJustDone)
                 {
                     _cityPoiWorldTagBgs[i].color = new Color32(28, 66, 44, 232);
-                    _cityPoiWorldTagFills[i].sprite = ForestComicUiSkin.BtnGreen;
+                    _cityPoiWorldTagFills[i].color = new Color32(72, 168, 108, 255);
                     _cityPoiWorldTagFills[i].fillAmount = 1f;
                     _cityPoiWorldTagSubTxts[i].text = "已搜空";
                     _cityPoiWorldTagSubTxts[i].color = Color.white;
@@ -3241,9 +3229,9 @@ namespace Mori.ForestSlice
                 else if (isScavenging || p.progress01 > 0.01f)
                 {
                     _cityPoiWorldTagBgs[i].color = isScavenging ? new Color32(62, 30, 16, 244) : new Color32(64, 22, 24, 240);
-                    _cityPoiWorldTagFills[i].sprite = isScavenging
-                        ? (p.tier == 2 ? ForestComicUiSkin.BtnRed : ForestComicUiSkin.BtnOrange)
-                        : ForestComicUiSkin.BtnRed;
+                    _cityPoiWorldTagFills[i].color = isScavenging
+                        ? (p.tier == 2 ? (Color)new Color32(216, 94, 100, 255) : (Color)new Color32(222, 138, 56, 255))
+                        : (Color)new Color32(216, 94, 100, 255);
                     _cityPoiWorldTagFills[i].fillAmount = p.progress01;
                     int pct = Mathf.RoundToInt(p.progress01 * 100f);
                     _cityPoiWorldTagSubTxts[i].text = isScavenging ? $"搜刮中 {pct}%" : $"未读满回退 {pct}%";

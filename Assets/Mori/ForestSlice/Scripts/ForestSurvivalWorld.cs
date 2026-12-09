@@ -315,6 +315,11 @@ namespace Mori.ForestSlice
         public bool FishBitingNow;
         float _fishAnimTime;
 
+        // 阶段2：营地暖石中心广场 + 等距木栈道网络缓存（按 ClearedVersion + 建筑态哈希按需刷新，静止帧 0 GC）
+        int _lastPavingSig = int.MinValue;
+        readonly byte[,] _pavingGrid = new byte[ForestMap.N, ForestMap.N];
+        readonly List<GameObject> _pavingTiles = new List<GameObject>(160);
+
         public GameObject SliceRootGo => View.transform.GetChild(0).gameObject;
 
         public event System.Action<CampNode> OnNodeClicked;
@@ -346,7 +351,9 @@ namespace Mori.ForestSlice
                     View.OccupyCells(n.occupyX, n.occupyY, n.occupyW, n.occupyH);
             }
 
-            View.CanPlaceStumpFilter = (sx, sy) => !OverlapsAnyBuildingOrPile(ForestSliceView.Iso(sx, sy), 0.30f, 0.28f);
+            View.CanPlaceStumpFilter = (sx, sy) =>
+                !IsPavedCell(Mathf.FloorToInt(sx), Mathf.FloorToInt(sy)) &&
+                !OverlapsAnyBuildingOrPile(ForestSliceView.Iso(sx, sy), 0.30f, 0.28f);
 
             Sim.OnNodeVisualChanged += RefreshNodeVisual;
             Sim.OnNodeForestUncovered += OnNodeForestUncovered;
@@ -423,6 +430,7 @@ namespace Mori.ForestSlice
         public void BuildInitialVisuals(bool spawnStarterPiles = false)
         {
             Sim.SyncRevealedNodes(View.Map, silent: true);
+            RefreshCampPaving(force: true);
             for (int i = 0; i < Sim.Nodes.Count; i++)
             {
                 CampNode n = Sim.Nodes[i];
@@ -522,6 +530,7 @@ namespace Mori.ForestSlice
             View.Map.RebuildMask();
             View.RefreshEdges(instant: true);
             BuildInitialVisuals(spawnStarterPiles);
+            RefreshCampPaving(force: true);
             SyncCivilianVillagers();
             SyncLeaderPuppetVisuals(playCheer: false);
             for (int i = 1; i < Walkers.Count; i++)
@@ -805,6 +814,182 @@ namespace Mori.ForestSlice
             View.SetChimneySmokeAnchors(_smokeAnchorScratch);
         }
 
+        bool IsPavedCell(int gx, int gy)
+        {
+            if (gx < 0 || gy < 0 || gx >= ForestMap.N || gy >= ForestMap.N) return false;
+            return _pavingGrid[gx, gy] != 0;
+        }
+
+        int ComputePavingSignature()
+        {
+            unchecked
+            {
+                int h = (View != null && View.Map != null ? View.Map.ClearedVersion : 0) * 73856093;
+                if (Sim != null && Sim.Nodes != null)
+                {
+                    for (int i = 0; i < Sim.Nodes.Count; i++)
+                    {
+                        CampNode n = Sim.Nodes[i];
+                        h = (h * 31) ^ (((int)n.state + 1) * 13 + i);
+                    }
+                }
+                return h;
+            }
+        }
+
+        bool IsInsideFlatYardPlot(int gx, int gy)
+        {
+            // 农田 (12..13, 13..14) 与畜牧栏 (6..7, 13..14) 内部保持原生态田垄与栅栏围场，木栈道接到门口即止
+            if (gx >= 12 && gx <= 13 && gy >= 13 && gy <= 14) return true;
+            if (gx >= 6 && gx <= 7 && gy >= 13 && gy <= 14) return true;
+            return false;
+        }
+
+        void MarkPlankCell(int gx, int gy, byte dirBit)
+        {
+            if (gx < 0 || gy < 0 || gx >= ForestMap.N || gy >= ForestMap.N) return;
+            if (!View.Map.IsCleared(gx, gy) || ForestMap.IsRiverCell(gx, gy)) return;
+            if (gx >= 14 && gx <= 18 && gy >= 17 && gy <= 20) return; // 中心石板广场内部不叠木板
+            if (IsInsideFlatYardPlot(gx, gy)) return;
+            _pavingGrid[gx, gy] = (byte)(_pavingGrid[gx, gy] | dirBit);
+        }
+
+        /// <summary>
+        /// 阶段 2 核心营地聚落骨架：在已开垦营心铺设暖米色石板中心广场 + 环绕木栈道 + 自动联通每座已解锁建筑的等距木板路。
+        /// 全部精灵走 Atlas_CampWorld 合批，排序在地面 (-10000) 之上、阴影 (-9150) 之下，让建筑与人物稳稳投射冷蓝接触影在石板与栈道上！
+        /// </summary>
+        public void RefreshCampPaving(bool force = false)
+        {
+            if (View == null || View.Map == null || View.PavingRoot == null || Sim == null) return;
+            int sig = ComputePavingSignature();
+            if (!force && sig == _lastPavingSig) return;
+            _lastPavingSig = sig;
+
+            for (int i = _pavingTiles.Count - 1; i >= 0; i--)
+                if (_pavingTiles[i] != null) DestroyGo(_pavingTiles[i]);
+            _pavingTiles.Clear();
+            System.Array.Clear(_pavingGrid, 0, _pavingGrid.Length);
+
+            const int pMinX = 14, pMaxX = 18, pMinY = 17, pMaxY = 20;
+            const int rMinX = 13, rMaxX = 19, rMinY = 16, rMaxY = 21;
+
+            // 1. 中心暖米石板广场 (5x4)
+            for (int x = pMinX; x <= pMaxX; x++)
+            {
+                for (int y = pMinY; y <= pMaxY; y++)
+                {
+                    if (View.Map.IsCleared(x, y) && !ForestMap.IsRiverCell(x, y))
+                        _pavingGrid[x, y] = 1;
+                }
+            }
+
+            // 2. 环绕中心广场一圈的木板栈道框（正好紧邻主帐篷、供暖塔、物资仓库三巨头）
+            for (int x = rMinX; x <= rMaxX; x++)
+            {
+                MarkPlankCell(x, rMinY, 2);
+                MarkPlankCell(x, rMaxY, 2);
+            }
+            for (int y = rMinY; y <= rMaxY; y++)
+            {
+                MarkPlankCell(rMinX, y, 4);
+                MarkPlankCell(rMaxX, y, 4);
+            }
+
+            // 3. 自动向外延伸至每一座已发现/施工中/已建成的建筑（L 型正交等距栈道，告别空地撒豆子！）
+            for (int i = 0; i < Sim.Nodes.Count; i++)
+            {
+                CampNode n = Sim.Nodes[i];
+                if (n == null || n.state == NodeState.HiddenInForest || n.state == NodeState.Depleted) continue;
+                if (n.kind == NodeKind.Shelter || n.kind == NodeKind.HeatTower || n.kind == NodeKind.Warehouse) continue;
+                if (n.kind == NodeKind.RelicLoot || n.kind == NodeKind.RiverDock) continue;
+
+                int tx, ty;
+                if (n.kind == NodeKind.Farm)
+                {
+                    tx = 13; ty = 15;
+                }
+                else if (n.kind == NodeKind.Ranch)
+                {
+                    tx = 8; ty = 14;
+                }
+                else
+                {
+                    tx = n.gx > 16f ? n.occupyX : (n.occupyX + Mathf.Max(0, n.occupyW - 1));
+                    ty = n.gy > 18.5f ? n.occupyY : (n.occupyY + Mathf.Max(0, n.occupyH - 1));
+                    tx = Mathf.Clamp(tx, 1, ForestMap.N - 2);
+                    ty = Mathf.Clamp(ty, 1, ForestMap.N - 2);
+                }
+
+                int rx = Mathf.Clamp(tx, rMinX, rMaxX);
+                int ry = Mathf.Clamp(ty, rMinY, rMaxY);
+                if (tx == rx && ty == ry) continue;
+
+                bool hasX = tx != rx;
+                bool hasY = ty != ry;
+                if (hasX)
+                {
+                    int step = tx > rx ? 1 : -1;
+                    for (int x = rx; x != tx + step; x += step)
+                        MarkPlankCell(x, ry, 2);
+                }
+                if (hasY)
+                {
+                    int step = ty > ry ? 1 : -1;
+                    for (int y = ry; y != ty + step; y += step)
+                        MarkPlankCell(tx, y, 4);
+                }
+                if (hasX && hasY)
+                    MarkPlankCell(tx, ry, 6);
+            }
+
+            Sprite spPlaza = ForestArt.Get("camp_plaza_stone", null);
+            Sprite spPlankX = ForestArt.Get("camp_plank_x", null);
+            Sprite spPlankY = ForestArt.Get("camp_plank_y", null);
+            Sprite spPlankCross = ForestArt.Get("camp_plank_cross", null);
+            if (spPlaza == null && spPlankX == null) return;
+
+            for (int x = 0; x < ForestMap.N; x++)
+            {
+                for (int y = 0; y < ForestMap.N; y++)
+                {
+                    byte cell = _pavingGrid[x, y];
+                    if (cell == 0) continue;
+
+                    Sprite sp = null;
+                    int order = -9500;
+                    if (cell == 1)
+                    {
+                        sp = spPlaza;
+                        order = -9500;
+                    }
+                    else if ((cell & 6) == 6)
+                    {
+                        sp = spPlankCross != null ? spPlankCross : spPlankX;
+                        order = -9445;
+                    }
+                    else if ((cell & 2) != 0)
+                    {
+                        sp = spPlankX;
+                        order = -9450;
+                    }
+                    else if ((cell & 4) != 0)
+                    {
+                        sp = spPlankY;
+                        order = -9450;
+                    }
+                    if (sp == null) continue;
+
+                    var go = new GameObject(cell == 1 ? "plaza" : "plank");
+                    go.transform.SetParent(View.PavingRoot, false);
+                    go.transform.localPosition = ForestSliceView.Iso(x + 0.5f, y + 0.5f);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = sp;
+                    sr.sortingOrder = order;
+                    _pavingTiles.Add(go);
+                }
+            }
+        }
+
         public void TriggerBuildingTapBounce(CampNode n)
         {
             if (n != null && Visuals.TryGetValue(n.id, out NodeVisual nv) && nv.bounceTimer <= 0f)
@@ -857,6 +1042,9 @@ namespace Mori.ForestSlice
             }
 
             nv.go.SetActive(true);
+            nv.baseScale = n.kind == NodeKind.HeatTower
+                ? new Vector3(1.16f, 1.16f, 1f)
+                : (n.kind == NodeKind.Shelter ? new Vector3(1.06f, 1.06f, 1f) : Vector3.one);
             Vector3 pos = ForestSliceView.Iso(n.gx, n.gy);
             nv.go.transform.localPosition = pos;
             nv.go.transform.localScale = nv.baseScale;
@@ -908,8 +1096,8 @@ namespace Mori.ForestSlice
                 var gsr = glow.AddComponent<SpriteRenderer>();
                 gsr.sprite = ForestPlaceholderArt.FogBlob();
                 gsr.color = n.kind == NodeKind.HeatTower
-                    ? new Color(1f, 0.58f, 0.22f, 0.28f)
-                    : new Color(1f, 0.86f, 0.38f, 0.32f);
+                    ? new Color(1f, 0.72f, 0.28f, 0.34f)
+                    : new Color(1f, 0.88f, 0.42f, 0.34f);
                 gsr.sortingOrder = nv.sr.sortingOrder + 2;
                 nv.extras.Add(glow);
             }
@@ -969,7 +1157,7 @@ namespace Mori.ForestSlice
                     return true;
 
                 case NodeKind.Tailor:
-                    stripKey = "anim_work_herbs";
+                    stripKey = "anim_work_tailoring";
                     worldPos = ForestSliceView.Iso(n.gx - 0.60f, n.gy - 0.85f);
                     flipX = false;
                     return true;
@@ -981,7 +1169,7 @@ namespace Mori.ForestSlice
                     return true;
 
                 case NodeKind.RelicWell:
-                    stripKey = "anim_work_herbs";
+                    stripKey = "anim_work_water";
                     worldPos = ForestSliceView.Iso(n.gx + 0.65f, n.gy - 0.65f);
                     flipX = true;
                     return true;
@@ -1009,9 +1197,9 @@ namespace Mori.ForestSlice
 
                 var fb = new ForestSpriteFlipbook(
                     stripKey,
-                    frameCount: 3,
+                    frameCount: 4,
                     mode: FlipbookPlayMode.PingPongAll,
-                    fps: 5.2f,
+                    fps: 5.6f,
                     fallbackSprite: fallbackSp,
                     ppu: 256f,
                     pivotY: 0.08f,
@@ -1034,7 +1222,7 @@ namespace Mori.ForestSlice
                     node = n,
                     stripKey = stripKey,
                     worldPos = workWorldPos,
-                    baseScale = onDockDeck ? 0.72f : 0.88f,
+                    baseScale = onDockDeck ? 0.80f : 0.96f,
                     onDockDeck = onDockDeck,
                     phase = phaseOff,
                     go = go,
@@ -1523,14 +1711,14 @@ namespace Mori.ForestSlice
 
         static readonly Vector2[] VillagerWaypoints =
         {
-            new Vector2(14.3f, 18.8f), // 供暖塔暖火旁
-            new Vector2(17.8f, 18.8f), // 物资仓库前坪
-            new Vector2(15.2f, 19.9f), // 议事厅前坪西
-            new Vector2(16.9f, 19.8f), // 议事厅前坪东
-            new Vector2(14.8f, 17.6f), // 起步草甸西南
-            new Vector2(17.4f, 17.8f), // 起步草甸东南
-            new Vector2(16.0f, 18.9f), // 起步草甸中心北
-            new Vector2(16.3f, 17.6f), // 起步草甸中心南
+            new Vector2(14.6f, 18.6f), // 供暖塔东侧暖坪
+            new Vector2(18.2f, 19.2f), // 物资仓库西侧广场
+            new Vector2(15.2f, 20.1f), // 主帐篷前坪西
+            new Vector2(17.4f, 20.0f), // 主帐篷前坪东
+            new Vector2(14.4f, 16.6f), // 南木栈道西段
+            new Vector2(18.2f, 16.6f), // 南木栈道东段
+            new Vector2(16.2f, 17.6f), // 广场南沿
+            new Vector2(13.6f, 19.6f), // 西木栈道北段
         };
 
         static readonly string[] VillagerAmbientLines =
@@ -1626,9 +1814,21 @@ namespace Mori.ForestSlice
                     }
                 }
 
-                // 若目标工位建筑尚未砍开建造，稳妥留在起步营地中心草坪巡逻！
-                w.patrolA = new Vector2(14.4f + (i % 3) * 1.5f, 18.9f - (i % 2) * 0.9f);
-                w.patrolB = w.patrolA + new Vector2(0.65f, -0.45f);
+                // 若目标工位建筑尚未砍开建造，沿阳光石板广场与木栈道四周舒展巡逻，避免扎堆成一团！
+                Vector2[] plazaSpots =
+                {
+                    new Vector2(14.5f, 19.8f),
+                    new Vector2(17.8f, 19.6f),
+                    new Vector2(15.0f, 17.1f),
+                    new Vector2(17.9f, 17.1f),
+                    new Vector2(13.6f, 16.4f),
+                    new Vector2(18.8f, 18.2f),
+                    new Vector2(16.3f, 16.4f),
+                    new Vector2(14.1f, 20.6f),
+                };
+                Vector2 sp = plazaSpots[(i - 1) % plazaSpots.Length];
+                w.patrolA = sp;
+                w.patrolB = sp + new Vector2((i % 2 == 0 ? 0.75f : -0.65f), (i % 3 == 0 ? -0.55f : 0.45f));
             }
         }
 
@@ -3198,6 +3398,7 @@ namespace Mori.ForestSlice
         public void Tick(float dt)
         {
             EnsureNavGridUpToDate();
+            RefreshCampPaving(force: false);
             foreach (var kv in Visuals)
             {
                 NodeVisual nv = kv.Value;

@@ -190,18 +190,18 @@ namespace Mori.ForestSlice
             if (stage == 0)
             {
                 world.SpawnWildPrey();
-                v.FrameCamera(new Vector2(16.4f, 18.5f), 5.5f);
+                v.FrameCamera(new Vector2(16.2f, 18.6f), 5.1f);
             }
             else if (stage == 1)
             {
                 world.SpawnWildPrey();
                 world.SpawnWanderingZombie();
-                v.FrameCamera(new Vector2(16.2f, 17.6f), 6.8f);
+                v.FrameCamera(new Vector2(16.1f, 18.0f), 5.8f);
             }
             else
             {
                 world.SpawnWildPrey();
-                v.FrameCamera(new Vector2(16.0f, 16.0f), 8.2f);
+                v.FrameCamera(new Vector2(16.0f, 17.6f), 6.2f);
             }
         }
 
@@ -331,7 +331,7 @@ namespace Mori.ForestSlice
             _view.Map.ClearRectInstant(12, 15, 20, 23);
             _view.Map.RebuildMask();
             _view.RefreshEdges(instant: true);
-            _view.FrameCamera(new Vector2(16.4f, 18.5f), 5.5f);
+            _view.FrameCamera(new Vector2(16.2f, 18.6f), 5.1f);
 
             _hud = gameObject.AddComponent<ForestSurvivalHud>();
             _hud.Init(_cam, _sim, _world);
@@ -365,8 +365,8 @@ namespace Mori.ForestSlice
             {
                 _sim.ApplySaveData(save, _view.Map, settleOffline: true, out _pendingOfflineSummary);
                 _world.RebuildFromCurrentSim(spawnStarterPiles: false);
-                float ortho = _sim.CampLevel >= 6 ? 7.2f : (_sim.CampLevel >= 3 ? 6.4f : 5.5f);
-                _view.FrameCamera(new Vector2(16.2f, 18.2f), ortho);
+                float ortho = _sim.CampLevel >= 6 ? 6.1f : (_sim.CampLevel >= 3 ? 5.6f : 5.1f);
+                _view.FrameCamera(new Vector2(16.2f, 18.4f), ortho);
                 loadedSave = true;
                 Debug.Log($"[ForestSliceBoot] save hydrated: Lv.{_sim.CampLevel} Coins={_sim.Coins} Quest={_sim.QuestIndex} OfflineSec={Mathf.RoundToInt(_pendingOfflineSummary.elapsedSec)}");
             }
@@ -435,7 +435,7 @@ namespace Mori.ForestSlice
             _hud?.CloseAllModals();
             _saveMgr?.ResetFreshSaveAndSyncCloud();
             _world.RebuildFromCurrentSim(spawnStarterPiles: true);
-            _view.FrameCamera(new Vector2(16.4f, 18.5f), 5.5f);
+            _view.FrameCamera(new Vector2(16.2f, 18.6f), 5.1f);
             _hud?.Tick(0.02f);
         }
 

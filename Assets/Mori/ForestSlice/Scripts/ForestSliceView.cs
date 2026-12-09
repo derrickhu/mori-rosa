@@ -20,7 +20,7 @@ namespace Mori.ForestSlice
 
         public ForestMap Map { get; private set; }
         Camera _cam;
-        Transform _root, _shadowRoot, _treeRoot, _decalRoot, _moduleRoot, _fxRoot;
+        Transform _root, _pavingRoot, _shadowRoot, _treeRoot, _decalRoot, _moduleRoot, _fxRoot;
         Material _groundMat;
         readonly System.Random _rng = new System.Random(42);
 
@@ -30,6 +30,7 @@ namespace Mori.ForestSlice
             public float gx, gy;
             public Vector2 worldPos;
             public float curAlpha = 1f;
+            public Color baseColor = Color.white;
             public int kind;
             public float baseScale;
             public float wobbleTimer;
@@ -85,6 +86,34 @@ namespace Mori.ForestSlice
         readonly List<Particle> _particles = new List<Particle>();
         readonly List<Transform> _fog = new List<Transform>();
         readonly List<EdgeWildlifeInst> _edgeWildlife = new List<EdgeWildlifeInst>(4);
+
+        sealed class RiverFishInst
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public float gx;
+            public float minGx, maxGx;
+            public float laneOffset;
+            public float speed;
+            public float dir;
+            public float phase;
+            public float baseScale;
+            public float curAlpha;
+        }
+
+        sealed class RiverPropInst
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public int cellX, cellY;
+            public bool isReed;
+            public float phase;
+            public float baseScale;
+        }
+
+        readonly List<RiverFishInst> _riverFish = new List<RiverFishInst>(6);
+        readonly List<RiverPropInst> _riverProps = new List<RiverPropInst>(8);
+        Transform _riverLifeRoot;
 
         sealed class TapRippleFx
         {
@@ -147,12 +176,13 @@ namespace Mori.ForestSlice
             _cam = cam;
             _cam.orthographic = true;
             _cam.clearFlags = CameraClearFlags.SolidColor;
-            _cam.backgroundColor = new Color32(38, 35, 23, 255);
+            _cam.backgroundColor = new Color32(48, 118, 96, 255);
             _cam.transform.rotation = Quaternion.identity;
 
             Map = new ForestMap();
             _root = new GameObject("ForestSlice").transform;
             _root.SetParent(transform, false);
+            _pavingRoot = Child("L1_CampPaving");
             _shadowRoot = Child("L1_Shadows");
             _decalRoot = Child("L2_GroundDecals");
             _treeRoot = Child("L3_ForestTrees");
@@ -175,6 +205,7 @@ namespace Mori.ForestSlice
             _leafSprites = new[] { ForestPlaceholderArt.Leaf(1), ForestPlaceholderArt.Leaf(2), ForestPlaceholderArt.Leaf(3) };
 
             BuildGround();
+            BuildRiverLife();
             PopulateForest();
             BuildAtmosphere();
         }
@@ -194,7 +225,9 @@ namespace Mori.ForestSlice
 
             _groundMat = new Material(ground);
             Texture2D groundTex = ForestArt.Tex("ground_tile");
+            Texture2D waterTex = ForestArt.Tex("water_tile");
             _groundMat.SetTexture("_MainTex", groundTex != null ? groundTex : ForestPlaceholderArt.GroundTile());
+            if (waterTex != null) _groundMat.SetTexture("_WaterTex", waterTex);
             _groundMat.SetTexture("_River", Map.RiverTex);
             _groundMat.SetTexture("_Mask", Map.MaskTex);
             _groundMat.SetFloat("_Tiling", groundTex != null ? 4f : 3f);
@@ -398,6 +431,16 @@ namespace Mori.ForestSlice
                 Sprite wantSp = sunlit ? _litTrees[t.kind] : _deepTrees[t.kind];
                 if (t.sr.sprite != wantSp) t.sr.sprite = wantSp;
 
+                // 方案 A 远景空气透视：前排向阳林缘 100% 鲜活，外圈深林柔和融入清透天青冷调，彻底退居安静背景
+                Color wantCol = sunlit
+                    ? Color.white
+                    : (dist1 || dist2 ? new Color(0.95f, 0.99f, 1f, 1f) : new Color(0.86f, 0.96f, 1.0f, 1f));
+                t.baseColor = wantCol;
+                if (t.curAlpha >= 0.995f)
+                    t.sr.color = wantCol;
+                else
+                    t.sr.color = new Color(wantCol.r, wantCol.g, wantCol.b, t.curAlpha);
+
                 float sc = t.baseScale * frontFactor;
                 t.tr.localScale = new Vector3(sc, sc, 1f);
 
@@ -493,6 +536,7 @@ namespace Mori.ForestSlice
             return sr;
         }
 
+        public Transform PavingRoot => _pavingRoot;
         public Transform ModuleRoot => _moduleRoot;
         public Transform ShadowRoot => _shadowRoot;
 
@@ -705,29 +749,31 @@ namespace Mori.ForestSlice
         {
             Transform camT = _cam.transform;
             Sprite fog = ForestPlaceholderArt.FogBlob();
-            for (int i = 0; i < 9; i++)
+            // 极克制的 4 团晴空轻云薄雾（替代旧版 9 团厚重灰雾），保持水世界级日光通透度
+            for (int i = 0; i < 4; i++)
             {
                 var go = new GameObject("fog");
                 go.transform.SetParent(_fxRoot, false);
                 var sr = go.AddComponent<SpriteRenderer>();
                 sr.sprite = fog;
                 sr.sortingOrder = 15000;
-                sr.color = new Color(1f, 1f, 1f, 0.08f + (float)_rng.NextDouble() * 0.06f);
-                float s = 5f + (float)_rng.NextDouble() * 4f;
+                sr.color = new Color(0.90f, 0.98f, 1f, 0.025f + (float)_rng.NextDouble() * 0.02f);
+                float s = 5.5f + (float)_rng.NextDouble() * 3.5f;
                 go.transform.localScale = new Vector3(s, s, 1f);
                 _fog.Add(go.transform);
             }
 
             var tint = new GameObject("L6_CoolDaylightTint").AddComponent<SpriteRenderer>();
-            tint.sprite = ForestPlaceholderArt.Solid(new Color(0.92f, 0.97f, 1f, 1f));
-            tint.color = new Color(1f, 1f, 1f, 0.025f);
+            tint.sprite = ForestPlaceholderArt.Solid(new Color(0.96f, 0.99f, 1f, 1f));
+            tint.color = new Color(1f, 1f, 1f, 0.012f);
             tint.sortingOrder = 20000;
             tint.transform.SetParent(camT, false);
             tint.transform.localPosition = new Vector3(0f, 0f, 10f);
             _tint = tint.transform;
 
+            // 极轻边缘冷蓝呼吸暗角 (0.045)，彻底告别旧版 0.18 沉闷黑边
             var vig = new GameObject("L6_Vignette").AddComponent<SpriteRenderer>();
-            vig.sprite = ForestPlaceholderArt.Vignette(new Color(0.06f, 0.09f, 0.12f), 0.18f);
+            vig.sprite = ForestPlaceholderArt.Vignette(new Color(0.08f, 0.18f, 0.24f), 0.045f);
             vig.sortingOrder = 20001;
             vig.transform.SetParent(camT, false);
             vig.transform.localPosition = new Vector3(0f, 0f, 10f);
@@ -818,12 +864,12 @@ namespace Mori.ForestSlice
                                       Mathf.Abs(t.worldPos.x - heroWorld.x) < 0.58f;
                 float targetA = stillOccluding ? 0.45f : 1f;
                 t.curAlpha = Mathf.MoveTowards(t.curAlpha, targetA, k);
-                t.sr.color = new Color(1f, 1f, 1f, t.curAlpha);
+                t.sr.color = new Color(t.baseColor.r, t.baseColor.g, t.baseColor.b, t.curAlpha);
 
                 if (!stillOccluding && t.curAlpha >= 0.998f)
                 {
                     t.curAlpha = 1f;
-                    t.sr.color = Color.white;
+                    t.sr.color = t.baseColor;
                     _fadedTreeSet.Remove(t);
                     _fadedTrees.RemoveAt(i);
                 }
@@ -883,6 +929,146 @@ namespace Mori.ForestSlice
             TickTreeWobbleAndSway(dt);
             TickBuildBeams(dt);
             TickEdgeWildlife(dt);
+            TickRiverLife(dt);
+        }
+
+        // ---------------- L0b 《疯狂水世界》级活水游鱼剪影与手绘岸石/芦苇 ----------------
+        void BuildRiverLife()
+        {
+            _riverLifeRoot = Child("L0b_RiverLife");
+
+            Sprite fishSp = ForestArt.Get("river_fish_shadow", () => null);
+            if (fishSp != null)
+            {
+                // 5 条不同水层泳道与巡游范围的水下深蓝游鱼剪影（贴在水面上方、所有建筑/木栈道下方）
+                float[,] specs =
+                {
+                    { 6.8f,  4.8f, 10.6f,  0.10f, 0.34f,  1f, 0.60f },
+                    { 9.6f,  7.4f, 13.4f, -0.18f, 0.28f, -1f, 0.52f },
+                    { 11.2f, 8.2f, 14.8f,  0.14f, 0.31f,  1f, 0.56f },
+                    { 13.8f, 10.8f, 16.8f, -0.06f, 0.26f, -1f, 0.48f },
+                    { 8.2f,  5.6f, 12.2f, -0.24f, 0.24f,  1f, 0.44f },
+                };
+                for (int i = 0; i < specs.GetLength(0); i++)
+                {
+                    var go = new GameObject("RiverFish_" + i);
+                    go.transform.SetParent(_riverLifeRoot, false);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = fishSp;
+                    sr.sortingOrder = -9950;
+                    sr.color = new Color(1f, 1f, 1f, 0f);
+                    float sc = specs[i, 6];
+                    go.transform.localScale = new Vector3(sc, sc, 1f);
+                    _riverFish.Add(new RiverFishInst
+                    {
+                        tr = go.transform,
+                        sr = sr,
+                        gx = specs[i, 0],
+                        minGx = specs[i, 1],
+                        maxGx = specs[i, 2],
+                        laneOffset = specs[i, 3],
+                        speed = specs[i, 4],
+                        dir = specs[i, 5],
+                        phase = i * 1.45f,
+                        baseScale = sc,
+                        curAlpha = 0f,
+                    });
+                }
+            }
+
+            Sprite rockSp = ForestArt.Get("river_rock_0", () => null);
+            Sprite reedSp = ForestArt.Get("river_reed_0", () => null);
+            if (rockSp != null || reedSp != null)
+            {
+                // 7 处错落手绘苔藓河石与水边香蒲芦苇（严避 13.2,4.6 钓鱼台与畜牧栈道口，随砍林自动露出）
+                // 格式: (gx, signedOffsetGrid: +靠近北岸/-靠近南岸, isReed, scale, flipX)
+                float[,] props =
+                {
+                    { 7.2f,  -0.66f, 1f, 0.62f, 0f },
+                    { 9.2f,   0.52f, 0f, 0.58f, 0f },
+                    { 10.2f, -0.66f, 1f, 0.58f, 0f },
+                    { 10.8f, -0.62f, 0f, 0.52f, 1f },
+                    { 11.7f,  0.54f, 1f, 0.60f, 1f },
+                    { 15.1f, -0.66f, 1f, 0.60f, 0f },
+                    { 16.0f,  0.50f, 0f, 0.54f, 0f },
+                };
+                for (int i = 0; i < props.GetLength(0); i++)
+                {
+                    bool isReed = props[i, 2] > 0.5f;
+                    Sprite sp = isReed ? reedSp : rockSp;
+                    if (sp == null) continue;
+                    float gx = props[i, 0];
+                    float off = props[i, 1];
+                    float gy = ForestMap.RiverCenterSum(gx) - gx + off;
+                    Vector3 wp = Iso(gx, gy);
+                    var go = new GameObject((isReed ? "RiverReed_" : "RiverRock_") + i);
+                    go.transform.SetParent(_riverLifeRoot, false);
+                    go.transform.localPosition = wp;
+                    float sc = props[i, 3];
+                    go.transform.localScale = new Vector3(sc, sc, 1f);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = sp;
+                    sr.flipX = props[i, 4] > 0.5f;
+                    sr.sortingOrder = isReed ? Mathf.RoundToInt(-wp.y * 100f) : -9080;
+                    go.SetActive(false);
+                    _riverProps.Add(new RiverPropInst
+                    {
+                        tr = go.transform,
+                        sr = sr,
+                        cellX = Mathf.FloorToInt(gx),
+                        cellY = Mathf.FloorToInt(gy),
+                        isReed = isReed,
+                        phase = i * 1.17f,
+                        baseScale = sc,
+                    });
+                }
+            }
+        }
+
+        void TickRiverLife(float dt)
+        {
+            if (Map == null) return;
+            for (int i = 0; i < _riverFish.Count; i++)
+            {
+                RiverFishInst f = _riverFish[i];
+                if (f.tr == null || f.sr == null) continue;
+                f.gx += f.dir * f.speed * dt;
+                if (f.gx >= f.maxGx) { f.gx = f.maxGx; f.dir = -1f; }
+                else if (f.gx <= f.minGx) { f.gx = f.minGx; f.dir = 1f; }
+
+                float cNow = ForestMap.RiverCenterSum(f.gx);
+                float sway = Mathf.Sin(_t * 1.8f + f.phase) * 0.08f;
+                float gy = cNow - f.gx + f.laneOffset + sway;
+                Vector3 wp = Iso(f.gx, gy);
+                f.tr.localPosition = wp;
+
+                // 计算游动切线朝向 + 轻柔摆尾角度
+                float nextGx = f.gx + f.dir * 0.12f;
+                float nextGy = ForestMap.RiverCenterSum(nextGx) - nextGx + f.laneOffset + sway;
+                Vector3 dwp = Iso(nextGx, nextGy) - wp;
+                float ang = Mathf.Atan2(dwp.y, dwp.x) * Mathf.Rad2Deg;
+                float tailWag = Mathf.Sin(_t * 5.2f + f.phase) * 4.5f;
+                f.tr.localRotation = Quaternion.Euler(0f, 0f, ang + tailWag);
+
+                // 仅在已开垦的敞亮河段自然浮现，游入林荫区自动淡出不穿帮
+                float forestCover = Map.At(Mathf.FloorToInt(f.gx), Mathf.FloorToInt(gy));
+                float targetA = forestCover < 0.35f ? 0.82f : 0f;
+                f.curAlpha = Mathf.MoveTowards(f.curAlpha, targetA, dt * 1.6f);
+                f.sr.color = new Color(1f, 1f, 1f, f.curAlpha);
+            }
+
+            for (int i = 0; i < _riverProps.Count; i++)
+            {
+                RiverPropInst p = _riverProps[i];
+                if (p.tr == null) continue;
+                bool vis = Map.At(p.cellX, p.cellY) < 0.35f;
+                if (p.tr.gameObject.activeSelf != vis) p.tr.gameObject.SetActive(vis);
+                if (vis && p.isReed)
+                {
+                    float swayDeg = Mathf.Sin(_t * 1.9f + p.phase) * 2.8f;
+                    p.tr.localRotation = Quaternion.Euler(0f, 0f, swayDeg);
+                }
+            }
         }
 
         public void SetChimneySmokeAnchors(List<Vector3> worldAnchors)

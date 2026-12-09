@@ -13,7 +13,8 @@ namespace Mori.ForestSlice
         public const int N = 32;          // 可开垦区域 N×N 格（拓宽山谷盆地，容纳开阔主营地广场）
         public const int Margin = 14;     // 外圈永久密林
         public const int Domain = N + Margin * 2;
-        public const int PxPerCell = 4;   // 遮罩分辨率
+        public const int PxPerCell = 4;        // 林地动态遮罩分辨率
+        public const int RiverPxPerCell = 8;   // 河道静态高清有符号距离场分辨率（启动一次性烘焙，零运行时开销）
         public const int ChunkSize = 3;   // 一次砍一块 3×3
 
         public readonly float[,] forest = new float[N, N];
@@ -45,7 +46,8 @@ namespace Mori.ForestSlice
                 filterMode = FilterMode.Bilinear,
                 name = "ForestMask",
             };
-            RiverTex = new Texture2D(R, R, TextureFormat.RGBA32, false)
+            int RR = Domain * RiverPxPerCell;
+            RiverTex = new Texture2D(RR, RR, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
@@ -60,9 +62,11 @@ namespace Mori.ForestSlice
         }
 
         // ---------------- 河道（固定地形） ----------------
+        public static float RiverCenterSum(float gx) => 17f + 1.5f * Mathf.Sin(0.4f * gx);
+
         public static float RiverDistance(float gx, float gy)
         {
-            float c = 17f + 1.5f * Mathf.Sin(0.4f * gx);
+            float c = RiverCenterSum(gx);
             return Mathf.Abs(gx + gy - c) * 0.7071f;
         }
 
@@ -71,18 +75,25 @@ namespace Mori.ForestSlice
 
         void BuildRiver()
         {
-            int R = Domain * PxPerCell;
+            int R = Domain * RiverPxPerCell;
             var px = new Color32[R * R];
             for (int j = 0; j < R; j++)
             {
                 for (int i = 0; i < R; i++)
                 {
-                    float gx = (i + 0.5f) / PxPerCell - Margin;
-                    float gy = (j + 0.5f) / PxPerCell - Margin;
-                    float d = RiverDistance(gx, gy);
-                    float v = Mathf.Clamp01(1f - d / 1.6f);
-                    byte b = (byte)(v * 255f);
-                    px[j * R + i] = new Color32(b, b, b, 255);
+                    float gx = (i + 0.5f) / RiverPxPerCell - Margin;
+                    float gy = (j + 0.5f) / RiverPxPerCell - Margin;
+                    float c = RiverCenterSum(gx);
+                    // 极克制手绘河岸微曲摆（保持严格落在河道安全带内，消除机械正弦管感）
+                    float shoreWarp = 0.06f * Mathf.Sin(1.15f * gx + 0.4f) + 0.035f * Mathf.Sin(2.35f * gx + 1.7f);
+                    float signedD = (gx + gy - c) * 0.7071f + shoreWarp;
+                    float absD = Mathf.Abs(signedD);
+
+                    // R = 河道接近度（兼容旧通道）, G = 有符号跨河距离（>0.5 为北岸立体驳岸，<0.5 为南岸）, B = 岸线纹理变化
+                    byte br = (byte)(Mathf.Clamp01(1f - absD / 1.80f) * 255f);
+                    byte bg = (byte)(Mathf.Clamp01(0.5f + signedD / 3.60f) * 255f);
+                    byte bb = (byte)(Mathf.Clamp01(0.5f + 0.5f * Mathf.Sin(gx * 2.8f - gy * 1.3f)) * 255f);
+                    px[j * R + i] = new Color32(br, bg, bb, 255);
                 }
             }
             RiverTex.SetPixels32(px);

@@ -522,6 +522,8 @@ namespace Mori.ForestSlice
             return true;
         }
 
+        public static Sprite[] Load3DAtlasFrames(ZombieRoleKind role) => TryLoad3DAtlasFrames(role);
+
         static Sprite[] TryLoad3DAtlasFrames(ZombieRoleKind role)
         {
             if (AtlasFrameCache.TryGetValue(role, out Sprite[] cached) && cached != null && cached.Length > 0 && cached[0] != null)
