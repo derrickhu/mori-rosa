@@ -38,9 +38,9 @@ Material:
     - _OutlineSoftness: 0
     - _OutlineWidth: 0
     - _PerspectiveFilter: 0.875
-    - _ScaleRatioA: 1
+    - _ScaleRatioA: 0.90909094
     - _ScaleRatioB: 1
-    - _ScaleRatioC: 1
+    - _ScaleRatioC: 0.7386364
     - _ScaleX: 1
     - _ScaleY: 1
     - _ShaderFlags: 0
@@ -78,9 +78,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 71c1514a6bd24e1e882cebbe1904ce04, type: 3}
   m_Name: MoriComicSDF
   m_EditorClassIdentifier: 
-  hashCode: 0
+  hashCode: 646336483
   material: {fileID: -1671319249796130742}
-  materialHashCode: -2006316128
+  materialHashCode: 1400693091
   m_Version: 1.1.0
   m_SourceFontFileGUID: 4b2c075adebcc49ad8cf10594e014d6d
   m_SourceFontFile_EditorRef: {fileID: 12800000, guid: 4b2c075adebcc49ad8cf10594e014d6d, type: 3}

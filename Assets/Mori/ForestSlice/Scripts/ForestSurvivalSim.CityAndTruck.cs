@@ -32,6 +32,15 @@ namespace Mori.ForestSlice
         ProximityMine = 1, // 车尾感应阔剑地雷 (行驶/驻守自动布雷炸飞追兵)
     }
 
+    public enum TruckPaintSkin
+    {
+        RescueOrange = 0,  // 救援橘红（方案A经典：明快橘红 + 奶油白条，冷灰废城最强C位）
+        HazardYellow = 1,  // 警戒明黄（方案B经典：高饱和工程明黄 + 炭黑装甲）
+        ArcticAqua = 2,    // 溪蓝特勤（方案E同系：清透溪水青蓝 + 冰川白）
+        CrimsonGuard = 3,  // 赤焰重装（高燃烈红战涂）
+        ForestRanger = 4,  // 森绿游骑（阳光森林营地同系翠绿涂装）
+    }
+
     public enum LeaderGearSlot
     {
         Goggles = 0,       // 战术护目镜 (暴击率 + 技能球刷新率)
@@ -372,6 +381,7 @@ namespace Mori.ForestSlice
         public TruckTurretType EquippedTurret = TruckTurretType.TwinMg;
         public TruckSideWeaponType EquippedSideWeapon = TruckSideWeaponType.None;
         public TruckRearGadgetType EquippedRearGadget = TruckRearGadgetType.None;
+        public TruckPaintSkin SelectedTruckPaint = TruckPaintSkin.RescueOrange;
         public string CoDriverHeroId = "dachui";
 
         // --- 2. 主角（车长阿澈）6部位装具 + 3系天赋树 + 车长主动绝技 ---
@@ -396,6 +406,7 @@ namespace Mori.ForestSlice
             EquippedTurret = TruckTurretType.TwinMg;
             EquippedSideWeapon = TruckSideWeaponType.None;
             EquippedRearGadget = TruckRearGadgetType.None;
+            SelectedTruckPaint = TruckPaintSkin.RescueOrange;
             CoDriverHeroId = "dachui";
             SelectedLeaderSkill = LeaderActiveSkillId.ThermobaricGrenade;
             MaxClearedCityZone = -1;
@@ -413,7 +424,7 @@ namespace Mori.ForestSlice
                     zoneIndex = 0, id = "gas_station", name = "盘山公路加油站", spriteKey = "city_poi_gas",
                     dangerTag = "危险 ★☆☆☆☆",
                     lootSummary = "主产：粗麻布 · 净水 · 基础废铁 · 战术芯片×1",
-                    envFeatureDesc = "地貌：荒漠夕阳公路 · 密集红油机（浅/中/深三环）",
+                    envFeatureDesc = "地貌：荒野蔓延盘山公路 · 荒草裂路 + 密集红油桶",
                     zonePerkTitle = "燃油爆燃",
                     zonePerkDesc = "引爆油桶或击杀概率触发 1.5s 免费氮气加速",
                     bossName = "加油站胖厨屠夫",
@@ -428,7 +439,7 @@ namespace Mori.ForestSlice
                     zoneIndex = 1, id = "market", name = "旧城商业步行街", spriteKey = "city_market",
                     dangerTag = "危险 ★★☆☆☆",
                     lootSummary = "主产：大宗废铁 · 厚木板 · 工程手稿×2 · 芯片×2",
-                    envFeatureDesc = "地貌：霓虹暮色商业街 · 铁丝网拒马（撞铲Lv.2破障）",
+                    envFeatureDesc = "地貌：晴日冷灰破败商业街 · 铁丝网拒马（撞铲Lv.2破障）",
                     zonePerkTitle = "商铺连搜",
                     zonePerkDesc = "每搜空1个据点，搜刮速度+12%、货斗上限+15%",
                     bossName = "变异巨锤尸王",
@@ -443,7 +454,7 @@ namespace Mori.ForestSlice
                     zoneIndex = 2, id = "garage", name = "五金重工汽修区", spriteKey = "city_garage",
                     dangerTag = "危险 ★★★☆☆",
                     lootSummary = "主产：医疗电子件 · 锻打铁锭 · 手稿×3 · 芯片×3",
-                    envFeatureDesc = "地貌：蓝钢工业汽修厂 · 机油打滑路面 + 盾牌尸",
+                    envFeatureDesc = "地貌：晴日冷钢汽修废区 · 机油打滑路面 + 盾牌尸",
                     zonePerkTitle = "重工磁暴",
                     zonePerkDesc = "战车行驶充能，每4.5秒自动释放高压连锁电弧",
                     bossName = "铁甲叉车暴君",
@@ -458,7 +469,7 @@ namespace Mori.ForestSlice
                     zoneIndex = 3, id = "pharmacy", name = "中心急诊疫病区", spriteKey = "city_pharmacy",
                     dangerTag = "危险 ★★★★☆",
                     lootSummary = "主产：高阶电子件 · 山草药 · 手稿×4 · 芯片×5",
-                    envFeatureDesc = "地貌：幽绿生化疫病区 · 毒雾池（防化服抗毒≥45%）",
+                    envFeatureDesc = "地貌：清透薄荷隔离疫区 · 毒雾池（防化服抗毒≥45%）",
                     zonePerkTitle = "抗毒血清",
                     zonePerkDesc = "击杀毒胖或搜空医疗据点立即回复 8% 战车装甲",
                     bossName = "缝合实验巨兽",
@@ -473,7 +484,7 @@ namespace Mori.ForestSlice
                     zoneIndex = 4, id = "depot", name = "军方防卫物资总库", spriteKey = "city_depot",
                     dangerTag = "危险 ★★★★★",
                     lootSummary = "主产：手稿×6 · 芯片×8 · 英雄勋章×3 · 招募卡×2",
-                    envFeatureDesc = "地貌：猩红探照灯军事禁区 · 水泥重障（撞铲Lv.4）",
+                    envFeatureDesc = "地貌：晴日沙尘军事废垒 · 水泥重障（撞铲Lv.4）",
                     zonePerkTitle = "战备弹药库",
                     zonePerkDesc = "全武器射速+18%，主动技能冷却缩短15%",
                     bossName = "重装坦克尸皇",
@@ -528,6 +539,74 @@ namespace Mori.ForestSlice
                 if (lv >= 8) return "truck_tier2_back";
                 return "truck_active_back";
             }
+        }
+
+        public static string GetTruckPaintName(TruckPaintSkin skin)
+        {
+            switch (skin)
+            {
+                case TruckPaintSkin.HazardYellow: return "警戒明黄";
+                case TruckPaintSkin.ArcticAqua: return "清溪青蓝";
+                case TruckPaintSkin.CrimsonGuard: return "烈焰猩红";
+                case TruckPaintSkin.ForestRanger: return "山林青绿";
+                default: return "救援橙红";
+            }
+        }
+
+        public static Color GetTruckPaintPrimaryColor(TruckPaintSkin skin)
+        {
+            switch (skin)
+            {
+                case TruckPaintSkin.HazardYellow: return new Color32(248, 198, 42, 255);
+                case TruckPaintSkin.ArcticAqua:   return new Color32(68, 196, 224, 255);
+                case TruckPaintSkin.CrimsonGuard: return new Color32(236, 68, 68, 255);
+                case TruckPaintSkin.ForestRanger: return new Color32(94, 202, 108, 255);
+                default:                          return new Color32(242, 98, 42, 255);
+            }
+        }
+
+        public static Color GetTruckPaintPreviewTint(TruckPaintSkin skin)
+        {
+            switch (skin)
+            {
+                case TruckPaintSkin.HazardYellow: return new Color32(255, 244, 192, 255);
+                case TruckPaintSkin.ArcticAqua:   return new Color32(182, 240, 255, 255);
+                case TruckPaintSkin.CrimsonGuard: return new Color32(255, 192, 190, 255);
+                case TruckPaintSkin.ForestRanger: return new Color32(198, 248, 204, 255);
+                default:                          return new Color32(255, 206, 178, 255);
+            }
+        }
+
+        public static int GetTruckPaintUnlockModLv(TruckPaintSkin skin)
+        {
+            switch (skin)
+            {
+                case TruckPaintSkin.RescueOrange: return 1;
+                case TruckPaintSkin.HazardYellow: return 1;
+                case TruckPaintSkin.ArcticAqua:   return 6;
+                case TruckPaintSkin.CrimsonGuard: return 10;
+                case TruckPaintSkin.ForestRanger: return 16;
+                default: return 1;
+            }
+        }
+
+        public bool IsTruckPaintUnlocked(TruckPaintSkin skin)
+        {
+            return TotalTruckModLevel >= GetTruckPaintUnlockModLv(skin);
+        }
+
+        public bool TrySelectTruckPaint(TruckPaintSkin skin, out string msg)
+        {
+            int req = GetTruckPaintUnlockModLv(skin);
+            if (TotalTruckModLevel < req)
+            {
+                msg = $"【{GetTruckPaintName(skin)}】需总改装达到 Lv.{req} 解锁（当前 Lv.{TotalTruckModLevel}）";
+                return false;
+            }
+            SelectedTruckPaint = skin;
+            msg = $"战车配色已切换为【{GetTruckPaintName(skin)}】！";
+            OnWarTruckOrLeaderChanged?.Invoke();
+            return true;
         }
 
         public HeroSpec GetActiveCoDriverHero()

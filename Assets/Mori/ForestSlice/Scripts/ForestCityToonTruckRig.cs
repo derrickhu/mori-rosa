@@ -226,7 +226,7 @@ namespace Mori.ForestSlice
             }
         }
 
-        const int RtResolution = 512;
+        const int RtResolution = 1024;
         public enum TruckVisualMode
         {
             Auto = 0,
@@ -263,6 +263,10 @@ namespace Mori.ForestSlice
         Material _displayMat;
         MeshRenderer _displayQuadMr;
         Mesh _displayQuadMesh;
+        MeshRenderer _locatorRingMr;
+        Mesh _locatorRingMesh;
+        Material _locatorRingMat;
+        TruckPaintSkin _activePaintSkin = TruckPaintSkin.RescueOrange;
         readonly List<Mesh> _clonedModelMeshes = new List<Mesh>(12);
         bool _useTurntable2D;
         int _lastTurntableFrame = -1;
@@ -397,9 +401,9 @@ namespace Mori.ForestSlice
                 name = "CityToonWarTruckMat",
                 mainTexture = _trimTex,
             };
-            _toonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
-            _toonMat.SetFloat("_OutlineWidth", 0.029f);
-            _toonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+            _toonMat.SetColor("_OutlineColor", new Color32(20, 22, 28, 255));
+            _toonMat.SetFloat("_OutlineWidth", 0.034f);
+            _toonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
 
             // 2. 远端离屏 3D 摄影棚（坐标 (420, 420, 0)，与主战场 [-35..+35] 彻底物理隔离，无需占用 Layer！）
             _studioRoot = new GameObject("ToonWarTruckStudio_Offscreen");
@@ -471,6 +475,37 @@ namespace Mori.ForestSlice
             _displayQuadMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             _displayQuadMesh.RecalculateBounds();
             mf.sharedMesh = _displayQuadMesh;
+
+            // 5. 晴日车底清爽定位光环（极克制的薄荷冰白细环，混战中 0.1 秒锁死主角战车位置！）
+            var ringGo = new GameObject("TruckLocatorRing");
+            ringGo.transform.SetParent(arenaParent, false);
+            var rMf = ringGo.AddComponent<MeshFilter>();
+            _locatorRingMr = ringGo.AddComponent<MeshRenderer>();
+            _locatorRingMat = new Material(ForestCityVectorVfx.GetSolidMaterial()) { name = "TruckLocatorRingMat" };
+            _locatorRingMr.sharedMaterial = _locatorRingMat;
+            _locatorRingMr.sortingOrder = -9505;
+            _locatorRingMesh = ForestCityVectorVfx.BuildAnnulusMesh(40, 0.96f, 1.12f, 0.50f,
+                new Color(0.76f, 0.98f, 1.00f, 0.82f),
+                new Color(0.32f, 0.86f, 0.96f, 0.22f));
+            rMf.sharedMesh = _locatorRingMesh;
+
+            ApplyPaintSkin(_activePaintSkin);
+        }
+
+        public void ApplyPaintSkin(TruckPaintSkin skin)
+        {
+            _activePaintSkin = skin;
+            Color primary = ForestSurvivalSim.GetTruckPaintPrimaryColor(skin);
+            if (_modelToonMat != null)
+            {
+                if (_modelToonMat.HasProperty("_PaintColor")) _modelToonMat.SetColor("_PaintColor", primary);
+                if (_modelToonMat.HasProperty("_PaintStrength")) _modelToonMat.SetFloat("_PaintStrength", 0.94f);
+            }
+            if (_toonMat != null)
+            {
+                if (_toonMat.HasProperty("_PaintColor")) _toonMat.SetColor("_PaintColor", primary);
+                if (_toonMat.HasProperty("_PaintStrength")) _toonMat.SetFloat("_PaintStrength", 0.0f);
+            }
         }
 
         void BuildTurntable2DDisplay(Transform arenaParent, Texture2D turntableTex)
@@ -507,6 +542,21 @@ namespace Mori.ForestSlice
             _displayQuadMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             _displayQuadMesh.RecalculateBounds();
             mf.sharedMesh = _displayQuadMesh;
+
+            // 5. 晴日车底清爽定位光环（极克制的薄荷冰白细环，混战中 0.1 秒锁死主角战车位置！）
+            var ringGo = new GameObject("TruckLocatorRing");
+            ringGo.transform.SetParent(arenaParent, false);
+            var rMf = ringGo.AddComponent<MeshFilter>();
+            _locatorRingMr = ringGo.AddComponent<MeshRenderer>();
+            _locatorRingMat = new Material(ForestCityVectorVfx.GetSolidMaterial()) { name = "TruckLocatorRingMat" };
+            _locatorRingMr.sharedMaterial = _locatorRingMat;
+            _locatorRingMr.sortingOrder = -9505;
+            _locatorRingMesh = ForestCityVectorVfx.BuildAnnulusMesh(40, 0.96f, 1.12f, 0.50f,
+                new Color(0.76f, 0.98f, 1.00f, 0.82f),
+                new Color(0.32f, 0.86f, 0.96f, 0.22f));
+            rMf.sharedMesh = _locatorRingMesh;
+
+            ApplyPaintSkin(_activePaintSkin);
         }
 
         void BuildExternalModelWarTruck(GameObject modelPrefab, int tier, TruckTurretType turretType, TruckSideWeaponType sideWeapon)
@@ -546,9 +596,9 @@ namespace Mori.ForestSlice
                 name = "CityToonExternalTruckMat",
                 mainTexture = mainTex != null ? mainTex : Texture2D.whiteTexture,
             };
-            _modelToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
-            _modelToonMat.SetFloat("_OutlineWidth", 0.025f);
-            _modelToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+            _modelToonMat.SetColor("_OutlineColor", new Color32(20, 22, 28, 255));
+            _modelToonMat.SetFloat("_OutlineWidth", 0.032f);
+            _modelToonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
 
             // 独立 3D 越野轮专用漫画材质：保留 Blender 顶点色（深黑胎面 / 凹面金属轮毂 / 醒目亮黄转速标记螺栓）！
             _wheelToonMat = new Material(_toonShader)
@@ -556,9 +606,9 @@ namespace Mori.ForestSlice
                 name = "CityToonExternalWheelMat",
                 mainTexture = Texture2D.whiteTexture,
             };
-            _wheelToonMat.SetColor("_OutlineColor", new Color32(10, 12, 16, 255));
-            _wheelToonMat.SetFloat("_OutlineWidth", 0.017f);
-            _wheelToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+            _wheelToonMat.SetColor("_OutlineColor", new Color32(16, 18, 24, 255));
+            _wheelToonMat.SetFloat("_OutlineWidth", 0.022f);
+            _wheelToonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
 
             // 用 inst 局部空间包围盒精确归一化（兼容 Blender FBX 子件 -90°X 旋转与多子网坐标！）
             Bounds instBounds = default;
@@ -727,11 +777,11 @@ namespace Mori.ForestSlice
             _sunShadowPivot = sunAnchor;
 
             CreateHorizontalShadowQuad(_sunShadowPivot, "ChassisSunCastShadow",
-                Vector3.zero, 1.56f, 2.58f, new Color(0.02f, 0.03f, 0.08f, 0.68f), _groundShadowRectMat);
+                Vector3.zero, 1.56f, 2.58f, new Color(0.09f, 0.14f, 0.24f, 0.46f), _groundShadowRectMat);
 
-            // B. 紧贴底盘正下方 (_yawRoot Y = -0.015) 的深邃车底 AO，死死把车体压在柏油与浅灰水泥路面上！
+            // B. 紧贴底盘正下方 (_yawRoot Y = -0.015) 的晴日底盘 AO，稳稳咬合浅灰柏油路面！
             CreateHorizontalShadowQuad(_yawRoot, "ChassisUnderBellyAO",
-                new Vector3(0f, -0.015f, -0.04f), 1.24f, 2.24f, new Color(0.01f, 0.02f, 0.04f, 0.80f), _groundShadowRectMat);
+                new Vector3(0f, -0.015f, -0.04f), 1.24f, 2.24f, new Color(0.06f, 0.10f, 0.18f, 0.58f), _groundShadowRectMat);
 
             // C. 4 个轮胎正底部的超暗 Contact AO（alpha 0.88），前两轮随转向角微微同步偏转！
             Vector3[] fallbackAxles =
@@ -822,9 +872,9 @@ namespace Mori.ForestSlice
                 name = "CityToonExternalTurretMat",
                 mainTexture = tAlbedo != null ? tAlbedo : Texture2D.whiteTexture,
             };
-            _turretToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
-            _turretToonMat.SetFloat("_OutlineWidth", 0.022f);
-            _turretToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+            _turretToonMat.SetColor("_OutlineColor", new Color32(20, 22, 28, 255));
+            _turretToonMat.SetFloat("_OutlineWidth", 0.026f);
+            _turretToonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
 
             Bounds tb = default;
             bool hasTb = false;
@@ -865,9 +915,9 @@ namespace Mori.ForestSlice
                 name = "CityToonExternalSideWeaponMat",
                 mainTexture = mAlbedo != null ? mAlbedo : Texture2D.whiteTexture,
             };
-            _sideWeaponToonMat.SetColor("_OutlineColor", new Color32(14, 15, 20, 255));
-            _sideWeaponToonMat.SetFloat("_OutlineWidth", 0.020f);
-            _sideWeaponToonMat.SetVector("_LightDir", new Vector4(-0.48f, 0.82f, -0.36f, 0f));
+            _sideWeaponToonMat.SetColor("_OutlineColor", new Color32(20, 22, 28, 255));
+            _sideWeaponToonMat.SetFloat("_OutlineWidth", 0.024f);
+            _sideWeaponToonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
 
             float sideX = tier >= 4 ? 0.56f : 0.50f;
             float sideY = tier >= 4 ? 0.56f : 0.34f;
@@ -1249,6 +1299,12 @@ namespace Mori.ForestSlice
 
             _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y + _curbLiftCurrent, 0f);
             _displayQuadMr.sortingOrder = sortingOrder;
+            if (_locatorRingMr != null)
+            {
+                _locatorRingMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y + _curbLiftCurrent - 0.06f, 0f);
+                float ringPulse = 1f + Mathf.Sin(Time.time * 3.4f) * 0.032f;
+                _locatorRingMr.transform.localScale = new Vector3(ringPulse, ringPulse, 1f);
+            }
 
             // 1. 屏幕 2:1 车头朝向 (truckFacing) 精确逆投影为 3D 车身航向，让漂移侧滑角 (Drift Slip) 清晰可见！
             Vector2 dir2D = truckFacing.sqrMagnitude > 0.04f ? truckFacing.normalized : (truckVel.sqrMagnitude > 0.06f ? truckVel.normalized : new Vector2(-0.85f, -0.42f).normalized);
@@ -1480,6 +1536,9 @@ namespace Mori.ForestSlice
             if (_groundShadowRectMat != null) { KillObj(_groundShadowRectMat); _groundShadowRectMat = null; }
             if (_groundShadowOvalMat != null) { KillObj(_groundShadowOvalMat); _groundShadowOvalMat = null; }
             if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }
+            if (_locatorRingMr != null) { KillGo(_locatorRingMr.gameObject); _locatorRingMr = null; }
+            if (_locatorRingMesh != null) { KillObj(_locatorRingMesh); _locatorRingMesh = null; }
+            if (_locatorRingMat != null) { KillObj(_locatorRingMat); _locatorRingMat = null; }
             _sunShadowPivot = null;
             for (int i = 0; i < 2; i++) _wheelSteerPivots[i] = null;
             for (int i = 0; i < 4; i++) { _wheelSpinPivots[i] = null; _wheelAoShadows[i] = null; }

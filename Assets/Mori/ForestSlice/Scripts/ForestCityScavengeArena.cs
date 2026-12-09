@@ -680,37 +680,37 @@ namespace Mori.ForestSlice
         {
             switch (zoneIdx)
             {
-                case 0: return new Color32(46, 40, 34, 255); // 夕阳公路尘土
-                case 1: return new Color32(36, 40, 48, 255); // 霓虹暮色商业街
-                case 2: return new Color32(30, 36, 46, 255); // 蓝钢重工汽修区
-                case 3: return new Color32(28, 44, 36, 255); // 毒雾急诊疫病区
-                default: return new Color32(42, 30, 34, 255); // 探照灯军方防卫区
+                case 0: return new Color32(126, 152, 138, 255); // Z1 生态侵蚀盘山废城（晴日冷绿灰底）
+                case 1: return new Color32(118, 134, 148, 255); // Z2 晴日冷灰破败商业街
+                case 2: return new Color32(112, 128, 146, 255); // Z3 晴日冷钢重工汽修废区
+                case 3: return new Color32(118, 148, 140, 255); // Z4 清透薄荷隔离疫病废区
+                default: return new Color32(132, 130, 128, 255); // Z5 晴日沙尘军方废垒
             }
         }
 
         static Color GetZoneAsphaltTint(int zoneIdx)
         {
-            // 沿用营地验证的“冷暗基底 + 暖亮前景”冷暖分层公式，稳压柏油马路明度，让黄车/枪火/红桶/丧尸瞬间跳出！
+            // 晴朗日间五大城区差异化破败柏油基底（基于 L=0.541 清爽裂纹柏油贴图，屏幕落地稳控 L=0.44~0.50，让黑描边战车与尸潮一眼跳出！）
             switch (zoneIdx)
             {
-                case 0: return new Color(0.64f, 0.66f, 0.72f, 1f);
-                case 1: return new Color(0.56f, 0.62f, 0.72f, 1f);
-                case 2: return new Color(0.52f, 0.60f, 0.72f, 1f);
-                case 3: return new Color(0.52f, 0.64f, 0.60f, 1f);
-                default: return new Color(0.60f, 0.58f, 0.66f, 1f);
+                case 0: return new Color(0.90f, 0.94f, 0.95f, 1f); // Z1 方案B 晴朗冷蓝灰盘山公路
+                case 1: return new Color(0.84f, 0.90f, 0.97f, 1f); // Z2 方案A 冷灰蓝石板破败商业大道
+                case 2: return new Color(0.80f, 0.87f, 0.96f, 1f); // Z3 工业钢蓝重工大道
+                case 3: return new Color(0.82f, 0.95f, 0.91f, 1f); // Z4 清透海沫青灰隔离公路
+                default: return new Color(0.86f, 0.86f, 0.90f, 1f); // Z5 军工冷岩灰主干道
             }
         }
 
         static Color GetZoneSidewalkTint(int zoneIdx)
         {
-            // 彻底根治旧版 1.08 发灰发奶的人行道过曝：压冷降饱和，保持比柏油略浅 10~14% 的清冷混凝土质感！
+            // 晴朗日间破损人行道差异化（基于 L=0.771 龟裂混凝土贴图，屏幕落地 L=0.65~0.73，与柏油拉开清晰阶梯层次！）
             switch (zoneIdx)
             {
-                case 0: return new Color(0.72f, 0.74f, 0.78f, 1f);
-                case 1: return new Color(0.66f, 0.71f, 0.79f, 1f);
-                case 2: return new Color(0.62f, 0.69f, 0.78f, 1f);
-                case 3: return new Color(0.62f, 0.72f, 0.68f, 1f);
-                default: return new Color(0.68f, 0.66f, 0.73f, 1f);
+                case 0: return new Color(0.96f, 0.95f, 0.88f, 1f); // Z1 方案B 晒白暖沙石破损人行道
+                case 1: return new Color(0.89f, 0.93f, 0.96f, 1f); // Z2 方案A 清冷浅灰商业石板街区
+                case 2: return new Color(0.86f, 0.91f, 0.95f, 1f); // Z3 工业冷浅灰装卸水泥台
+                case 3: return new Color(0.87f, 0.97f, 0.92f, 1f); // Z4 清透淡薄荷检疫混凝土广场
+                default: return new Color(0.95f, 0.91f, 0.85f, 1f); // Z5 晴日风化沙石军事防线台
             }
         }
 
@@ -718,11 +718,11 @@ namespace Mori.ForestSlice
         {
             switch (zoneIdx)
             {
-                case 0: return new Color(1f, 0.82f, 0.48f, 0.52f); // 暖秋浮尘
-                case 1: return new Color(1f, 0.56f, 0.24f, 0.55f); // 漂浮余烬
-                case 2: return new Color(0.55f, 0.84f, 1f, 0.52f); // 蓝钢焊花
-                case 3: return new Color(0.42f, 1f, 0.50f, 0.55f); // 毒雾孢子
-                default: return new Color(1f, 0.34f, 0.30f, 0.55f); // 军区警报灰烬
+                case 0: return new Color(0.76f, 0.94f, 0.62f, 0.42f); // 晴日林缘浮叶与尘埃
+                case 1: return new Color(0.96f, 0.92f, 0.80f, 0.36f); // 废城晴日纸屑浮尘
+                case 2: return new Color(0.72f, 0.88f, 1.00f, 0.42f); // 蓝钢工业焊屑
+                case 3: return new Color(0.56f, 0.96f, 0.72f, 0.44f); // 清透薄荷孢子微粒
+                default: return new Color(1.00f, 0.72f, 0.56f, 0.42f); // 战区晴日沙尘余烬
             }
         }
 
@@ -1098,27 +1098,20 @@ namespace Mori.ForestSlice
             }
 
             // 3. 精致 2:1 街景叙事布景（全境铺满 ±21.5f 浅/中/深三环，外环不再空旷！）
-            // 3a. 街角路灯 + 暖黄/毒绿地面光晕（覆盖内环 ±3.6、中环 ±11.6 与外环 ±17.4！）
+            // 3a. 街角斑驳路灯杆（晴朗日间改用干净冷投影，撤掉黑夜模式黄光晕斑！）
             Vector2[] lampIso =
             {
                 new Vector2(-3.6f, -3.6f), new Vector2(3.6f, -3.6f),
                 new Vector2(-3.6f, 3.6f), new Vector2(3.6f, 3.6f),
                 new Vector2(-11.6f, -3.6f), new Vector2(-11.6f, 3.6f),
                 new Vector2(11.6f, -3.6f), new Vector2(11.6f, 3.6f),
-                new Vector2(-17.4f, -3.6f), new Vector2(-17.4f, 3.6f),
-                new Vector2(17.4f, -3.6f), new Vector2(17.4f, 3.6f),
+                new Vector2(-17.4f, -3.6f), new Vector2(17.4f, 3.6f),
                 new Vector2(-3.6f, -15.6f), new Vector2(3.6f, 15.6f),
             };
-            Color lampPoolCol = zIdx == 3 ? new Color(0.55f, 1f, 0.65f, 0.24f)
-                              : (zIdx == 1 ? new Color(1f, 0.46f, 0.88f, 0.24f)
-                              : (zIdx == 4 ? new Color(1f, 0.42f, 0.36f, 0.24f) : new Color(1f, 0.78f, 0.36f, 0.26f)));
             for (int i = 0; i < lampIso.Length; i++)
             {
                 Vector2 wp = ForestCityVectorVfx.Iso(lampIso[i].x, lampIso[i].y) + new Vector2(0f, 0.14f);
                 SpawnStaticProp("city_prop_streetlight", wp, 0.94f, addBlocker: false);
-                var glowMr = ForestCityVectorVfx.BuildSoftGlowEllipse(_arenaRoot.transform, "LampLightPool_" + i, 2.35f, 1.18f, lampPoolCol, -9820, additive: true);
-                glowMr.transform.localPosition = wp + new Vector2(0f, -0.35f);
-                _spawnedStatic.Add(glowMr.gameObject);
             }
 
             // 3b. 非对称街景叙事微场景组（废弃警车/出租车 + 垃圾箱 + 内外环残垣天际线，全面覆盖 ±21.5f！）
@@ -1192,7 +1185,7 @@ namespace Mori.ForestSlice
                 var sr = bgo.AddComponent<SpriteRenderer>();
                 sr.sprite = ForestArt.Get("city_barrel_boom", () => ForestPlaceholderArt.Stump(0));
                 sr.sortingOrder = Mathf.RoundToInt(-bp.y * 100f);
-                var sh = ForestCityVectorVfx.BuildSoftGlowEllipse(bgo.transform, "BarrelShadow", 0.42f, 0.21f, new Color(0f, 0f, 0f, 0.42f), -9550, additive: false);
+                var sh = ForestCityVectorVfx.BuildSoftGlowEllipse(bgo.transform, "BarrelShadow", 0.42f, 0.21f, new Color(0.12f, 0.18f, 0.28f, 0.36f), -9550, additive: false);
                 sh.transform.localPosition = new Vector3(0f, -0.22f, 0f);
                 _barrels.Add(bgo.transform);
             }
@@ -1334,20 +1327,21 @@ namespace Mori.ForestSlice
                 ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Mil_L3S", 6.4f, 16.5f, -16.5f, -3.4f, _concreteMat, new Color(1.00f, 0.92f, 0.92f, 1f));
             }
 
-            // 外圈人行道边界框（外扩至 ±40，广角视野开至地图四隅也永不见黑边）
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NW", -40.0f, -21.8f, 3.2f, 40.0f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NE", 21.8f, 40.0f, 3.2f, 40.0f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SW", -40.0f, -21.8f, -40.0f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
-            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SE", 21.8f, 40.0f, -40.0f, -3.2f, _concreteMat, new Color(0.82f, 0.80f, 0.76f, 1f), -9945);
+            // 外圈人行道边界框（外扩至 ±40，晴日明快不压黑）
+            Color perimTint = new Color(0.92f, 0.93f, 0.91f, 1f);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NW", -40.0f, -21.8f, 3.2f, 40.0f, _concreteMat, perimTint, -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_NE", 21.8f, 40.0f, 3.2f, 40.0f, _concreteMat, perimTint, -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SW", -40.0f, -21.8f, -40.0f, -3.2f, _concreteMat, perimTint, -9945);
+            ForestCityVectorVfx.BuildRaisedIsoSidewalkBlock(_cityGeometryRoot.transform, "Perimeter_SE", 21.8f, 40.0f, -40.0f, -3.2f, _concreteMat, perimTint, -9945);
 
             // 2b. 单 DrawCall 混凝土裂纹/雨渍/荒苔做旧合批（彻底打破大块水泥街区重复平铺贴图感！）
             ForestCityVectorVfx.BuildConcreteWeatheringBatch(_cityGeometryRoot.transform, 3107 + zoneIdx * 97, -9932);
 
-            // 3. 批量合批绘制高精度 2:1 道路双黄虚线、白色路口斑马线与四门绿色撤离标线（严丝合缝对齐 ±20.4 四撤离口！）
+            // 3. 批量合批绘制高精度 2:1 道路双黄虚线、白色路口斑马线与四门绿色撤离标线（晴日清爽高辨识度！）
             var mb = new ForestCityVectorVfx.RoadMarkingBatchBuilder();
-            Color roadYellow = new Color32(204, 162, 62, 168);
-            Color roadWhite = new Color32(226, 224, 216, 196);
-            Color extractGreen = new Color32(62, 218, 124, 196);
+            Color roadYellow = zoneIdx == 4 ? new Color32(232, 114, 78, 212) : new Color32(238, 194, 72, 215);
+            Color roadWhite = new Color32(244, 246, 242, 224);
+            Color extractGreen = new Color32(62, 214, 126, 226);
 
             // 主干 U-大道双黄虚线（左右两段避开中央斑马线）
             mb.AddDashedCenterlineAlongU(-18.6f, -4.6f, 0f, roadYellow);
@@ -1393,12 +1387,41 @@ namespace Mori.ForestSlice
 
             Vector2[] potholeIso =
             {
-                new Vector2(-16.2f, 1.4f), new Vector2(-8.8f, 1.1f), new Vector2(2.6f, -2.2f),
-                new Vector2(8.6f, -1.2f), new Vector2(16.4f, -1.0f), new Vector2(-2.2f, 6.8f),
-                new Vector2(1.4f, 14.6f), new Vector2(-1.6f, -14.4f),
+                new Vector2(-16.2f, 1.4f), new Vector2(-12.4f, -1.6f), new Vector2(-8.8f, 1.1f),
+                new Vector2(-4.4f, -1.8f), new Vector2(2.6f, -2.2f), new Vector2(6.2f, 1.8f),
+                new Vector2(8.6f, -1.2f), new Vector2(12.8f, 1.6f), new Vector2(16.4f, -1.0f),
+                new Vector2(-2.2f, 6.8f), new Vector2(1.4f, 14.6f), new Vector2(-1.6f, -14.4f),
             };
             for (int i = 0; i < potholeIso.Length; i++)
-                SpawnGroundSpriteDecal(_cityGeometryRoot.transform, "city_decal_pothole", ForestCityVectorVfx.Iso(potholeIso[i].x, potholeIso[i].y), 0.86f, -9904, flip: (i % 2 == 0), alpha: 0.88f);
+                SpawnGroundSpriteDecal(_cityGeometryRoot.transform, "city_decal_pothole", ForestCityVectorVfx.Iso(potholeIso[i].x, potholeIso[i].y), 0.92f + (i % 3) * 0.08f, -9904, flip: (i % 2 == 0), alpha: 0.94f);
+
+            // 4b. 蛛网碎裂路面贴花（强化日间废城破败感，同时保持高通透度！）
+            Vector2[] crackWebIso =
+            {
+                new Vector2(-14.6f, -2.2f), new Vector2(-10.6f, 2.4f), new Vector2(-6.2f, -0.4f),
+                new Vector2(-1.4f, 2.2f), new Vector2(4.4f, -0.6f), new Vector2(10.4f, 2.1f),
+                new Vector2(14.6f, -2.0f), new Vector2(0.8f, -6.6f), new Vector2(-0.8f, 9.2f),
+            };
+            for (int i = 0; i < crackWebIso.Length; i++)
+                SpawnGroundSpriteDecal(_cityGeometryRoot.transform, "city_decal_crack_web", ForestCityVectorVfx.Iso(crackWebIso[i].x, crackWebIso[i].y), 0.90f + (i % 2) * 0.16f, -9906, flip: (i % 2 == 1), alpha: 0.88f);
+
+            // 4c. 破损路沿杂草与生态荒苔（Zone 0 方案B 生态侵蚀最茂盛，无缝衔接森林营地；Zone 1~4 保留克制石缝野草彰显废墟荒芜！）
+            Vector2[] weedCurbIso =
+            {
+                new Vector2(-15.2f, 4.4f), new Vector2(-11.4f, 4.5f), new Vector2(-7.2f, 4.4f), new Vector2(-4.2f, 4.6f),
+                new Vector2(-14.8f, -4.4f), new Vector2(-9.6f, -4.5f), new Vector2(-5.2f, -4.4f),
+                new Vector2(4.4f, 4.5f), new Vector2(8.8f, 4.4f), new Vector2(13.6f, 4.5f),
+                new Vector2(5.2f, -4.5f), new Vector2(10.6f, -4.4f), new Vector2(15.0f, -4.5f),
+                new Vector2(-4.5f, 8.8f), new Vector2(4.5f, -8.4f), new Vector2(-8.6f, 9.2f), new Vector2(9.4f, 8.6f),
+            };
+            int weedStep = zoneIdx == 0 ? 1 : (zoneIdx == 1 ? 2 : 3);
+            for (int i = 0; i < weedCurbIso.Length; i += weedStep)
+            {
+                Vector2 wp = ForestCityVectorVfx.Iso(weedCurbIso[i].x, weedCurbIso[i].y) + new Vector2(0f, 0.16f);
+                string wKey = (zoneIdx == 0 && i % 3 == 1) ? "tuft_0" : ((zoneIdx == 0 && i % 3 == 2) ? "tuft_1" : "city_decal_weeds");
+                float wScale = wKey == "city_decal_weeds" ? (zoneIdx == 0 ? 0.88f : 0.72f) : 0.78f;
+                SpawnGroundSpriteDecal(_cityGeometryRoot.transform, wKey, wp, wScale, -9896, flip: (i % 2 == 1), alpha: 0.94f);
+            }
 
             Vector2[] grateIso =
             {
@@ -1477,6 +1500,7 @@ namespace Mori.ForestSlice
                 _sim.TruckChassisLvs[(int)TruckChassisSlot.FrontRam],
                 _sim.EquippedTurret,
                 _sim.EquippedSideWeapon);
+            _toonTruckRig.ApplyPaintSkin(_sim.SelectedTruckPaint);
 
             // 仅在 2D Turntable 兜底模式时生成外部 2D 投影；3D 战车模式由离屏 3D Rig 内置 360° 锁定底盘影+四轮 Contact AO 替代，零浮空零错位！
             _truckShadowTr = null;
@@ -1491,11 +1515,11 @@ namespace Mori.ForestSlice
             // 1b. 紧凑车底世界耐久条（满血隐藏不扰画面，一掉血立刻贴合车身底部呈现真实耐久压力！）
             BuildTruckWorldHpBar();
 
-            // 3. 双前大灯体积暖光锥（沿真实 360° 航向柔和铺亮前方路面！）
+            // 3. 晴朗日间轻盈前大灯柔光（仅作车头朝向微提示，绝不制造夜景光斑！）
             var hlPivot = new GameObject("HeadlightPivot");
             hlPivot.transform.SetParent(_arenaRoot.transform, false);
             _headlightPivotTr = hlPivot.transform;
-            Color beamCol = new Color(1f, 0.92f, 0.66f, 0.22f);
+            Color beamCol = new Color(1f, 0.96f, 0.78f, 0.08f);
             _headlightLeftMr = ForestCityVectorVfx.BuildHeadlightCone(_headlightPivotTr, "HeadlightL", 3.6f, 0.76f, beamCol, -9460);
             _headlightLeftMr.transform.localPosition = new Vector3(0.38f, 0.20f, 0f);
             _headlightRightMr = ForestCityVectorVfx.BuildHeadlightCone(_headlightPivotTr, "HeadlightR", 3.6f, 0.76f, beamCol, -9460);
@@ -1624,7 +1648,7 @@ namespace Mori.ForestSlice
 
             // 1. 统一左上阳光向右下斜投的赛璐璐建筑投影（加深接地浓影，且敞开式加油岛移除对称“双翼碎砖”贴片！）
             float shRx = tier == 2 ? 2.38f : (tier == 1 ? 2.52f : 2.18f);
-            var bSh = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "BldgShadow", shRx, shRx * 0.50f, new Color(0.02f, 0.04f, 0.09f, 0.66f), -9560, additive: false);
+            var bSh = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "BldgShadow", shRx, shRx * 0.50f, new Color(0.11f, 0.17f, 0.28f, 0.40f), -9560, additive: false);
             bSh.transform.localPosition = new Vector3(0.32f, -0.64f, 0f);
             bSh.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
@@ -1768,7 +1792,7 @@ namespace Mori.ForestSlice
             sr.flipX = flip;
             sr.sortingOrder = Mathf.RoundToInt(-pos.y * 100f);
             // 加深街景道具落地投影（alpha 0.68），让废车/垃圾箱彻底咬住水泥路面不漂浮！
-            var sh = ForestCityVectorVfx.BuildSoftGlowEllipse(go.transform, "PropShadow", 0.94f, 0.46f, new Color(0.02f, 0.04f, 0.08f, 0.68f), -9580, additive: false);
+            var sh = ForestCityVectorVfx.BuildSoftGlowEllipse(go.transform, "PropShadow", 0.94f, 0.46f, new Color(0.11f, 0.17f, 0.28f, 0.36f), -9580, additive: false);
             sh.transform.localPosition = new Vector3(0.16f, -0.32f, 0f);
             sh.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
             _spawnedStatic.Add(go);
@@ -1801,22 +1825,39 @@ namespace Mori.ForestSlice
         {
             if (zIdx == 0)
             {
-                // Z1 盘山公路加油站：侧翻生锈油罐车残骸沿高速主干道两侧分布！
+                // Z1 盘山公路加油站（方案B 生态侵蚀盘山废城）：侧翻生锈油罐车残骸 + 外环翠绿荒野树林无缝衔接主界面营地！
                 Vector2[] tankers = { new Vector2(-8.4f, 5.8f), new Vector2(5.8f, -6.4f), new Vector2(15.6f, 6.2f) };
                 for (int i = 0; i < tankers.Length; i++)
                     SpawnStaticProp("city_prop_tanker_wreck", ForestCityVectorVfx.Iso(tankers[i].x, tankers[i].y) + new Vector2(0f, 0.20f), 1.48f, addBlocker: true, flip: (i == 1));
+
+                Vector2[] ecoTrees =
+                {
+                    new Vector2(-16.2f, 7.8f), new Vector2(-11.8f, 9.2f), new Vector2(-6.2f, 10.6f),
+                    new Vector2(-17.8f, 11.4f), new Vector2(6.8f, 10.4f), new Vector2(14.2f, 9.6f),
+                    new Vector2(-15.6f, -7.8f), new Vector2(-9.2f, -9.8f), new Vector2(8.6f, -9.8f), new Vector2(15.6f, -8.4f),
+                };
+                for (int i = 0; i < ecoTrees.Length; i++)
+                {
+                    string tk = "tree_" + (i % 4);
+                    SpawnStaticProp(tk, ForestCityVectorVfx.Iso(ecoTrees[i].x, ecoTrees[i].y) + new Vector2(0f, 0.16f), 1.08f + (i % 2) * 0.14f, addBlocker: false, flip: (i % 2 == 1));
+                }
+                Vector2[] ecoBushes =
+                {
+                    new Vector2(-15.4f, 5.2f), new Vector2(-12.2f, 5.0f), new Vector2(-7.8f, 5.4f),
+                    new Vector2(-5.4f, 5.8f), new Vector2(6.4f, 5.4f),
+                    new Vector2(-14.2f, -5.2f), new Vector2(-10.6f, -5.6f), new Vector2(11.4f, -5.6f),
+                };
+                for (int i = 0; i < ecoBushes.Length; i++)
+                    SpawnStaticProp("prop_berry_bush", ForestCityVectorVfx.Iso(ecoBushes[i].x, ecoBushes[i].y) + new Vector2(0f, 0.16f), 0.72f, addBlocker: false, flip: (i % 2 == 1));
             }
             else if (zIdx == 1)
             {
-                // Z2 旧城商业步行街：中央霓虹喷泉环岛 + 商业街角霓虹雕塑！
+                // Z2 旧城商业步行街（方案A 晴日冷灰破败商业街）：中央残破喷泉环岛 + 街角地标！
                 Vector2[] fountains = { new Vector2(0.0f, 0.0f), new Vector2(-9.2f, 9.2f), new Vector2(9.2f, -9.2f) };
                 for (int i = 0; i < fountains.Length; i++)
                 {
                     Vector2 wp = ForestCityVectorVfx.Iso(fountains[i].x, fountains[i].y) + new Vector2(0f, 0.22f);
                     SpawnStaticProp("city_prop_neon_fountain", wp, i == 0 ? 1.56f : 1.24f, addBlocker: true, flip: (i == 2));
-                    var nGlow = ForestCityVectorVfx.BuildSoftGlowEllipse(_arenaRoot.transform, "NeonPlazaGlow_" + i, 2.4f, 1.2f, new Color(0.95f, 0.32f, 0.86f, 0.28f), -9815, additive: true);
-                    nGlow.transform.localPosition = wp + new Vector2(0f, -0.30f);
-                    _spawnedStatic.Add(nGlow.gameObject);
                 }
             }
             else if (zIdx == 2)
@@ -2482,11 +2523,11 @@ namespace Mori.ForestSlice
             float speed01 = Mathf.Clamp01(_isoVel.magnitude / 5.4f);
             if (WideCameraMode)
             {
-                // Width-First 黄金载具割草视距：锁定横向可见世界宽度 9.6~12.4u（战车占屏宽 ~21%，全面屏与 16:9 视野一致！）
+                // Width-First 舒适中广角载具割草视距：锁定横向可见世界宽度 8.4~10.4u（车与丧尸增大 ~18%，兼顾大局观与清晰可读性！）
                 float targetVisibleW = nitroOn
-                    ? 12.4f
-                    : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 9.6f : Mathf.Lerp(10.2f, 11.4f, speed01));
-                return Mathf.Clamp(targetVisibleW / (2f * aspect), 7.6f, 11.6f);
+                    ? 10.4f
+                    : ((ActivePoi != null && _isoVel.magnitude < 1.4f) ? 8.2f : Mathf.Lerp(8.6f, 9.6f, speed01));
+                return Mathf.Clamp(targetVisibleW / (2f * aspect), 6.6f, 9.8f);
             }
             else
             {
@@ -4478,6 +4519,12 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 真四向 2:1 战车底盘切换 + 车灯体积光 + 漂移悬架动态 + 炮塔后坐力
         // =====================================================================
+        public void RefreshTruckPaintSkin()
+        {
+            if (_toonTruckRig != null && _sim != null)
+                _toonTruckRig.ApplyPaintSkin(_sim.SelectedTruckPaint);
+        }
+
         void SyncTruckVisual(float dt)
         {
             if (_truckRoot == null) return;

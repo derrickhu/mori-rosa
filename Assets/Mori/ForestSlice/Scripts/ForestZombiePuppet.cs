@@ -140,12 +140,12 @@ namespace Mori.ForestSlice
 
             _sortingGroup = rootGo.AddComponent<SortingGroup>();
 
-            // 1. 统一光源角度（左上暖光 -> 右下斜向投射）的赛璐璐接地阴影（非对称斜投影，咬合地面！）
-            float shRx = isBoss ? 0.68f : (role == ZombieRoleKind.BioBoomer || role == ZombieRoleKind.FuryCharger || role == ZombieRoleKind.HazmatElite ? 0.46f : 0.36f);
+            // 1. 统一光源角度（左上阳光 -> 右下斜向投射）的晴日清透冷蓝赛璐璐投影（绝不泛脏黑！）
+            float shRx = isBoss ? 0.78f : (role == ZombieRoleKind.BioBoomer || role == ZombieRoleKind.FuryCharger || role == ZombieRoleKind.HazmatElite ? 0.54f : 0.42f);
             float shRy = shRx * 0.48f;
             _castShadowMr = ForestCityVectorVfx.BuildSoftGlowEllipse(
                 Root, "CelCastShadow", shRx, shRy,
-                new Color(0.04f, 0.06f, 0.11f, 0.58f), -9510, additive: false);
+                new Color(0.11f, 0.16f, 0.25f, 0.44f), -9510, additive: false);
             _castShadowMr.transform.localPosition = new Vector3(isBoss ? 0.14f : 0.08f, -0.02f, 0f);
             _castShadowMr.transform.localRotation = Quaternion.Euler(0f, 0f, -14f);
 
@@ -499,6 +499,10 @@ namespace Mori.ForestSlice
                     name = "SharedZombieComicSpriteMat",
                     hideFlags = HideFlags.DontUnloadUnusedAsset,
                 };
+                if (_sharedComicSpriteMat.HasProperty("_DayLift"))
+                    _sharedComicSpriteMat.SetFloat("_DayLift", 0.28f);
+                if (_sharedComicSpriteMat.HasProperty("_InkBoost"))
+                    _sharedComicSpriteMat.SetFloat("_InkBoost", 0.60f);
             }
             if (_mpb == null)
                 _mpb = new MaterialPropertyBlock();
@@ -539,76 +543,76 @@ namespace Mori.ForestSlice
                 case ZombieRoleKind.Runner:
                     atlasKey = "ZombieAtlases/zombie_runner_8dir_atlas";
                     orthoPad = 1.44f;
-                    targetWorldHeight = 0.78f;
+                    targetWorldHeight = 0.94f;
                     break;
                 case ZombieRoleKind.RiotArmored:
                     atlasKey = "ZombieAtlases/zombie_riot_8dir_atlas";
                     orthoPad = 1.40f;
-                    targetWorldHeight = 0.88f;
+                    targetWorldHeight = 1.04f;
                     break;
                 case ZombieRoleKind.BioBoomer:
                     atlasKey = "ZombieAtlases/zombie_boomer_8dir_atlas";
                     orthoPad = 1.46f;
-                    targetWorldHeight = 0.90f;
+                    targetWorldHeight = 1.08f;
                     break;
                 case ZombieRoleKind.AcidSpitter:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_spitter_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_spitter_8dir_atlas"
                         : "ZombieAtlases/zombie_runner_8dir_atlas";
                     orthoPad = 1.42f;
-                    targetWorldHeight = 0.80f;
+                    targetWorldHeight = 0.96f;
                     break;
                 case ZombieRoleKind.FuryCharger:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_charger_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_charger_8dir_atlas"
                         : "ZombieAtlases/zombie_riot_8dir_atlas";
                     orthoPad = 1.48f;
-                    targetWorldHeight = 0.98f;
+                    targetWorldHeight = 1.15f;
                     break;
                 case ZombieRoleKind.ArmoredMechBoss:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_mech_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_boss_mech_8dir_atlas"
                         : "ZombieAtlases/zombie_boss_8dir_atlas";
                     orthoPad = 1.78f;
-                    targetWorldHeight = 1.32f;
+                    targetWorldHeight = 1.54f;
                     break;
                 case ZombieRoleKind.BossButcher:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_butcher_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_boss_butcher_8dir_atlas"
                         : "ZombieAtlases/zombie_boss_8dir_atlas";
                     orthoPad = 1.76f;
-                    targetWorldHeight = 1.28f;
+                    targetWorldHeight = 1.50f;
                     break;
                 case ZombieRoleKind.BossBio:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_boss_bio_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_boss_bio_8dir_atlas"
                         : "ZombieAtlases/zombie_boss_8dir_atlas";
                     orthoPad = 1.78f;
-                    targetWorldHeight = 1.32f;
+                    targetWorldHeight = 1.54f;
                     break;
                 case ZombieRoleKind.PyroFirefighter:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_pyro_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_pyro_8dir_atlas"
                         : "ZombieAtlases/zombie_riot_8dir_atlas";
                     orthoPad = 1.44f;
-                    targetWorldHeight = 0.88f;
+                    targetWorldHeight = 1.04f;
                     break;
                 case ZombieRoleKind.HazmatElite:
                     atlasKey = ForestArt.Tex("ZombieAtlases/zombie_hazmat_elite_8dir_atlas") != null
                         ? "ZombieAtlases/zombie_hazmat_elite_8dir_atlas"
                         : "ZombieAtlases/zombie_riot_8dir_atlas";
                     orthoPad = 1.46f;
-                    targetWorldHeight = 0.94f;
+                    targetWorldHeight = 1.10f;
                     break;
                 case ZombieRoleKind.MutantBoss:
                     atlasKey = "ZombieAtlases/zombie_boss_8dir_atlas";
                     orthoPad = 1.74f;
-                    targetWorldHeight = 1.24f;
+                    targetWorldHeight = 1.46f;
                     break;
                 default:
                     atlasKey = "ZombieAtlases/zombie_shambler_8dir_atlas";
                     orthoPad = 1.38f;
-                    targetWorldHeight = 0.80f;
+                    targetWorldHeight = 0.96f;
                     break;
             }
 

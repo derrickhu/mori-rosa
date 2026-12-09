@@ -211,6 +211,7 @@ namespace Mori.ForestSlice
                 equippedTurret = (int)EquippedTurret,
                 equippedSideWeapon = (int)EquippedSideWeapon,
                 equippedRearGadget = (int)EquippedRearGadget,
+                selectedTruckPaint = (int)SelectedTruckPaint,
                 coDriverHeroId = CoDriverHeroId ?? "",
                 maxClearedCityZone = MaxClearedCityZone,
             };
@@ -699,6 +700,7 @@ namespace Mori.ForestSlice
             EquippedTurret = Enum.IsDefined(typeof(TruckTurretType), d.equippedTurret) ? (TruckTurretType)d.equippedTurret : TruckTurretType.TwinMg;
             EquippedSideWeapon = Enum.IsDefined(typeof(TruckSideWeaponType), d.equippedSideWeapon) ? (TruckSideWeaponType)d.equippedSideWeapon : TruckSideWeaponType.None;
             EquippedRearGadget = Enum.IsDefined(typeof(TruckRearGadgetType), d.equippedRearGadget) ? (TruckRearGadgetType)d.equippedRearGadget : TruckRearGadgetType.None;
+            SelectedTruckPaint = Enum.IsDefined(typeof(TruckPaintSkin), d.selectedTruckPaint) ? (TruckPaintSkin)d.selectedTruckPaint : TruckPaintSkin.RescueOrange;
             CoDriverHeroId = d.coDriverHeroId ?? "dachui";
             EnsureCoDriverValid();
             MaxClearedCityZone = Mathf.Clamp(d.maxClearedCityZone, -1, 4);
@@ -951,6 +953,7 @@ namespace Mori.ForestSlice
                 h = h * 31 + (int)EquippedTurret;
                 h = h * 31 + (int)EquippedSideWeapon;
                 h = h * 31 + (int)EquippedRearGadget;
+                h = h * 31 + (int)SelectedTruckPaint;
                 h = h * 31 + (CoDriverHeroId != null ? CoDriverHeroId.GetHashCode() : 0);
                 h = h * 31 + (AutoReplantFarm ? 1 : 0);
                 h = h * 31 + (AutoFeedRanch ? 1 : 0);

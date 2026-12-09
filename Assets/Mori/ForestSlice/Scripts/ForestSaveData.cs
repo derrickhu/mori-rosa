@@ -106,6 +106,7 @@ namespace Mori.ForestSlice
         public int equippedTurret;
         public int equippedSideWeapon;
         public int equippedRearGadget;
+        public int selectedTruckPaint;
         public string coDriverHeroId = "dachui";
         public int maxClearedCityZone = -1;
 

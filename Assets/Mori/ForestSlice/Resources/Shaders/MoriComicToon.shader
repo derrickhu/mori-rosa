@@ -4,10 +4,12 @@ Shader "Mori/ComicToon3D"
     {
         _MainTex ("Trim Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
-        _OutlineColor ("Outline Color", Color) = (0.06, 0.06, 0.08, 1)
-        _OutlineWidth ("Outline Width", Float) = 0.030
+        _PaintColor ("Livery Paint Color", Color) = (0.94, 0.36, 0.16, 1)
+        _PaintStrength ("Livery Paint Mask Strength", Range(0, 1)) = 0.0
+        _OutlineColor ("Outline Color", Color) = (0.09, 0.10, 0.13, 1)
+        _OutlineWidth ("Outline Width", Float) = 0.032
         _FlashColor ("Flash Color", Color) = (1,1,1,0)
-        _LightDir ("Key Light Dir", Vector) = (-0.45, 0.80, -0.40, 0)
+        _LightDir ("Key Light Dir", Vector) = (-0.45, 0.86, -0.34, 0)
     }
     SubShader
     {
@@ -80,6 +82,8 @@ Shader "Mori/ComicToon3D"
             sampler2D _MainTex;
             float4 _MainTex_ST;
             fixed4 _Color;
+            fixed4 _PaintColor;
+            float _PaintStrength;
             fixed4 _FlashColor;
             float4 _LightDir;
 
@@ -115,25 +119,38 @@ Shader "Mori/ComicToon3D"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 tex = tex2D(_MainTex, i.uv);
-                float3 baseCol = i.color.rgb * tex.rgb;
+                float3 rawRgb = tex.rgb;
+                float texLuma = dot(rawRgb, float3(0.299, 0.587, 0.114));
+
+                // Alpha-masked live livery repaint (tex.a marks painted chassis/armor panels; black ink, tires, glass & headlights stay untouched)
+                float pMask = saturate(tex.a * _PaintStrength);
+                float paintTone = lerp(0.56, 1.36, smoothstep(0.14, 0.78, texLuma));
+                float3 repainted = saturate(_PaintColor.rgb * paintTone);
+                float3 albedo = lerp(rawRgb, repainted, pMask);
+
+                // Keep hand-inked crease lines razor-sharp charcoal
+                float inkKeep = smoothstep(0.08, 0.18, texLuma);
+                albedo = lerp(rawRgb * 0.55, albedo, inkKeep);
+
+                float3 baseCol = i.color.rgb * albedo;
 
                 float3 N = normalize(i.worldN);
                 float3 L = normalize(_LightDir.xyz);
                 float ndl = dot(N, L);
 
-                // Crisp 3-band American comic cel ramp (Warm Sunlit Top / True Midtone / Cool Slate Shadow)
-                float shadowStep = smoothstep(-0.12, -0.02, ndl);
-                float hiStep = smoothstep(0.52, 0.62, ndl);
+                // Crisp sunlit daytime 3-band American comic cel ramp (Bright Sunlit Top / Vivid Midtone / Clean Cool Sky Shadow)
+                float shadowStep = smoothstep(-0.14, -0.02, ndl);
+                float hiStep = smoothstep(0.46, 0.58, ndl);
 
-                float3 shadowCol = baseCol * float3(0.50, 0.54, 0.66);
-                float3 midCol = baseCol;
-                float3 hiCol = baseCol * float3(1.18, 1.15, 1.06) + float3(0.05, 0.045, 0.03) * i.uv2.y;
+                float3 shadowCol = baseCol * float3(0.68, 0.73, 0.85);
+                float3 midCol = baseCol * 1.06;
+                float3 hiCol = baseCol * float3(1.22, 1.19, 1.12) + float3(0.06, 0.055, 0.04) * (0.45 + i.uv2.y);
 
                 float3 lit = lerp(shadowCol, midCol, shadowStep);
                 lit = lerp(lit, hiCol, hiStep);
 
                 // Upward comic edge catch-light on horizontal bevels
-                float topRim = smoothstep(0.72, 0.92, N.y) * 0.08 * (0.4 + i.uv2.y);
+                float topRim = smoothstep(0.68, 0.90, N.y) * 0.10 * (0.45 + i.uv2.y);
                 lit += topRim;
 
                 // Self-illumination (headlights, taillights, cyan visor, Tesla rings)

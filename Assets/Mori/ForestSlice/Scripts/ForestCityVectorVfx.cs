@@ -130,10 +130,10 @@ namespace Mori.ForestSlice
                         float nx = (x + 0.5f) / s * 2f - 1f;
                         float ny = (y + 0.5f) / s * 2f - 1f;
                         float dist = Mathf.Sqrt(nx * nx * 0.92f + ny * ny * 1.08f);
-                        float vig = Mathf.SmoothStep(0.62f, 1.38f, dist);
-                        // 左上微暖阳光散射 vs 四周深蓝炭黑电影暗角
-                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(vig * 0.52f) * 255f);
-                        px[y * s + x] = new Color32(12, 16, 26, a);
+                        float vig = Mathf.SmoothStep(0.84f, 1.44f, dist);
+                        // 晴朗日间极克制清凉边缘呼吸层（<= 9% 透明度，绝不压黑路面、战车与僵尸！）
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(vig * 0.09f) * 255f);
+                        px[y * s + x] = new Color32(34, 54, 72, a);
                     }
                 }
                 tex.SetPixels32(px);
@@ -220,22 +220,22 @@ namespace Mori.ForestSlice
 
             const float curbH = 0.16f;
 
-            // 1. 统一左上阳光向右下投射的赛璐璐路沿石浓重 AO 投影（彻底消除人行道与沥青的硬切浮空感！）
-            BuildIsoQuadMesh(blockRoot, "DropShadow", u0 - 0.28f, u1 + 0.48f, v0 - 0.56f, v1 + 0.16f,
-                -0.02f, 1f, GetSolidMaterial(), new Color(0.03f, 0.05f, 0.09f, 0.62f), baseOrder - 30);
+            // 1. 晴朗日间左上阳光向右下投射的清透冷蓝紫赛璐璐路沿阴影（同主营地冷影配方，干净通透不发黑！）
+            BuildIsoQuadMesh(blockRoot, "DropShadow", u0 - 0.24f, u1 + 0.44f, v0 - 0.52f, v1 + 0.14f,
+                -0.02f, 1f, GetSolidMaterial(), new Color(0.14f, 0.22f, 0.34f, 0.36f), baseOrder - 30);
 
-            // 2. 西南侧 & 东南侧 冷暗手绘砖缝破损路沿立面（GetCurbTrimMaterial 平铺）
+            // 2. 西南侧 & 东南侧 晴日浅灰破损路沿立面（GetCurbTrimMaterial 平铺）
             BuildCurbSkirt(blockRoot, "CurbSkirt", u0, u1, v0, v1, curbH, baseOrder - 15);
 
-            // 3. 抬高冷青灰混凝土铺砖顶面（贴图按 (u, v) 直接平铺，砖缝 100% 沿 2:1 角度对齐！）
+            // 3. 抬高晴日破损混凝土铺砖顶面（贴图按 (u, v) 直接平铺，砖缝 100% 沿 2:1 角度对齐！）
             BuildIsoQuadMesh(blockRoot, "ConcreteTop", u0, u1, v0, v1,
                 curbH, 0.42f, concreteMat, topTint, baseOrder);
 
-            // 4. 顶面边缘漫画厚墨线与柔和冷受光内沿
+            // 4. 顶面边缘手绘漫画墨线与晴日浅亮受光内沿
             BuildIsoOutlineLoop(blockRoot, "TopOutline", u0, u1, v0, v1, curbH, 0.048f,
-                new Color32(16, 18, 24, 242), baseOrder + 5);
+                new Color32(36, 42, 50, 232), baseOrder + 5);
             BuildIsoOutlineLoop(blockRoot, "InnerRimHighlight", u0 + 0.12f, u1 - 0.12f, v0 + 0.12f, v1 - 0.12f, curbH, 0.024f,
-                new Color(0.76f, 0.84f, 0.94f, 0.18f), baseOrder + 4);
+                new Color(0.96f, 0.98f, 1.00f, 0.34f), baseOrder + 4);
         }
 
         static void BuildCurbSkirt(Transform parent, string name, float u0, float u1, float v0, float v1, float h, int sortingOrder)
@@ -252,8 +252,8 @@ namespace Mori.ForestSlice
             Vector2 p10 = Iso(u1, v0);
             Vector2 p01 = Iso(u0, v1);
 
-            Color cSw = new Color32(142, 150, 162, 255); // 冷灰水泥立面受光侧
-            Color cSe = new Color32(96, 104, 118, 255);  // 冷深灰背阴立面赛璐璐分层
+            Color cSw = new Color32(186, 192, 200, 255); // 晴日浅灰水泥立面受光侧
+            Color cSe = new Color32(142, 152, 166, 255); // 晴日清冷背阴立面赛璐璐分层
 
             float tileU = Mathf.Max(1f, (u1 - u0) * 0.45f);
             float tileV = Mathf.Max(1f, (v1 - v0) * 0.45f);
@@ -1629,33 +1629,33 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 覆盖 4 大混凝土街区 Block_SW/NW/SE/NE (curbH = 0.16f)
+            // 覆盖 4 大混凝土街区 Block_SW/NW/SE/NE (curbH = 0.16f) — 晴日清晰手绘裂纹 + 清爽风化/苔藓做旧，绝不脏黑！
             Vector4[] blocks =
             {
-                new Vector4(-11.8f, -3.6f, -11.8f, -3.6f),
-                new Vector4(-11.8f, -3.6f,   3.6f, 11.8f),
-                new Vector4(  3.6f, 11.8f, -11.8f, -3.6f),
-                new Vector4(  3.6f, 11.8f,   3.6f, 11.8f),
+                new Vector4(-15.6f, -3.6f, -15.6f, -3.6f),
+                new Vector4(-15.6f, -3.6f,   3.6f, 15.6f),
+                new Vector4(  3.6f, 15.6f, -15.6f, -3.6f),
+                new Vector4(  3.6f, 15.6f,   3.6f, 15.6f),
             };
-            Color crackInk = new Color(0.07f, 0.08f, 0.11f, 0.58f);
-            Color stainDark = new Color(0.08f, 0.10f, 0.14f, 0.24f);
-            Color mossTint = new Color(0.16f, 0.24f, 0.15f, 0.20f);
+            Color crackInk = new Color(0.20f, 0.23f, 0.28f, 0.62f);
+            Color stainDust = new Color(0.48f, 0.46f, 0.42f, 0.16f);
+            Color mossTint = new Color(0.38f, 0.62f, 0.34f, 0.24f);
 
             for (int b = 0; b < blocks.Length; b++)
             {
                 Vector4 r = blocks[b];
-                // 每座街区随机 7 处非对称深色油污/雨渍/荒苔斑块
-                for (int p = 0; p < 7; p++)
+                // 每座街区随机 9 处非对称日间风化尘斑 / 荒苔斑块
+                for (int p = 0; p < 9; p++)
                 {
                     float u = Mathf.Lerp(r.x, r.y, (float)rng.NextDouble());
                     float v = Mathf.Lerp(r.z, r.w, (float)rng.NextDouble());
                     Vector2 wp = Iso(u, v) + new Vector2(0f, 0.165f);
-                    float rx = 0.65f + (float)rng.NextDouble() * 1.10f;
-                    AddSoftPatch(wp, rx, rx * 0.50f, (p % 3 == 0) ? mossTint : stainDark);
+                    float rx = 0.65f + (float)rng.NextDouble() * 1.15f;
+                    AddSoftPatch(wp, rx, rx * 0.50f, (p % 2 == 0) ? mossTint : stainDust);
                 }
 
-                // 每座街区 6 条分叉混凝土漫画裂纹
-                for (int c = 0; c < 6; c++)
+                // 每座街区 10 条清晰分叉混凝土漫画裂纹（强化日间破败废城感）
+                for (int c = 0; c < 10; c++)
                 {
                     float u = Mathf.Lerp(r.x + 0.4f, r.y - 0.4f, (float)rng.NextDouble());
                     float v = Mathf.Lerp(r.z + 0.4f, r.w - 0.4f, (float)rng.NextDouble());

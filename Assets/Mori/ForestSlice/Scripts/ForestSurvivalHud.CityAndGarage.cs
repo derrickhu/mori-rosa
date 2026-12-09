@@ -208,6 +208,10 @@ namespace Mori.ForestSlice
         Image _wgTruckPreviewImg;
         Image _wgTruckTurretMiniImg, _wgTruckSideMiniImg;
         TextMeshProUGUI _wgTruckStatsTxt;
+        TextMeshProUGUI _wgPaintActiveTxt;
+        readonly Image[] _wgPaintSwatchImgs = new Image[5];
+        readonly Image[] _wgPaintSwatchRings = new Image[5];
+        readonly TextMeshProUGUI[] _wgPaintSwatchLbls = new TextMeshProUGUI[5];
         readonly TextMeshProUGUI[] _wgChassisTitleTxts = new TextMeshProUGUI[4];
         readonly TextMeshProUGUI[] _wgChassisDescTxts = new TextMeshProUGUI[4];
         readonly TextMeshProUGUI[] _wgChassisCostTxts = new TextMeshProUGUI[4];
@@ -419,8 +423,12 @@ namespace Mori.ForestSlice
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(-120f, 36f), outline: false);
             ForestUiWidgets.SetCrispButtonStyle(wgHdrTitle);
 
-            _wgTopResourceTxt = ForestUiWidgets.MakeText("ResInfo", shell.transform, "", 16, ForestComicUiSkin.AccentGold, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(24f, -50f), new Vector2(-100f, 26f), outline: false);
+            _wgTopResourceTxt = ForestUiWidgets.MakeText("ResInfo", shell.transform, "", 15, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(22f, -48f), new Vector2(-92f, 24f), outline: false);
+            _wgTopResourceTxt.enableWordWrapping = false;
+            _wgTopResourceTxt.enableAutoSizing = true;
+            _wgTopResourceTxt.fontSizeMin = 11f;
+            _wgTopResourceTxt.fontSizeMax = 15f;
             ForestUiWidgets.SetCrispButtonStyle(_wgTopResourceTxt);
 
             ForestUiWidgets.MakeJellyButton("BtnClose", shell.transform, ForestComicUiSkin.BtnRed, "×", 25,
@@ -463,25 +471,76 @@ namespace Mori.ForestSlice
             RectTransform page = ForestUiWidgets.Stretch("Tab0_TruckMods", sheetParent);
             _wgTabPages[0] = page.gameObject;
 
-            // 上部战车实时展示台 (604x196)
+            // 上部战车实时展示台 (604x176)
             Image stage = ForestUiWidgets.MakeSlicedImage("TruckStage", page, ForestComicUiSkin.WwHeaderShell, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(604f, 196f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(604f, 176f), false);
 
             _wgTruckPreviewImg = ForestUiWidgets.MakeIcon("TruckBody", stage.transform, ForestComicUiSkin.GetArt("truck_active"),
-                new Vector2(-176f, -6f), new Vector2(186f, 156f));
+                new Vector2(-176f, -4f), new Vector2(176f, 146f));
             _wgTruckTurretMiniImg = ForestUiWidgets.MakeIcon("TurretMini", _wgTruckPreviewImg.transform, ForestComicUiSkin.GetArt("mod_turret_mg"),
-                new Vector2(-6f, 48f), new Vector2(72f, 72f));
+                new Vector2(-6f, 44f), new Vector2(68f, 68f));
             _wgTruckSideMiniImg = ForestUiWidgets.MakeIcon("SideMini", _wgTruckPreviewImg.transform, ForestComicUiSkin.GetArt("mod_side_saw"),
-                new Vector2(-42f, -12f), new Vector2(58f, 58f));
+                new Vector2(-40f, -10f), new Vector2(54f, 54f));
 
             _wgTruckStatsTxt = ForestUiWidgets.MakeText("TruckStats", stage.transform, "", 15, Color.white, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(126f, 0f), new Vector2(-268f, -18f));
-            _wgTruckStatsTxt.lineSpacing = 1.26f;
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(124f, 0f), new Vector2(-264f, -14f));
+            _wgTruckStatsTxt.lineSpacing = 1.24f;
             _wgTruckStatsTxt.richText = true;
+            ForestUiWidgets.SetCrispButtonStyle(_wgTruckStatsTxt);
 
-            // 下部滚动列表：4大底盘核心 + 6项车载武器挂点 (总高 10 * 98 + 24 = 1004)
+            // 中部：战车涂装皮肤切换条 (604x72，支持 5 款高辨识日间漫画配色实时换装！)
+            Image paintBar = ForestUiWidgets.MakeSlicedImage("TruckPaintBar", page, ForestComicUiSkin.WwSubPanel, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -196f), new Vector2(604f, 72f), false);
+
+            ForestUiWidgets.MakeText("PaintTitle", paintBar.transform, "战车配色", 16, ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(12f, -10f), new Vector2(96f, 24f), outline: false);
+            _wgPaintActiveTxt = ForestUiWidgets.MakeText("PaintActive", paintBar.transform, "救援橙红", 14, new Color32(20, 126, 144, 255), TextAnchor.LowerLeft,
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(12f, 10f), new Vector2(96f, 22f), outline: false);
+
+            for (int p = 0; p < 5; p++)
+            {
+                TruckPaintSkin skin = (TruckPaintSkin)p;
+                float px = 114f + p * 96f;
+                Image ring = ForestUiWidgets.MakeSlicedImage("PaintRing_" + p, paintBar.transform, ForestComicUiSkin.ProgressFill, new Color32(30, 36, 44, 240),
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(px, 0f), new Vector2(88f, 52f), false);
+                _wgPaintSwatchRings[p] = ring;
+
+                Image sw = ForestUiWidgets.MakeSlicedImage("PaintSwatch_" + p, ring.transform, ForestComicUiSkin.ProgressFill, ForestSurvivalSim.GetTruckPaintPrimaryColor(skin),
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, -6f), true);
+                _wgPaintSwatchImgs[p] = sw;
+
+                var swBtn = sw.gameObject.AddComponent<Button>();
+                swBtn.targetGraphic = sw;
+                ForestUiWidgets.AttachButtonFeedback(swBtn, GameSfx.EquipWear, haptic: false);
+                swBtn.onClick.AddListener(() =>
+                {
+                    if (_sim.TrySelectTruckPaint(skin, out string msg))
+                    {
+                        _cityArena?.RefreshTruckPaintSkin();
+                        SpawnScreenCenterBanner(msg);
+                    }
+                    else
+                    {
+                        ForestAudioManager.Play(GameSfx.UiError, 0.78f, 0.03f, 0.10f);
+                        SpawnScreenCenterBanner(msg);
+                    }
+                    RefreshWarGarageModal();
+                });
+
+                TextMeshProUGUI slbl = ForestUiWidgets.MakeText("Lbl", sw.transform, "", 14, Color.white, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
+                slbl.enableWordWrapping = false;
+                slbl.enableAutoSizing = true;
+                slbl.fontSizeMin = 11f;
+                slbl.fontSizeMax = 14f;
+                ForestUiWidgets.SetCrispButtonStyle(slbl);
+                slbl.raycastTarget = false;
+                _wgPaintSwatchLbls[p] = slbl;
+            }
+
+            // 下部滚动列表：4大底盘核心 + 6项车载武器挂点 (总高 10 * 98 + 24 = 1030)
             RectTransform scrollContent = MakeVerticalScrollArea("TruckModScroll", page,
-                new Vector2(0f, -104f), new Vector2(608f, 574f), 1030f);
+                new Vector2(0f, -133f), new Vector2(608f, 516f), 1030f);
 
             for (int i = 0; i < 4; i++)
             {
@@ -907,10 +966,30 @@ namespace Mori.ForestSlice
             if (_wgActiveTab == 0)
             {
                 _wgTruckPreviewImg.sprite = ForestComicUiSkin.GetArt(_sim.ActiveTruckBodySpriteKey, ForestComicUiSkin.GetArt("truck_active"));
+                _wgTruckPreviewImg.color = ForestSurvivalSim.GetTruckPaintPreviewTint(_sim.SelectedTruckPaint);
                 _wgTruckTurretMiniImg.sprite = ForestComicUiSkin.GetArt(ForestSurvivalSim.GetTurretIconKey(_sim.EquippedTurret));
                 bool hasSide = _sim.EquippedSideWeapon != TruckSideWeaponType.None;
                 _wgTruckSideMiniImg.gameObject.SetActive(hasSide);
                 if (hasSide) _wgTruckSideMiniImg.sprite = ForestComicUiSkin.GetArt(ForestSurvivalSim.GetSideWeaponIconKey(_sim.EquippedSideWeapon));
+
+                if (_wgPaintActiveTxt != null)
+                    _wgPaintActiveTxt.text = ForestSurvivalSim.GetTruckPaintName(_sim.SelectedTruckPaint);
+
+                string[] paintShortNames = { "橙红", "明黄", "溪蓝", "猩红", "林绿" };
+                for (int p = 0; p < 5; p++)
+                {
+                    TruckPaintSkin sk = (TruckPaintSkin)p;
+                    bool unlocked = _sim.IsTruckPaintUnlocked(sk);
+                    bool selected = _sim.SelectedTruckPaint == sk;
+                    if (_wgPaintSwatchRings[p] != null)
+                        _wgPaintSwatchRings[p].color = selected ? new Color32(255, 224, 92, 255) : new Color32(34, 44, 52, 220);
+                    if (_wgPaintSwatchImgs[p] != null)
+                        _wgPaintSwatchImgs[p].color = unlocked ? ForestSurvivalSim.GetTruckPaintPrimaryColor(sk) : new Color32(146, 158, 166, 235);
+                    if (_wgPaintSwatchLbls[p] != null)
+                        _wgPaintSwatchLbls[p].text = unlocked
+                            ? (selected ? $"★{paintShortNames[p]}" : paintShortNames[p])
+                            : $"Lv.{ForestSurvivalSim.GetTruckPaintUnlockModLv(sk)}";
+                }
 
                 HeroSpec co = _sim.GetActiveCoDriverHero();
                 string tierTag = _sim.TotalTruckModLevel >= 24 ? "四阶末日堡垒"
@@ -1296,9 +1375,9 @@ namespace Mori.ForestSlice
 
             float topY = -(_topSafePad + 14f);
 
-            // 2d. 左上角【一体化紧凑战况主卡】（宽 396 × 高 76，右沿 x=408 100% 避让微信小游戏胶囊；点击右侧打开实时战车面板！）
-            Image topCard = ForestUiWidgets.MakeSlicedImage("CityCompactTopCard", _cityDriveHud.transform, ForestComicUiSkin.WwHeaderShell, new Color(1f, 1f, 1f, 0.95f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY), new Vector2(396f, 76f), true);
+            // 2d. 左上角【一体化紧凑战况主卡】（方案 E 清透溪水青蓝平涂 + 清晰大字，宽 404 × 高 84，右沿 100% 避让微信小游戏胶囊！）
+            Image topCard = ForestUiWidgets.MakeSlicedImage("CityCompactTopCard", _cityDriveHud.transform, ForestComicUiSkin.WwHeaderShell, new Color(1f, 1f, 1f, 0.98f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY), new Vector2(404f, 84f), true);
 
             // 右侧透明热点区：点击暂停查看【战车实时实算属性 & 本局已装超频芯片】抽屉！
             RectTransform statHitRt = ForestUiWidgets.MakeRect("BtnOpenCityStatSheet", topCard.transform,
@@ -1310,18 +1389,19 @@ namespace Mori.ForestSlice
             statBtn.targetGraphic = statHitImg;
             statBtn.onClick.AddListener(OpenCityStatSheetModal);
 
-            // 右上微标提示可点开实时数值面板
-            Image statPill = ForestUiWidgets.MakeSlicedImage("StatSheetHintPill", topCard.transform, ForestComicUiSkin.SlimDarkPill, new Color32(44, 62, 102, 232),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -8f), new Vector2(54f, 20f), false);
+            // 右上微标提示可点开实时数值面板（溪水深青平涂胶囊）
+            Image statPill = ForestUiWidgets.MakeSlicedImage("StatSheetHintPill", topCard.transform, ForestComicUiSkin.SlimDarkPill, new Color32(28, 82, 98, 242),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-10f, -8f), new Vector2(56f, 22f), false);
             statPill.raycastTarget = false;
-            TextMeshProUGUI statPillTxt = ForestUiWidgets.MakeText("Txt", statPill.transform, "面板", 11, new Color32(144, 236, 255, 255), TextAnchor.MiddleCenter,
+            TextMeshProUGUI statPillTxt = ForestUiWidgets.MakeText("Txt", statPill.transform, "面板", 12, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            ForestUiWidgets.SetCrispButtonStyle(statPillTxt);
             statPillTxt.raycastTarget = false;
 
             // 卡内左侧集成原画漫画红返回钮（撤离结算），解放左下角视野！
             Sprite backSp = ForestComicUiSkin.GetArt("btn_back_red", ForestComicUiSkin.BtnRed);
             RectTransform exitRt = ForestUiWidgets.MakeRect("BtnCityExit", topCard.transform,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(48f, 46f));
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(48f, 48f));
             Image exitImg = exitRt.gameObject.AddComponent<Image>();
             exitImg.sprite = backSp;
             exitImg.preserveAspect = (backSp != ForestComicUiSkin.BtnRed);
@@ -1329,41 +1409,45 @@ namespace Mori.ForestSlice
             btnExit.targetGraphic = exitImg;
             btnExit.onClick.AddListener(OnCityExitButtonClicked);
 
-            // 第一行：城区名 + 热度星级 + 据点进度
-            _cdZoneTitleTxt = ForestUiWidgets.MakeText("ZoneTxt", topCard.transform, "旧城商业步行街 ★1 · 0/7据点", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(62f, -7f), new Vector2(-124f, 24f));
+            // 第一行：城区名 + 热度星级 + 据点进度（升级清晰大字 + 零糊边描边）
+            _cdZoneTitleTxt = ForestUiWidgets.MakeText("ZoneTxt", topCard.transform, "旧城商业步行街 · 0/7据点", 15, Color.white, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(62f, -7f), new Vector2(-132f, 26f));
             _cdZoneTitleTxt.enableWordWrapping = false;
             _cdZoneTitleTxt.enableAutoSizing = true;
-            _cdZoneTitleTxt.fontSizeMin = 10f;
-            _cdZoneTitleTxt.fontSizeMax = 13f;
+            _cdZoneTitleTxt.fontSizeMin = 12f;
+            _cdZoneTitleTxt.fontSizeMax = 15f;
+            ForestUiWidgets.SetCrispButtonStyle(_cdZoneTitleTxt);
             _cdZoneTitleTxt.raycastTarget = false;
 
-            // 第二行左：战车装甲圆角条 (194×24)
+            // 第二行左：战车装甲圆角条 (204×28，更醒目易读！)
             Image armorBg = ForestUiWidgets.MakeRoundedProgressBar("ArmorBarBg", topCard.transform,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(60f, 8f), new Vector2(194f, 24f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(62f, 10f), new Vector2(204f, 28f),
                 new Color32(58, 212, 102, 255), out _cdArmorFill, innerPad: 2.5f);
             armorBg.raycastTarget = false;
             _cdArmorFill.raycastTarget = false;
-            _cdArmorTxt = ForestUiWidgets.MakeText("ArmorNum", armorBg.transform, "1272/1272", 13, Color.white, TextAnchor.MiddleCenter,
+            _cdArmorTxt = ForestUiWidgets.MakeText("ArmorNum", armorBg.transform, "1272/1272", 15, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            ForestUiWidgets.SetCrispButtonStyle(_cdArmorTxt);
             _cdArmorTxt.raycastTarget = false;
 
-            // 第二行右：货斗载重圆角条 (112×24)
+            // 第二行右：货斗载重圆角条 (120×28)
             Image cargoBg = ForestUiWidgets.MakeRoundedProgressBar("CargoBarBg", topCard.transform,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(260f, 8f), new Vector2(112f, 24f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(272f, 10f), new Vector2(120f, 28f),
                 new Color32(255, 168, 46, 255), out _cdCargoFill, innerPad: 2.5f);
             cargoBg.raycastTarget = false;
             _cdCargoFill.raycastTarget = false;
-            _cdCargoTxt = ForestUiWidgets.MakeText("CargoNum", cargoBg.transform, "货 0/220", 13, Color.white, TextAnchor.MiddleCenter,
+            _cdCargoTxt = ForestUiWidgets.MakeText("CargoNum", cargoBg.transform, "货 0/220", 15, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            ForestUiWidgets.SetCrispButtonStyle(_cdCargoTxt);
             _cdCargoTxt.raycastTarget = false;
 
-            // 2e. 主卡正下方齐平的【单行动态进度条】（396×30）
+            // 2e. 主卡正下方齐平的【单行动态进度条】（404×32）
             Image stripBg = ForestUiWidgets.MakeRoundedProgressBar("CitySingleStatusStrip", _cityDriveHud.transform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 80f), new Vector2(396f, 30f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(14f, topY - 88f), new Vector2(404f, 32f),
                 new Color32(222, 138, 56, 255), out _cdStatusStripFill, innerPad: 2.5f);
-            _cdStatusStripTxt = ForestUiWidgets.MakeText("Txt", stripBg.transform, "", 13, Color.white, TextAnchor.MiddleCenter,
+            _cdStatusStripTxt = ForestUiWidgets.MakeText("Txt", stripBg.transform, "", 14, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, 0f), outline: false);
+            ForestUiWidgets.SetCrispButtonStyle(_cdStatusStripTxt);
             _cdStatusStripGo = stripBg.gameObject;
             _cdStatusStripGo.SetActive(false);
 
@@ -1502,24 +1586,25 @@ namespace Mori.ForestSlice
             _cdRadarHordeCntTxt.fontSizeMax = 10f;
             _cdRadarHordeCntTxt.raycastTarget = false;
 
-            // 雷达正下方硬朗扁平战术双开关行（彻底替换被压扁的高光泡泡钮，总宽 136px 与雷达严丝合缝！）
-            Image autoBg = ForestUiWidgets.MakeSlicedImage("BtnAutoDrive", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(158, 186, 242, 248),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-78f, -(_capsuleClearPad + 148f)), new Vector2(70f, 30f), true);
+            // 雷达正下方方案 E 溪水青蓝平涂双开关行（总宽 136px 与雷达严丝合缝！）
+            Image autoBg = ForestUiWidgets.MakeSlicedImage("BtnAutoDrive", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(52, 156, 178, 248),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-78f, -(_capsuleClearPad + 148f)), new Vector2(70f, 32f), true);
             var autoBtn = autoBg.gameObject.AddComponent<Button>();
             autoBtn.targetGraphic = autoBg;
             autoBtn.onClick.AddListener(() => { if (_cityArena != null) _cityArena.AutoPilot = !_cityArena.AutoPilot; });
             ForestUiWidgets.AttachButtonFeedback(autoBtn, GameSfx.UiClick, haptic: false);
             _cdAutoBtnImg = autoBg;
-            _cdAutoBtnLbl = ForestUiWidgets.MakeText("Lbl", autoBg.transform, "自动:关", 12, new Color32(236, 244, 255, 255), TextAnchor.MiddleCenter,
+            _cdAutoBtnLbl = ForestUiWidgets.MakeText("Lbl", autoBg.transform, "自动:关", 13, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-6f, 0f), outline: true);
             _cdAutoBtnLbl.enableWordWrapping = false;
             _cdAutoBtnLbl.enableAutoSizing = true;
-            _cdAutoBtnLbl.fontSizeMin = 10f;
-            _cdAutoBtnLbl.fontSizeMax = 12.5f;
+            _cdAutoBtnLbl.fontSizeMin = 10.5f;
+            _cdAutoBtnLbl.fontSizeMax = 13f;
+            ForestUiWidgets.SetCrispButtonStyle(_cdAutoBtnLbl);
             _cdAutoBtnLbl.raycastTarget = false;
 
-            Image zoomBg = ForestUiWidgets.MakeSlicedImage("BtnCameraZoom", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(106, 206, 255, 252),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 148f)), new Vector2(60f, 30f), true);
+            Image zoomBg = ForestUiWidgets.MakeSlicedImage("BtnCameraZoom", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(74, 184, 206, 252),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 148f)), new Vector2(60f, 32f), true);
             var zoomBtn = zoomBg.gameObject.AddComponent<Button>();
             zoomBtn.targetGraphic = zoomBg;
             zoomBtn.onClick.AddListener(() =>
@@ -1530,18 +1615,20 @@ namespace Mori.ForestSlice
             });
             ForestUiWidgets.AttachButtonFeedback(zoomBtn, GameSfx.UiClick, haptic: false);
             _cdZoomBtnImg = zoomBg;
-            _cdZoomBtnLbl = ForestUiWidgets.MakeText("Lbl", zoomBg.transform, "广角", 12, new Color32(218, 248, 255, 255), TextAnchor.MiddleCenter,
+            _cdZoomBtnLbl = ForestUiWidgets.MakeText("Lbl", zoomBg.transform, "广角", 13, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
             _cdZoomBtnLbl.enableWordWrapping = false;
+            ForestUiWidgets.SetCrispButtonStyle(_cdZoomBtnLbl);
             _cdZoomBtnLbl.raycastTarget = false;
 
-            // 双开关行下方紧凑【连斩徽章】（136×26，与雷达齐平）
-            Image streakBg = ForestUiWidgets.MakeSlicedImage("CityKillStreakBadge", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(42, 30, 14, 236),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 184f)), new Vector2(136f, 26f), false);
+            // 双开关行下方紧凑【连斩徽章】（136×28，与雷达齐平）
+            Image streakBg = ForestUiWidgets.MakeSlicedImage("CityKillStreakBadge", _cityDriveHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(28, 76, 92, 240),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-12f, -(_capsuleClearPad + 186f)), new Vector2(136f, 28f), false);
             _cdStreakBadgeGo = streakBg.gameObject;
             _cdStreakBadgeRt = streakBg.rectTransform;
-            _cdStreakBadgeTxt = ForestUiWidgets.MakeText("Txt", streakBg.transform, "连斩×6", 12, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+            _cdStreakBadgeTxt = ForestUiWidgets.MakeText("Txt", streakBg.transform, "连斩×6", 13, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f), outline: true);
+            ForestUiWidgets.SetCrispButtonStyle(_cdStreakBadgeTxt);
             _cdStreakBadgeGo.SetActive(false);
 
             // 2g. 右下角双主动战斗技能键（专属手绘金属铆钉漫画圆形卡槽 + 一体集成弧形底铭牌 + 360° 扇形冷却遮罩 + 长按说明浮卡！）
@@ -1710,22 +1797,24 @@ namespace Mori.ForestSlice
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, diameter * 0.07f), Vector2.zero, outline: true);
             cdNumTxt.raycastTarget = false;
 
-            // 直接坐落于手绘金属底座自带的一体弧形铭牌槽中，彻底告别生硬贴黑条！
-            pillLbl = ForestUiWidgets.MakeText("Lbl", rt, labelText, 12, Color.white, TextAnchor.MiddleCenter,
+            // 直接坐落于手绘平面底座自带的一体铭牌槽中，升级 2048 锐利字效！
+            pillLbl = ForestUiWidgets.MakeText("Lbl", rt, labelText, 13, Color.white, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, diameter * labelYOffsetRatio), new Vector2(diameter * 0.52f, 19f), outline: true);
+                new Vector2(0f, diameter * labelYOffsetRatio), new Vector2(diameter * 0.62f, 22f), outline: true);
             pillLbl.enableWordWrapping = false;
             pillLbl.enableAutoSizing = true;
-            pillLbl.fontSizeMin = 8.5f;
-            pillLbl.fontSizeMax = 12f;
+            pillLbl.fontSizeMin = 9.5f;
+            pillLbl.fontSizeMax = 13.5f;
+            ForestUiWidgets.SetCrispButtonStyle(pillLbl);
             pillLbl.raycastTarget = false;
 
-            // 开局 4.5s 轻巧引导微标（随后自动淡隐）
-            Image introPill = ForestUiWidgets.MakeSlicedImage("IntroTag", rt, ForestComicUiSkin.SlimDarkPill, new Color32(34, 56, 98, 232),
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(88f, 20f), false);
+            // 开局 4.5s 轻巧引导微标（溪水深青平涂胶囊）
+            Image introPill = ForestUiWidgets.MakeSlicedImage("IntroTag", rt, ForestComicUiSkin.SlimDarkPill, new Color32(28, 82, 98, 240),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), new Vector2(0f, 2f), new Vector2(92f, 22f), false);
             introPill.raycastTarget = false;
-            introTagTxt = ForestUiWidgets.MakeText("Txt", introPill.transform, introHint, 10, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+            introTagTxt = ForestUiWidgets.MakeText("Txt", introPill.transform, introHint, 11, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-4f, 0f));
+            ForestUiWidgets.SetCrispButtonStyle(introTagTxt);
             introTagTxt.raycastTarget = false;
             introTagGo = introPill.gameObject;
 
@@ -3077,17 +3166,17 @@ namespace Mori.ForestSlice
             }
 
             _cdAutoBtnLbl.text = _cityArena.AutoPilot ? "自动:开" : "自动:关";
-            _cdAutoBtnLbl.color = _cityArena.AutoPilot ? Color.white : (Color)new Color32(236, 244, 255, 255);
+            _cdAutoBtnLbl.color = Color.white;
             if (_cdAutoBtnImg != null)
-                _cdAutoBtnImg.color = _cityArena.AutoPilot ? new Color32(82, 236, 138, 255) : new Color32(158, 186, 242, 248);
+                _cdAutoBtnImg.color = _cityArena.AutoPilot ? new Color32(72, 214, 126, 255) : new Color32(56, 162, 184, 248);
 
             if (_cdZoomBtnLbl != null)
             {
                 _cdZoomBtnLbl.text = _cityArena.WideCameraMode ? "广角" : "近景";
-                _cdZoomBtnLbl.color = _cityArena.WideCameraMode ? (Color)new Color32(236, 252, 255, 255) : (Color)new Color32(255, 246, 214, 255);
+                _cdZoomBtnLbl.color = Color.white;
             }
             if (_cdZoomBtnImg != null)
-                _cdZoomBtnImg.color = _cityArena.WideCameraMode ? new Color32(106, 206, 255, 252) : new Color32(255, 182, 86, 252);
+                _cdZoomBtnImg.color = _cityArena.WideCameraMode ? new Color32(76, 192, 214, 252) : new Color32(246, 174, 62, 255);
 
             RefreshCityMiniRadarAndWorldTags();
         }
