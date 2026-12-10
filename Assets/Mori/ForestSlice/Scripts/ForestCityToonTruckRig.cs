@@ -290,7 +290,23 @@ namespace Mori.ForestSlice
         GameObject _runtimeSideBladesGo;
         Transform _rtSawSpinL, _rtSawSpinR;
         GameObject _runtimeTurretWingsGo;
+        GameObject _garageArmorPlatesGo;
+        GameObject _garageTurboExhaustGo;
+        GameObject _garageRearMineGo;
         readonly List<GameObject> _cargoCrateGos = new List<GameObject>(7);
+
+        public RenderTexture OutputRenderTexture => _rt;
+
+        public Material CreatePremulUiMaterial()
+        {
+            EnsureStaticResources();
+            return _premulShader != null ? new Material(_premulShader) { name = "GarageTruckPremulUiMat" } : null;
+        }
+
+        public void SetCameraEnabled(bool enabled)
+        {
+            if (_rigCam != null) _rigCam.enabled = enabled;
+        }
 
         float _currentYawDeg = -135f; // 默认朝向西南大道
         bool _yawInitialized;
@@ -586,6 +602,203 @@ namespace Mori.ForestSlice
             ApplyPaintSkin(_activePaintSkin);
         }
 
+        /// <summary>车库全屏展示台专用 3D 展车构筑（独立离屏坐标 (480, 420, 0)，4xMSAA 直出 RenderTexture 给 UI RawImage，零场景冲突！）。</summary>
+        public void BuildForGarageShowcase(
+            int visualTier,
+            int frontRamLv,
+            TruckTurretType turretType,
+            TruckSideWeaponType sideWeapon,
+            TruckPaintSkin paintSkin)
+        {
+            Cleanup();
+            EnsureStaticResources();
+
+            int clampedTier = Mathf.Clamp(visualTier + 1, 1, 4);
+            GameObject externalModelPrefab = Resources.Load<GameObject>("Models/truck_t" + clampedTier + "_comic")
+                ?? Resources.Load<GameObject>("Models/truck_t1_comic");
+            bool useExternalModel = externalModelPrefab != null;
+            ActiveVisualMode = useExternalModel ? TruckVisualMode.Model3D_B1 : TruckVisualMode.Procedural3D;
+            _useTurntable2D = false;
+
+            _rt = new RenderTexture(RtResolution, RtResolution, 16, RenderTextureFormat.ARGB32)
+            {
+                name = "GarageShowcaseWarTruckRT",
+                antiAliasing = 4,
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+            };
+            _rt.Create();
+
+            _toonMat = new Material(_toonShader)
+            {
+                name = "GarageShowcaseToonMat",
+                mainTexture = _trimTex,
+            };
+            _toonMat.SetColor("_OutlineColor", new Color32(20, 22, 28, 255));
+            _toonMat.SetFloat("_OutlineWidth", 0.032f);
+            _toonMat.SetVector("_LightDir", new Vector4(-0.45f, 0.86f, -0.34f, 0f));
+
+            _studioRoot = new GameObject("GarageWarTruckShowcaseStudio");
+            _studioRoot.transform.position = new Vector3(480f, 420f, 0f);
+
+            var camGo = new GameObject("GarageTruckCam");
+            camGo.transform.SetParent(_studioRoot.transform, false);
+            camGo.transform.localPosition = new Vector3(0f, 0.46f, -8f);
+            _rigCam = camGo.AddComponent<Camera>();
+            _rigCam.orthographic = true;
+            _rigCam.orthographicSize = 1.44f;
+            _rigCam.nearClipPlane = 0.5f;
+            _rigCam.farClipPlane = 20f;
+            _rigCam.clearFlags = CameraClearFlags.SolidColor;
+            _rigCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            _rigCam.targetTexture = _rt;
+            _rigCam.allowMSAA = true;
+            _rigCam.allowHDR = false;
+            _rigCam.depth = -52;
+
+            _isoStage = new GameObject("GarageIsoPitchStage").transform;
+            _isoStage.SetParent(_studioRoot.transform, false);
+            _isoStage.localRotation = Quaternion.Euler(-22f, 0f, 0f);
+
+            _yawRoot = new GameObject("GarageTruckYawRoot").transform;
+            _yawRoot.SetParent(_isoStage, false);
+            _yawInitialized = false;
+            _wreckedCharred = false;
+
+            if (useExternalModel)
+                BuildExternalModelWarTruck(externalModelPrefab, clampedTier, turretType, sideWeapon);
+            else
+                BuildThreeDimensionalWarTruck(visualTier, frontRamLv, turretType, sideWeapon);
+
+            BuildGrounded3DContactShadows(useExternalModel);
+            BuildRuntimeUpgradeAttachments();
+            ApplyPaintSkin(paintSkin);
+        }
+
+        /// <summary>同步 7 项车库改装等级到 3D 实车外挂（破障铲、侧裙装甲、涡轮排气管、货斗物资、炮塔双翼、车尾雷舱、涂装配色）。</summary>
+        public void ApplyGarageModLevels(
+            int frontRamLv,
+            int armorLv,
+            int engineLv,
+            int cargoLv,
+            int turretLv,
+            int rearMineLv,
+            TruckPaintSkin paintSkin)
+        {
+            ApplyPaintSkin(paintSkin);
+
+            if (_runtimeGoldRamGo != null)
+            {
+                bool showPlow = frontRamLv >= 2;
+                _runtimeGoldRamGo.SetActive(showPlow);
+                if (showPlow)
+                {
+                    float sc = 0.78f + Mathf.Clamp(frontRamLv - 2, 0, 3) * 0.11f;
+                    _runtimeGoldRamGo.transform.localScale = new Vector3(sc, sc, sc);
+                }
+            }
+            if (_frontRamGroup != null)
+                _frontRamGroup.SetActive(frontRamLv >= 2);
+
+            if (_garageArmorPlatesGo != null)
+            {
+                bool showArm = armorLv >= 2;
+                _garageArmorPlatesGo.SetActive(showArm);
+                if (showArm)
+                {
+                    float sc = 0.90f + Mathf.Clamp(armorLv - 2, 0, 3) * 0.05f;
+                    _garageArmorPlatesGo.transform.localScale = new Vector3(sc, sc, 1f);
+                }
+            }
+
+            if (_garageTurboExhaustGo != null)
+            {
+                bool showTurbo = engineLv >= 2;
+                _garageTurboExhaustGo.SetActive(showTurbo);
+                if (showTurbo)
+                {
+                    float sy = 0.84f + Mathf.Clamp(engineLv - 2, 0, 3) * 0.10f;
+                    _garageTurboExhaustGo.transform.localScale = new Vector3(1f, sy, 1f);
+                }
+            }
+
+            if (_runtimeTurretWingsGo != null)
+            {
+                bool showWings = turretLv >= 3;
+                _runtimeTurretWingsGo.SetActive(showWings);
+                if (showWings)
+                {
+                    float sc = 0.92f + Mathf.Clamp(turretLv - 3, 0, 2) * 0.14f;
+                    _runtimeTurretWingsGo.transform.localScale = Vector3.one * sc;
+                }
+            }
+
+            if (_garageRearMineGo != null)
+            {
+                bool showMine = rearMineLv >= 1;
+                _garageRearMineGo.SetActive(showMine);
+                if (showMine)
+                {
+                    float sc = 0.88f + Mathf.Clamp(rearMineLv - 1, 0, 4) * 0.06f;
+                    _garageRearMineGo.transform.localScale = Vector3.one * sc;
+                }
+            }
+
+            int showCrates = Mathf.Clamp(cargoLv <= 1 ? 1 : (1 + (cargoLv - 1) * 2), 1, _cargoCrateGos.Count);
+            for (int c = 0; c < _cargoCrateGos.Count; c++)
+                if (_cargoCrateGos[c] != null)
+                    _cargoCrateGos[c].SetActive(c < showCrates);
+        }
+
+        /// <summary>车库展示台每帧驱动：丝滑 360° 旋转转盘 + V8 怠速微震 + 炮塔缓慢扫瞄 + 电锯/滚筒缓转 + 升级金光弹跳！</summary>
+        public void SyncGarageShowcaseFrame(float dt, float yawDeg)
+        {
+            if (_yawRoot == null || _suspBody == null) return;
+            _currentYawDeg = yawDeg;
+            _yawRoot.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+            if (_sunShadowPivot != null)
+                _sunShadowPivot.localRotation = Quaternion.Euler(0f, yawDeg, 0f);
+
+            if (_powerPulseTimer > 0f)
+                _powerPulseTimer = Mathf.Max(0f, _powerPulseTimer - dt);
+            float pulseWave = _powerPulseTimer > 0f
+                ? Mathf.Sin((1f - _powerPulseTimer / Mathf.Max(0.01f, _powerPulseDur)) * Mathf.PI)
+                : 0f;
+
+            _cargoSlamDip = Mathf.MoveTowards(_cargoSlamDip, 0f, dt * 1.15f);
+            float idleRumble = Mathf.Sin(Time.unscaledTime * 22f) * 0.008f;
+            _suspBody.localPosition = new Vector3(0f, 0.24f + idleRumble - _cargoSlamDip * 0.36f + pulseWave * 0.07f, 0f);
+            _suspBody.localRotation = Quaternion.Euler(-_cargoSlamDip * 28f - pulseWave * 4.5f, 0f, 0f);
+
+            float sc = 1f + pulseWave * _powerPulseStrength * 0.72f;
+            _suspBody.localScale = new Vector3(sc, sc, sc);
+
+            if (_turretYawPivot != null)
+            {
+                float scanYaw = Mathf.Sin(Time.unscaledTime * 1.15f) * 18f;
+                _turretYawPivot.localRotation = Quaternion.Euler(0f, scanYaw, 0f);
+            }
+
+            if (_runtimeGoldRamRoller != null && _runtimeGoldRamGo != null && _runtimeGoldRamGo.activeSelf)
+                _runtimeGoldRamRoller.localRotation = Quaternion.Euler((Time.unscaledTime * 140f) % 360f, 0f, 0f);
+
+            if (_sideModIsBuzzsaw && (_leftSideModTr != null || _rightSideModTr != null))
+            {
+                float buzz = Mathf.Sin(Time.unscaledTime * 48f) * 2.2f;
+                if (_leftSideModTr != null) _leftSideModTr.localRotation = Quaternion.Euler(buzz, -86f, 0f);
+                if (_rightSideModTr != null) _rightSideModTr.localRotation = Quaternion.Euler(-buzz, 86f, 0f);
+            }
+
+            Color flash = pulseWave > 0.02f
+                ? new Color(_powerPulseColor.r, _powerPulseColor.g, _powerPulseColor.b, pulseWave * 0.65f)
+                : new Color(1f, 1f, 1f, 0f);
+            if (_toonMat != null) _toonMat.SetColor("_FlashColor", flash);
+            if (_modelToonMat != null) _modelToonMat.SetColor("_FlashColor", flash);
+            if (_wheelToonMat != null) _wheelToonMat.SetColor("_FlashColor", flash);
+            if (_turretToonMat != null) _turretToonMat.SetColor("_FlashColor", flash);
+            if (_sideWeaponToonMat != null) _sideWeaponToonMat.SetColor("_FlashColor", flash);
+        }
+
         public void ApplyPaintSkin(TruckPaintSkin skin)
         {
             _activePaintSkin = skin;
@@ -852,18 +1065,27 @@ namespace Mori.ForestSlice
             Material mat = _wheelToonMat != null ? _wheelToonMat : _toonMat;
             var mb = new ComicMeshBuilder();
 
-            // 1. 黄金无敌破障滚筒铲（置于车头 +Z=1.18，吃【黄金推土铲】门/信标立刻物理长在车头！）
+            // 1. 重型锻钢破障尖刺铲（置于车头 +Z=1.02，锻铁深钢主体 + 古铜金防撞锯齿，与手绘漫画车体无缝融合！）
             _runtimeGoldRamGo = new GameObject("RuntimeGoldDozerRam");
             _runtimeGoldRamGo.transform.SetParent(_suspBody, false);
-            _runtimeGoldRamGo.transform.localPosition = new Vector3(0f, 0.06f, 1.16f);
+            _runtimeGoldRamGo.transform.localPosition = new Vector3(0f, 0.05f, 1.00f);
 
             mb.Clear();
-            Color goldBody = new Color32(255, 206, 48, 255);
-            Color goldDark = new Color32(218, 128, 22, 255);
-            mb.AddTaperedBox(new Vector3(0f, 0.06f, 0.02f), new Vector3(1.52f, 0.30f, 0.24f), new Vector3(1.36f, 0.22f, 0.14f),
-                new Vector3(0f, 0.08f, -0.04f), goldBody, ComicMeshBuilder.UvHazard, ComicMeshBuilder.UvMetal, 0.92f, 0.38f, 0.7f);
-            mb.AddBox(new Vector3(-0.56f, 0.02f, -0.18f), new Vector3(0.16f, 0.16f, 0.32f), goldDark, ComicMeshBuilder.UvMetal, 0.8f, 0.2f);
-            mb.AddBox(new Vector3( 0.56f, 0.02f, -0.18f), new Vector3(0.16f, 0.16f, 0.32f), goldDark, ComicMeshBuilder.UvMetal, 0.8f, 0.2f);
+            Color plowSteel = new Color32(66, 74, 88, 255);
+            Color plowBronze = new Color32(218, 152, 44, 255);
+            Color plowEdge = new Color32(154, 166, 184, 255);
+            // 贴合前杠的 V 型重甲破障铲身 + 两侧液压推臂
+            mb.AddTaperedBox(new Vector3(0f, 0.05f, 0.04f), new Vector3(1.18f, 0.24f, 0.20f), new Vector3(1.04f, 0.18f, 0.10f),
+                new Vector3(0f, 0.06f, -0.04f), plowSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvHazard, 0.86f, 0.04f, 0.65f);
+            mb.AddBox(new Vector3(0f, 0.14f, 0.06f), new Vector3(1.14f, 0.055f, 0.14f), plowBronze, ComicMeshBuilder.UvHazard, 0.78f, 0.06f);
+            mb.AddBox(new Vector3(-0.44f, 0.02f, -0.14f), new Vector3(0.12f, 0.12f, 0.26f), plowSteel, ComicMeshBuilder.UvMetal, 0.76f, 0.02f);
+            mb.AddBox(new Vector3( 0.44f, 0.02f, -0.14f), new Vector3(0.12f, 0.12f, 0.26f), plowSteel, ComicMeshBuilder.UvMetal, 0.76f, 0.02f);
+            // 5 枚锋利锻钢破障撞刺
+            for (int sp = -2; sp <= 2; sp++)
+            {
+                mb.AddTaperedBox(new Vector3(sp * 0.22f, 0.02f, 0.18f), new Vector3(0.08f, 0.14f, 0.16f), new Vector3(0.03f, 0.06f, 0.04f),
+                    new Vector3(0f, -0.02f, 0.06f), sp % 2 == 0 ? plowBronze : plowEdge, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvPlain, 0.72f, 0.04f);
+            }
             var bladeGo = new GameObject("GoldDozerBlade");
             bladeGo.transform.SetParent(_runtimeGoldRamGo.transform, false);
             Mesh bladeMesh = mb.Bake("RuntimeGoldBlade");
@@ -873,9 +1095,9 @@ namespace Mori.ForestSlice
 
             var rollerGo = new GameObject("GoldDozerRoller");
             rollerGo.transform.SetParent(_runtimeGoldRamGo.transform, false);
-            rollerGo.transform.localPosition = new Vector3(0f, 0.04f, 0.18f);
+            rollerGo.transform.localPosition = new Vector3(0f, 0.01f, 0.15f);
             mb.Clear();
-            mb.AddCylinderAlongX(Vector3.zero, 0.15f, 1.44f, 10, new Color32(255, 232, 92, 255), goldDark, ComicMeshBuilder.UvHazard, 0.85f, 0.45f);
+            mb.AddCylinderAlongX(Vector3.zero, 0.095f, 1.12f, 10, plowSteel, plowBronze, ComicMeshBuilder.UvHazard, 0.78f, 0.06f);
             Mesh rollMesh = mb.Bake("RuntimeGoldRoller");
             _clonedModelMeshes.Add(rollMesh);
             rollerGo.AddComponent<MeshFilter>().sharedMesh = rollMesh;
@@ -934,6 +1156,61 @@ namespace Mori.ForestSlice
                 _runtimeTurretWingsGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
                 _runtimeTurretWingsGo.SetActive(false);
             }
+
+            // 4. 车库实装外挂：贴身铆钉深钢防爆侧裙 + 低矮驾驶室后防爆护架（防爆装甲 Lv.2+ 即时可见，严丝合缝零突兀！）
+            _garageArmorPlatesGo = new GameObject("GarageHeavyArmorPlates");
+            _garageArmorPlatesGo.transform.SetParent(_suspBody, false);
+            mb.Clear();
+            Color armSteel = new Color32(62, 70, 84, 255);
+            Color armTrim = new Color32(198, 138, 42, 255);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // 贴合底盘门槛的斜切重甲侧裙 + 铆钉警示镶边
+                mb.AddBox(new Vector3(side * 0.56f, 0.14f, -0.02f), new Vector3(0.07f, 0.18f, 1.14f), armSteel, ComicMeshBuilder.UvMetal, 0.82f);
+                mb.AddBox(new Vector3(side * 0.59f, 0.21f, -0.02f), new Vector3(0.035f, 0.045f, 0.96f), armTrim, ComicMeshBuilder.UvHazard, 0.68f, 0.03f);
+                // 紧贴驾驶室后方的低矮防爆护架立柱（不高出车顶）
+                mb.AddBox(new Vector3(side * 0.44f, 0.62f, -0.22f), new Vector3(0.06f, 0.28f, 0.06f), armSteel, ComicMeshBuilder.UvMetal, 0.72f);
+            }
+            mb.AddBox(new Vector3(0f, 0.76f, -0.22f), new Vector3(0.94f, 0.055f, 0.065f), armSteel, ComicMeshBuilder.UvMetal, 0.74f);
+            Mesh armMesh = mb.Bake("GarageArmorPlatesMesh");
+            _clonedModelMeshes.Add(armMesh);
+            _garageArmorPlatesGo.AddComponent<MeshFilter>().sharedMesh = armMesh;
+            _garageArmorPlatesGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            _garageArmorPlatesGo.SetActive(false);
+
+            // 5. 车库实装外挂：贴身深铬双涡轮排气管 + 低矮引擎盖增压进气口（涡轮引擎 Lv.2+ 即时可见！）
+            _garageTurboExhaustGo = new GameObject("GarageTurboExhaust");
+            _garageTurboExhaustGo.transform.SetParent(_suspBody, false);
+            mb.Clear();
+            Color pipeSteel = new Color32(104, 114, 128, 255);
+            Color pipeTip = new Color32(236, 108, 36, 255);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                mb.AddBox(new Vector3(side * 0.48f, 0.52f, -0.32f), new Vector3(0.075f, 0.46f, 0.075f), pipeSteel, ComicMeshBuilder.UvMetal, 0.76f);
+                mb.AddBox(new Vector3(side * 0.48f, 0.77f, -0.34f), new Vector3(0.095f, 0.065f, 0.095f), pipeTip, ComicMeshBuilder.UvPlain, 0.64f, 0.42f);
+            }
+            mb.AddTaperedBox(new Vector3(0f, 0.50f, 0.54f), new Vector3(0.32f, 0.11f, 0.34f), new Vector3(0.24f, 0.11f, 0.26f), Vector3.zero,
+                armSteel, ComicMeshBuilder.UvMetal, ComicMeshBuilder.UvHazard, 0.74f, 0.04f);
+            mb.AddBox(new Vector3(0f, 0.50f, 0.70f), new Vector3(0.22f, 0.06f, 0.04f), pipeTip, ComicMeshBuilder.UvPlain, 0.60f, 0.55f);
+            Mesh turboMesh = mb.Bake("GarageTurboExhaustMesh");
+            _clonedModelMeshes.Add(turboMesh);
+            _garageTurboExhaustGo.AddComponent<MeshFilter>().sharedMesh = turboMesh;
+            _garageTurboExhaustGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            _garageTurboExhaustGo.SetActive(false);
+
+            // 6. 车库实装外挂：紧凑车尾阔剑布雷发射舱 + 双红光感应雷盘（车尾地雷 Lv.1+ 即时可见！）
+            _garageRearMineGo = new GameObject("GarageRearMinePod");
+            _garageRearMineGo.transform.SetParent(_suspBody, false);
+            _garageRearMineGo.transform.localPosition = new Vector3(0f, 0.22f, -1.04f);
+            mb.Clear();
+            mb.AddBox(new Vector3(0f, 0f, 0f), new Vector3(0.62f, 0.16f, 0.16f), new Color32(54, 60, 72, 255), ComicMeshBuilder.UvHazard, 0.80f);
+            mb.AddBox(new Vector3(-0.18f, 0.11f, -0.01f), new Vector3(0.13f, 0.065f, 0.13f), new Color32(236, 56, 52, 255), ComicMeshBuilder.UvPlain, 0.66f, 0.76f);
+            mb.AddBox(new Vector3( 0.18f, 0.11f, -0.01f), new Vector3(0.13f, 0.065f, 0.13f), new Color32(236, 56, 52, 255), ComicMeshBuilder.UvPlain, 0.66f, 0.76f);
+            Mesh mineMesh = mb.Bake("GarageRearMinePodMesh");
+            _clonedModelMeshes.Add(mineMesh);
+            _garageRearMineGo.AddComponent<MeshFilter>().sharedMesh = mineMesh;
+            _garageRearMineGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            _garageRearMineGo.SetActive(false);
         }
 
         /// <summary>在离屏 3D 舞台中直接构建 360° 锁定的【太阳斜投底盘影 + 底盘正下暗影 + 四轮贴地 Contact AO】，彻底消灭浮空感！</summary>
@@ -1877,6 +2154,9 @@ namespace Mori.ForestSlice
             _rtSawSpinL = null;
             _rtSawSpinR = null;
             _runtimeTurretWingsGo = null;
+            _garageArmorPlatesGo = null;
+            _garageTurboExhaustGo = null;
+            _garageRearMineGo = null;
             _highwayChaseMode = false;
             _highwayFirepowerTier = 0;
             _highwayTempSaws = false;

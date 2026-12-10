@@ -1249,6 +1249,7 @@ namespace Mori.ForestSlice
             if (_heroDetailModal != null) _heroDetailModal.SetActive(false);
             if (_citySelectModal != null) _citySelectModal.SetActive(false);
             if (_warGarageModal != null) _warGarageModal.SetActive(false);
+            OnWarGarageClosed();
             if (_cityOverclockModal != null) _cityOverclockModal.SetActive(false);
             if (_audioSettingsModal != null) _audioSettingsModal.SetActive(false);
             if (_audioSettingsModal != null) _audioSettingsModal.SetActive(false);
@@ -1963,6 +1964,8 @@ namespace Mori.ForestSlice
                 TickToastsAndFlyers(dt);
                 return;
             }
+
+            TickWarGarageShowcase(dt);
 
             if (inArena)
             {

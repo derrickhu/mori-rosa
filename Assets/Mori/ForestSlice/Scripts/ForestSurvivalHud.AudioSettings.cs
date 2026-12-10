@@ -338,6 +338,7 @@ namespace Mori.ForestSlice
         {
             ForestAudioManager.OnSettingsChanged -= RefreshAudioSettingsUi;
             MoriCloudSync.OnStatusChanged -= RefreshAudioSettingsUi;
+            DisposeGarage3DTruckRig();
         }
     }
 }

@@ -75,6 +75,8 @@ namespace Mori.ForestSlice
         public static Sprite ArcBarFill { get; private set; }       // 钓鱼竖向弧形张力槽绿条
         public static Sprite Sunburst { get; private set; }         // 恭喜获得 / 新英雄放射光效
         public static Sprite WhiteSoftCircle { get; private set; }  // 波纹点击圈
+        public static Sprite SolidCircle { get; private set; }      // 纯白实心抗锯齿圆片（供配色色点/徽章底托）
+        public static Sprite SoftGroundShadow { get; private set; } // 径向羽化实心软阴影圆片（供人物/3D战车脚底接地影）
 
         // ---------------- 《疯狂水世界》工艺 × 方案 E 溪水青蓝原语 ----------------
         public static Sprite WwHeaderShell { get; private set; }    // 清透溪水青蓝漫画壳/角标底 (#3FCAD8 -> #28AEC4)
@@ -471,6 +473,8 @@ namespace Mori.ForestSlice
             JoystickRing = LoadUiKitOr("ui_joystick_base", () => MakeJoystickBase(160));
             JoystickThumb = LoadUiKitOr("ui_joystick_knob", () => MakeCircleBadge(80, new Color32(244, 246, 255, 238), new Color32(24, 30, 58, 225), new Color32(118, 168, 255, 210)));
             WhiteSoftCircle = MakeRippleRing(96);
+            SolidCircle = MakeSolidDisc(64);
+            SoftGroundShadow = MakeSoftShadowDisc(64);
             MakeArcGaugeSprites(out var arcBg, out var arcFill);
             ArcBarBg = arcBg;
             ArcBarFill = arcFill;
@@ -2112,6 +2116,54 @@ namespace Mori.ForestSlice
                     float d = Mathf.Abs(new Vector2(x + 0.5f - half, y + 0.5f - half).magnitude - r);
                     float a = Mathf.Clamp01(3.2f - d);
                     px[y * size + x] = new Color(0.65f, 0.98f, 0.88f, a * 0.92f);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeSolidDisc(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[size * size];
+            float half = size * 0.5f;
+            float r = half - 2f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dist = new Vector2(x + 0.5f - half, y + 0.5f - half).magnitude;
+                    float a = Mathf.Clamp01((r - dist) * 1.15f + 0.5f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeSoftShadowDisc(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[size * size];
+            float half = size * 0.5f;
+            float r = half - 1f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float nd = new Vector2(x + 0.5f - half, y + 0.5f - half).magnitude / r;
+                    float a = nd >= 1f ? 0f : Mathf.Pow(1f - nd * nd, 1.65f);
+                    px[y * size + x] = new Color(1f, 1f, 1f, a);
                 }
             }
             tex.SetPixels32(px);
