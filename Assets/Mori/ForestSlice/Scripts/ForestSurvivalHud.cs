@@ -388,18 +388,7 @@ namespace Mori.ForestSlice
         GameObject _lootSettleModal;
         Image _lsSunburst;
 
-        // 南岸溪流推镜钓鱼 HUD
-        GameObject _fishingHud;
-        bool _inFishingMode;
-        int _fishPhase;
-        float _fishWaitTimer;
-        float _fishTension;
-        bool _fishAuto;
-        Vector3 _savedPreFishCamPos;
-        float _savedPreFishOrtho;
-        TextMeshProUGUI _fishTaskTopTxt, _fishBtnMainLbl, _fishFastTapTag, _fishAutoLbl;
-        Image _fishBtnIcon, _fishArcFill;
-        GameObject _fishArcRoot, _fishFastTapPill;
+        // 南岸溪流推镜钓鱼 HUD（已拆分至 ForestSurvivalHud.Fishing.cs）
 
         // 启动《末日囤货狂》Loading 页（含进度条与底部完整《健康游戏忠告》全文）
         GameObject _loadingOverlay;
@@ -1170,67 +1159,8 @@ namespace Mori.ForestSlice
         // 9. 丧尸城街区选择 + 战车改装车间 + 搜打撤双触控 HUD 已拆分至 ForestSurvivalHud.CityAndGarage.cs
 
         // =====================================================================
-        // 10. 南岸溪流推镜钓鱼 HUD & 11. 双人半身漫画对话层
+        // 10. 南岸溪流推镜钓鱼 HUD（已拆分至 ForestSurvivalHud.Fishing.cs） & 11. 双人半身漫画对话层
         // =====================================================================
-        void BuildFishingPushInHud()
-        {
-            _fishingHud = ForestUiWidgets.Stretch("FishingPushInHud", _canvasRt).gameObject;
-
-            Image topPill = ForestUiWidgets.MakeSlicedImage("FishTopPill", _fishingHud.transform, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, -24f), new Vector2(240f, 42f), false);
-            ForestUiWidgets.MakeIcon("FishIco", topPill.transform, ForestComicUiSkin.GetArt("ico_fish", ForestComicUiSkin.ResIcon(SurvRes.Fish)),
-                new Vector2(-88f, 0f), new Vector2(36f, 36f));
-            _fishTaskTopTxt = ForestUiWidgets.MakeText("Txt", topPill.transform, "已钓鲜鱼: 0 条", 18, Color.white, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(16f, 0f), Vector2.zero);
-
-            RectTransform arcRt = ForestUiWidgets.MakeRect("ArcTensionBar", _fishingHud.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(118f, 38f), new Vector2(64f, 168f));
-            var arcBgImg = arcRt.gameObject.AddComponent<Image>();
-            arcBgImg.sprite = ForestComicUiSkin.ArcBarBg;
-            arcBgImg.raycastTarget = false;
-            RectTransform arcFillRt = ForestUiWidgets.Stretch("ArcFill", arcRt);
-            _fishArcFill = arcFillRt.gameObject.AddComponent<Image>();
-            _fishArcFill.sprite = ForestComicUiSkin.ArcBarFill;
-            _fishArcFill.type = Image.Type.Filled;
-            _fishArcFill.fillMethod = Image.FillMethod.Vertical;
-            _fishArcFill.fillOrigin = (int)Image.OriginVertical.Bottom;
-            _fishArcFill.fillAmount = 0.35f;
-            _fishArcFill.raycastTarget = false;
-            _fishArcRoot = arcRt.gameObject;
-
-            // 钓鱼主操大圆钮升级为手绘金属炽橙卡槽 + 一体集成弧形铭牌槽
-            RectTransform castRt = ForestUiWidgets.MakeRect("BtnCastReel", _fishingHud.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -330f), new Vector2(158f, 158f));
-            Image castBg = castRt.gameObject.AddComponent<Image>();
-            castBg.sprite = ForestComicUiSkin.GetArt("ui_skill_socket_nitro", ForestComicUiSkin.CircleActionRing);
-            castBg.preserveAspect = true;
-            Button castBtn = castRt.gameObject.AddComponent<Button>();
-            castBtn.targetGraphic = castBg;
-            ForestUiWidgets.AttachButtonFeedback(castBtn, GameSfx.UiClick, haptic: true);
-            _fishBtnIcon = ForestUiWidgets.MakeIcon("Ico", castRt, ForestComicUiSkin.GetArt("ico_fish_cast"), new Vector2(0f, 10f), new Vector2(74f, 74f));
-            _fishBtnIcon.raycastTarget = false;
-            _fishBtnMainLbl = ForestUiWidgets.MakeText("Lbl", castRt, "抛竿", 21, Color.white, TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -50f), new Vector2(96f, 28f), outline: true);
-            _fishBtnMainLbl.enableWordWrapping = false;
-            _fishBtnMainLbl.raycastTarget = false;
-            castBtn.onClick.AddListener(OnFishingMainBtnClicked);
-
-            Image fastPill = ForestUiWidgets.MakeSlicedImage("FastTapTag", castBtn.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(142f, 34f), false);
-            _fishFastTapTag = ForestUiWidgets.MakeText("FastTxt", fastPill.transform, "快速点击", 19, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
-            _fishFastTapPill = fastPill.gameObject;
-
-            ForestUiWidgets.MakeRedBackButton(_fishingHud.transform, ExitFishingMode, new Vector2(22f, 22f));
-            ForestUiWidgets.MakeJellyButton("BtnAutoFish", _fishingHud.transform, ForestComicUiSkin.BtnBlue, "自动垂钓", 19,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 24f), new Vector2(138f, 64f),
-                () => { _fishAuto = !_fishAuto; }, out _fishAutoLbl);
-
-            AttachCompactAudioButton(_fishingHud.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-18f, -(_capsuleClearPad + 16f)), new Vector2(58f, 54f), showSubLabel: false);
-
-            _fishingHud.SetActive(false);
-        }
 
         void BuildComicDialogOverlay()
         {
@@ -1313,6 +1243,7 @@ namespace Mori.ForestSlice
             if (_audioSettingsModal != null) _audioSettingsModal.SetActive(false);
             CloseHeroAndBagSubPopups();
             CloseOrdersAndCombatSubPopups();
+            CloseFishingSubModals();
         }
 
         void HandleNodeClicked(CampNode n)
@@ -1380,91 +1311,7 @@ namespace Mori.ForestSlice
 
 
         // 丧尸城选点、战车车间与结算逻辑详见 ForestSurvivalHud.CityAndGarage.cs
-
-        // ---------------- 南岸溪流推镜甩杆钓鱼 ----------------
-        public void EnterFishingMode()
-        {
-            CloseAllModals();
-            _inFishingMode = true;
-            _fishPhase = 0;
-            _fishTension = 0f;
-            _fishAuto = false;
-            _panning = false;
-
-            _savedPreFishCamPos = _cam.transform.position;
-            _savedPreFishOrtho = _cam.orthographicSize;
-
-            Vector3 focus = ForestSliceView.Iso(12.05f, 4.05f);
-            _cam.transform.position = new Vector3(focus.x, focus.y, -20f);
-            _cam.orthographicSize = 3.1f;
-
-            _mainHudLayer.SetActive(false);
-            _worldTrackLayer.SetActive(false);
-            _world.SetFishingStageActive(true);
-            _fishingHud.SetActive(true);
-            ForestAudioManager.SetBgm(GameBgm.CampFishing, 0.75f);
-            ForestAudioManager.SetAmbience(GameAmbience.RiverBrook, 0.75f);
-            SyncFishingUiState();
-        }
-
-        public void ExitFishingMode()
-        {
-            if (!_inFishingMode) return;
-            _inFishingMode = false;
-            _world.SetFishingStageActive(false);
-            _fishingHud.SetActive(false);
-            _mainHudLayer.SetActive(true);
-            _worldTrackLayer.SetActive(true);
-
-            _cam.transform.position = _savedPreFishCamPos;
-            _cam.orthographicSize = _savedPreFishOrtho;
-            ForestAudioManager.SetBgm(GameBgm.CampDay, 0.75f);
-            ForestAudioManager.SetAmbience(GameAmbience.ForestCamp, 0.75f);
-        }
-
-        void OnFishingMainBtnClicked()
-        {
-            if (_fishPhase == 0)
-            {
-                _fishPhase = 1;
-                _fishWaitTimer = 1.15f;
-                _world.CastFishingBobber();
-                ForestAudioManager.Play(GameSfx.FishCast, 0.86f, 0.05f, 0.12f);
-                SyncFishingUiState();
-            }
-            else if (_fishPhase == 2)
-            {
-                _fishTension += 0.30f;
-                ForestAudioManager.PlayPitched(GameSfx.FishReel, 0.90f + Mathf.Clamp01(_fishTension) * 0.48f, 0.80f, 0.06f);
-                if (_fishTension >= 1f)
-                    CompleteOneFishCatch();
-            }
-        }
-
-        void CompleteOneFishCatch()
-        {
-            ForestAudioManager.Play(GameSfx.FishCatch, 0.92f, 0.04f, 0.18f);
-            _world.PlayCatchFishLeap();
-            bool archer = _sim.FindHero("linyan")?.assigned == true;
-            int fish = archer ? 4 : 2;
-            _sim.Add(SurvRes.Fish, fish, notifyToast: true);
-            _sim.FishCaughtTotal++;
-            _sim.AddXp(16, new Vector2(12.4f, 4.3f));
-
-            _fishPhase = 0;
-            _fishTension = 0f;
-            SyncFishingUiState();
-        }
-
-        void SyncFishingUiState()
-        {
-            _fishTaskTopTxt.text = $"已钓山溪鱼: {_sim.FishCaughtTotal} 条";
-            _fishArcRoot.SetActive(_fishPhase == 2);
-            _fishFastTapPill.SetActive(_fishPhase == 2);
-            _fishBtnIcon.sprite = ForestComicUiSkin.GetArt("ico_fish_cast");
-            _fishBtnMainLbl.text = _fishPhase == 0 ? "甩杆" : (_fishPhase == 1 ? "等待咬钩…" : "收线");
-            _fishAutoLbl.text = _fishAuto ? "自动中:开" : "自动垂钓";
-        }
+        // 南岸溪流推镜甩杆钓鱼（图鉴 + 鱼竿强化 + 稀有鱼揭晓）详见 ForestSurvivalHud.Fishing.cs
 
         // ---------------- 底部 6 宫格 Dock 与主线任务点击 ----------------
         void OnQuestCardClicked()
@@ -2851,35 +2698,7 @@ namespace Mori.ForestSlice
 
 
         // 摇杆输入与搜打撤 HUD 实时刷新详见 ForestSurvivalHud.CityAndGarage.cs
-
-        void TickFishingMode(float dt)
-        {
-            if (_fishAuto && _fishPhase == 0)
-                OnFishingMainBtnClicked();
-
-            if (_fishPhase == 1)
-            {
-                _fishWaitTimer -= dt;
-                if (_fishWaitTimer <= 0f)
-                {
-                    _fishPhase = 2;
-                    _fishTension = 0.34f;
-                    _world.SetFishBitingState(true);
-                    ForestAudioManager.Play(GameSfx.FishBite, 0.90f, 0.04f, 0.20f);
-                    SyncFishingUiState();
-                }
-            }
-            else if (_fishPhase == 2)
-            {
-                _fishTension = Mathf.Max(0.08f, _fishTension - dt * 0.16f);
-                if (_fishAuto)
-                {
-                    _fishTension += dt * 0.62f;
-                    if (_fishTension >= 1f) CompleteOneFishCatch();
-                }
-                _fishArcFill.fillAmount = Mathf.Clamp01(_fishTension);
-            }
-        }
+        // 推镜垂钓循环 TickFishingMode 详见 ForestSurvivalHud.Fishing.cs
 
         Vector2 GetUiGloveTarget(RectTransform targetRt, Vector2 fallback9x16, Vector2 extraOffset = default)
         {

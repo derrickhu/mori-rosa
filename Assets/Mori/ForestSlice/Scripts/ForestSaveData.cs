@@ -114,6 +114,12 @@ namespace Mori.ForestSlice
         public List<OrderSaveEntry> activeOrders = new List<OrderSaveEntry>();
         public List<CaravanSaveEntry> caravanOffers = new List<CaravanSaveEntry>();
 
+        // --- 13. 南岸垂钓：鱼竿等级、图鉴鱼种与积分里程碑 ---
+        public int fishRodLevel = 1;
+        public int fishCodexClaimedMilestones;
+        public int fishManualPityCounter;
+        public List<FishCodexSaveEntry> caughtFishEntries = new List<FishCodexSaveEntry>();
+
         /// <summary>将 ForestMap 32×32 开垦状态压成 128B Base64 字符串。</summary>
         public static string EncodeClearedMask(ForestMap map)
         {
@@ -276,6 +282,14 @@ namespace Mori.ForestSlice
         public int coinGain;
         public int blueprintGain;
         public bool traded;
+    }
+
+    [Serializable]
+    public sealed class FishCodexSaveEntry
+    {
+        public string id;
+        public int count;
+        public int maxWeightKg10; // 精确到 0.1kg 的整数存储，避免浮点序列化精度漂移
     }
 
     public struct OfflineProgressSummary

@@ -305,9 +305,17 @@ namespace Mori.ForestSlice
         GameObject _fishRoot;
         Transform _anglerTr;
         Transform _bobberTr;
+        Transform _bobberRippleTr;
+        SpriteRenderer _bobberRippleSr;
         Transform _fishShadowTr;
         SpriteRenderer _fishShadowSr;
         Transform _leapingFishTr;
+        SpriteRenderer _leapingFishSr;
+        LineRenderer _fishRodOutlineLr;
+        LineRenderer _fishRodLr;
+        LineRenderer _fishLineLr;
+        FishRarity _incomingFishRarity;
+        float _fishReelTension;
         float _leapTimer;
         Vector3 _leapFrom, _leapTo;
         bool _fishingActive;
@@ -2837,7 +2845,7 @@ namespace Mori.ForestSlice
             if (Walkers.Count > 0 && Walkers[0].tr != null) Walkers[0].tr.gameObject.SetActive(false);
 
             Vector2 dg = GetFishingDockGrid();
-            View.Map.ClearRectInstant(Mathf.FloorToInt(dg.x) - 3, Mathf.FloorToInt(dg.y) - 3, Mathf.FloorToInt(dg.x) + 2, Mathf.FloorToInt(dg.y) + 2);
+            View.Map.ClearRectInstant(Mathf.FloorToInt(dg.x) - 3, 0, Mathf.FloorToInt(dg.x) + 3, Mathf.FloorToInt(dg.y) + 2);
             View.Map.RebuildMask();
             View.RefreshEdges(instant: true);
 
@@ -2848,16 +2856,24 @@ namespace Mori.ForestSlice
 
                 _fishPuppet = new ForestHeroPuppet(_fishRoot.transform, "FishingHeroPuppet");
                 _fishPuppet.ApplyPartLoadout(Sim.ActiveLeaderLoadout, autoFallbackToBase: true);
-                _fishPuppet.SetFacing(false);
+                _fishPuppet.SetFacing(true);
                 _anglerTr = _fishPuppet.Root;
 
                 var bobGo = new GameObject("Bobber");
                 bobGo.transform.SetParent(_fishRoot.transform, false);
                 var bsr = bobGo.AddComponent<SpriteRenderer>();
                 bsr.sprite = ForestComicUiSkin.RedDotBadge;
-                bobGo.transform.localScale = new Vector3(0.32f, 0.32f, 1f);
-                bsr.sortingOrder = 6000;
+                bobGo.transform.localScale = new Vector3(0.30f, 0.30f, 1f);
+                bsr.sortingOrder = 6020;
                 _bobberTr = bobGo.transform;
+
+                var ripGo = new GameObject("BobberRipple");
+                ripGo.transform.SetParent(_fishRoot.transform, false);
+                _bobberRippleSr = ripGo.AddComponent<SpriteRenderer>();
+                _bobberRippleSr.sprite = ForestComicUiSkin.WhiteSoftCircle;
+                _bobberRippleSr.color = new Color(0.84f, 0.97f, 1f, 0.55f);
+                _bobberRippleSr.sortingOrder = 5995;
+                _bobberRippleTr = ripGo.transform;
 
                 var fshGo = new GameObject("UnderwaterFish");
                 fshGo.transform.SetParent(_fishRoot.transform, false);
@@ -2870,62 +2886,175 @@ namespace Mori.ForestSlice
 
                 var leapGo = new GameObject("LeapingTrout");
                 leapGo.transform.SetParent(_fishRoot.transform, false);
-                var lsr = leapGo.AddComponent<SpriteRenderer>();
-                lsr.sprite = ForestArt.Get("fx_fish_big", () => ForestPlaceholderArt.Leaf(1));
-                lsr.sortingOrder = 7500;
+                _leapingFishSr = leapGo.AddComponent<SpriteRenderer>();
+                _leapingFishSr.sprite = ForestArt.Get("fx_fish_big", () => ForestPlaceholderArt.Leaf(1));
+                _leapingFishSr.sortingOrder = 7500;
                 leapGo.transform.localScale = new Vector3(0.68f, 0.68f, 1f);
                 _leapingFishTr = leapGo.transform;
+
+                Material lineMat = new Material(Shader.Find("Sprites/Default"));
+                var rodOutGo = new GameObject("FishingRodOutline");
+                rodOutGo.transform.SetParent(_fishRoot.transform, false);
+                _fishRodOutlineLr = rodOutGo.AddComponent<LineRenderer>();
+                _fishRodOutlineLr.sharedMaterial = lineMat;
+                _fishRodOutlineLr.useWorldSpace = false;
+                _fishRodOutlineLr.positionCount = 6;
+                _fishRodOutlineLr.startWidth = 0.066f;
+                _fishRodOutlineLr.endWidth = 0.032f;
+                _fishRodOutlineLr.numCapVertices = 3;
+                _fishRodOutlineLr.sortingOrder = 6095;
+                _fishRodOutlineLr.startColor = new Color(0.11f, 0.09f, 0.07f, 1f);
+                _fishRodOutlineLr.endColor = new Color(0.11f, 0.09f, 0.07f, 1f);
+
+                var rodGo = new GameObject("FishingRod");
+                rodGo.transform.SetParent(_fishRoot.transform, false);
+                _fishRodLr = rodGo.AddComponent<LineRenderer>();
+                _fishRodLr.sharedMaterial = lineMat;
+                _fishRodLr.useWorldSpace = false;
+                _fishRodLr.positionCount = 6;
+                _fishRodLr.startWidth = 0.042f;
+                _fishRodLr.endWidth = 0.016f;
+                _fishRodLr.numCapVertices = 3;
+                _fishRodLr.sortingOrder = 6100;
+                _fishRodLr.startColor = new Color(0.64f, 0.42f, 0.22f, 1f);
+                _fishRodLr.endColor = new Color(0.92f, 0.78f, 0.44f, 1f);
+
+                var lineGo = new GameObject("FishingLine");
+                lineGo.transform.SetParent(_fishRoot.transform, false);
+                _fishLineLr = lineGo.AddComponent<LineRenderer>();
+                _fishLineLr.sharedMaterial = lineMat;
+                _fishLineLr.useWorldSpace = false;
+                _fishLineLr.positionCount = 7;
+                _fishLineLr.startWidth = 0.016f;
+                _fishLineLr.endWidth = 0.014f;
+                _fishLineLr.sortingOrder = 6090;
+                _fishLineLr.startColor = new Color(0.96f, 0.99f, 1f, 0.90f);
+                _fishLineLr.endColor = new Color(0.84f, 0.97f, 1f, 0.78f);
             }
 
             _fishRoot.SetActive(true);
             Vector3 dockPos = ForestSliceView.Iso(dg.x, dg.y);
-            _fishPuppet.SyncWorldPos(dockPos + new Vector3(-0.08f, 0.12f, 0f), null, sortingBias: 30);
+            _fishPuppet.SetFacing(true);
+            _fishPuppet.SyncWorldPos(dockPos + new Vector3(0.02f, -0.02f, 0f), null, sortingBias: 30);
             _fishPuppet.SetMode(HeroAnimMode.Idle);
             _fishPuppet.Tick(0.02f);
             _bobberTr.gameObject.SetActive(false);
+            if (_bobberRippleTr != null) _bobberRippleTr.gameObject.SetActive(false);
             _fishShadowTr.gameObject.SetActive(false);
             _leapingFishTr.gameObject.SetActive(false);
+            if (_fishLineLr != null) _fishLineLr.enabled = false;
+            UpdateFishingRodAndLine(0f);
         }
 
-        public void CastFishingBobber()
+        Vector3 GetFishingBobberRiverPos()
+        {
+            Vector2 dg = GetFishingDockGrid();
+            float bobGx = dg.x - 0.15f;
+            float bobGy = ForestMap.RiverCenterSum(bobGx) - bobGx;
+            return ForestSliceView.Iso(bobGx, bobGy);
+        }
+
+        public void CastFishingBobber(FishRarity incomingRarity = FishRarity.Common)
         {
             FishBobberInWater = true;
             FishBitingNow = false;
+            _incomingFishRarity = incomingRarity;
+            _fishReelTension = 0f;
             _fishAnimTime = 0f;
-            Vector2 dg = GetFishingDockGrid();
+            Vector3 bobPos = GetFishingBobberRiverPos();
             if (_bobberTr != null)
             {
                 _bobberTr.gameObject.SetActive(true);
-                _bobberTr.localPosition = ForestSliceView.Iso(dg.x - 0.85f, dg.y - 0.80f);
+                _bobberTr.localPosition = bobPos;
+            }
+            if (_bobberRippleTr != null)
+            {
+                _bobberRippleTr.gameObject.SetActive(true);
+                _bobberRippleTr.localPosition = bobPos;
             }
             if (_fishShadowTr != null)
             {
                 _fishShadowTr.gameObject.SetActive(true);
-                _fishShadowTr.localPosition = ForestSliceView.Iso(dg.x - 1.65f, dg.y - 1.25f);
+                _fishShadowTr.localPosition = bobPos + new Vector3(-0.65f, -0.18f, 0f);
+                float sc = incomingRarity == FishRarity.Legendary ? 1.05f
+                    : (incomingRarity == FishRarity.Epic ? 0.88f
+                    : (incomingRarity == FishRarity.Rare ? 0.72f : 0.55f));
+                _fishShadowTr.localScale = new Vector3(sc, sc * 0.76f, 1f);
+                _fishShadowSr.color = incomingRarity == FishRarity.Legendary ? new Color(0.95f, 0.72f, 0.15f, 0.58f)
+                    : (incomingRarity == FishRarity.Epic ? new Color(0.62f, 0.28f, 0.90f, 0.55f)
+                    : (incomingRarity == FishRarity.Rare ? new Color(0.18f, 0.58f, 0.92f, 0.56f)
+                    : new Color(0.06f, 0.14f, 0.22f, 0.62f)));
             }
+            if (_fishLineLr != null) _fishLineLr.enabled = true;
+            UpdateFishingRodAndLine(0f);
         }
 
-        public void SetFishBitingState(bool biting)
+        public void SetFishBitingState(bool biting, float tension01 = 0f)
         {
             FishBitingNow = biting;
+            _fishReelTension = Mathf.Clamp01(tension01);
             if (biting && _bobberTr != null)
-                View.BurstChips(_bobberTr.position, 8);
+                View.BurstChips(_bobberTr.position, _incomingFishRarity >= FishRarity.Epic ? 14 : 8);
         }
 
-        public void PlayCatchFishLeap()
+        public void UpdateFishReelTension(float tension01)
+        {
+            _fishReelTension = Mathf.Clamp01(tension01);
+        }
+
+        public void PlayCatchFishLeap(Sprite caughtSprite = null, FishRarity rarity = FishRarity.Common)
         {
             FishBobberInWater = false;
             FishBitingNow = false;
+            _fishReelTension = 0f;
             if (_bobberTr != null) _bobberTr.gameObject.SetActive(false);
+            if (_bobberRippleTr != null) _bobberRippleTr.gameObject.SetActive(false);
             if (_fishShadowTr != null) _fishShadowTr.gameObject.SetActive(false);
+            if (_fishLineLr != null) _fishLineLr.enabled = false;
             if (_leapingFishTr != null && _anglerTr != null)
             {
-                Vector2 dg = GetFishingDockGrid();
-                _leapFrom = ForestSliceView.Iso(dg.x - 0.85f, dg.y - 0.80f);
-                _leapTo = _anglerTr.localPosition + new Vector3(0.05f, 0.35f, 0f);
+                if (_leapingFishSr != null)
+                    _leapingFishSr.sprite = caughtSprite != null ? caughtSprite : ForestArt.Get("fx_fish_big", () => ForestPlaceholderArt.Leaf(1));
+                float sc = rarity == FishRarity.Legendary ? 1.15f : (rarity == FishRarity.Epic ? 0.98f : (rarity == FishRarity.Rare ? 0.85f : 0.68f));
+                _leapingFishTr.localScale = new Vector3(sc, sc, 1f);
+                _leapFrom = GetFishingBobberRiverPos();
+                _leapTo = _anglerTr.localPosition + new Vector3(0.08f, 0.34f, 0f);
                 _leapTimer = 0.55f;
                 _leapingFishTr.gameObject.SetActive(true);
-                View.BurstChips(_leapFrom, 14);
+                View.BurstChips(_leapFrom, rarity >= FishRarity.Rare ? 20 : 14);
+            }
+        }
+
+        void UpdateFishingRodAndLine(float dt)
+        {
+            if (_fishRodLr == null || _anglerTr == null) return;
+            // 竿柄握在阿澈右手，竿身朝右下方清溪水面优雅弯伸
+            Vector3 handPos = _anglerTr.localPosition + new Vector3(0.14f, 0.28f, 0f);
+            float bend = FishBitingNow
+                ? (0.28f + _fishReelTension * 0.44f + Mathf.Sin(_fishAnimTime * 24f) * 0.06f)
+                : (FishBobberInWater ? 0.10f + Mathf.Sin(_fishAnimTime * 3.2f) * 0.02f : 0.04f);
+
+            Vector3 rodTip = handPos + new Vector3(0.68f, 0.28f - bend * 0.48f, 0f);
+            for (int i = 0; i < 6; i++)
+            {
+                float t = i / 5f;
+                Vector3 p = Vector3.Lerp(handPos, rodTip, t);
+                p.y += Mathf.Sin(t * Mathf.PI) * (0.12f + bend * 0.14f) - t * t * bend * 0.20f;
+                _fishRodLr.SetPosition(i, p);
+                if (_fishRodOutlineLr != null) _fishRodOutlineLr.SetPosition(i, p);
+            }
+
+            if (_fishLineLr != null && _fishLineLr.enabled && _bobberTr != null && _bobberTr.gameObject.activeSelf)
+            {
+                Vector3 bobPos = _bobberTr.localPosition;
+                float sag = FishBitingNow ? 0.02f : 0.14f;
+                for (int i = 0; i < 7; i++)
+                {
+                    float t = i / 6f;
+                    Vector3 p = Vector3.Lerp(rodTip, bobPos, t);
+                    p.y -= Mathf.Sin(t * Mathf.PI) * sag;
+                    _fishLineLr.SetPosition(i, p);
+                }
             }
         }
 
@@ -3471,17 +3600,37 @@ namespace Mori.ForestSlice
                 }
                 if (FishBobberInWater && _bobberTr != null)
                 {
-                    Vector2 dg = GetFishingDockGrid();
-                    Vector3 baseBob = ForestSliceView.Iso(dg.x - 0.85f, dg.y - 0.80f);
+                    Vector3 baseBob = GetFishingBobberRiverPos();
                     float dip = FishBitingNow ? Mathf.Sin(_fishAnimTime * 22f) * 0.08f - 0.05f : Mathf.Sin(_fishAnimTime * 4f) * 0.025f;
                     _bobberTr.localPosition = baseBob + new Vector3(0f, dip, 0f);
 
+                    if (_bobberRippleTr != null && _bobberRippleTr.gameObject.activeSelf)
+                    {
+                        float speed = FishBitingNow ? 2.4f : 0.85f;
+                        float phase = Mathf.Repeat(_fishAnimTime * speed, 1f);
+                        float maxSc = FishBitingNow
+                            ? (_incomingFishRarity >= FishRarity.Epic ? 1.45f : 1.05f)
+                            : 0.65f;
+                        float rSc = Mathf.Lerp(0.24f, maxSc, phase);
+                        _bobberRippleTr.localPosition = baseBob;
+                        _bobberRippleTr.localScale = new Vector3(rSc, rSc * 0.56f, 1f);
+                        Color rc = _incomingFishRarity == FishRarity.Legendary ? new Color(1f, 0.88f, 0.32f, 1f)
+                            : (_incomingFishRarity == FishRarity.Epic ? new Color(0.84f, 0.56f, 1f, 1f)
+                            : (_incomingFishRarity == FishRarity.Rare ? new Color(0.45f, 0.88f, 1f, 1f)
+                            : new Color(0.88f, 0.98f, 1f, 1f)));
+                        rc.a = (1f - phase) * (FishBitingNow ? 0.72f : 0.42f);
+                        _bobberRippleSr.color = rc;
+                    }
+
                     if (_fishShadowTr != null && _fishShadowTr.gameObject.activeSelf)
                     {
-                        Vector3 target = FishBitingNow ? baseBob + new Vector3(-0.08f, -0.04f, 0f) : ForestSliceView.Iso(dg.x - 1.35f + Mathf.Sin(_fishAnimTime * 1.8f) * 0.35f, dg.y - 1.0f);
+                        Vector3 target = FishBitingNow
+                            ? baseBob + new Vector3(-0.08f, -0.04f, 0f)
+                            : baseBob + new Vector3(-0.35f + Mathf.Sin(_fishAnimTime * 1.8f) * 0.28f, -0.14f + Mathf.Cos(_fishAnimTime * 1.4f) * 0.08f, 0f);
                         _fishShadowTr.localPosition = Vector3.Lerp(_fishShadowTr.localPosition, target, dt * 4.5f);
                     }
                 }
+                UpdateFishingRodAndLine(dt);
                 if (_leapTimer > 0f && _leapingFishTr != null)
                 {
                     _leapTimer = Mathf.Max(0f, _leapTimer - dt);

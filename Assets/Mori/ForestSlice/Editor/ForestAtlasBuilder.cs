@@ -112,7 +112,7 @@ namespace Mori.ForestSlice.Editor
                          || fileName.StartsWith("dock_") || fileName.StartsWith("orb_")
                          || fileName.StartsWith("rec_") || fileName == "btn_back_red.png"
                          || fileName.StartsWith("bust_") || fileName.StartsWith("mod_")
-                         || fileName.StartsWith("truck_"))
+                         || fileName.StartsWith("truck_") || fileName.StartsWith("fish_"))
                     uiIcons.Add(sp);
                 else if (fileName.StartsWith("vfx_") || fileName.StartsWith("proj_"))
                     combatVfx.Add(sp);

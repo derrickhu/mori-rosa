@@ -211,7 +211,8 @@ namespace Mori.ForestSlice.EditorTools
             if (key.StartsWith("uikit_")) return true;
             if (key.StartsWith("ww_") || key.StartsWith("ico_") || key.StartsWith("dock_")
                 || key.StartsWith("orb_") || key.StartsWith("rec_") || key == "btn_back_red"
-                || key.StartsWith("bust_") || key.StartsWith("mod_") || key.StartsWith("truck_"))
+                || key.StartsWith("bust_") || key.StartsWith("mod_") || key.StartsWith("truck_")
+                || key.StartsWith("fish_"))
                 return true;
             if (key.StartsWith("vfx_") || key.StartsWith("proj_"))
                 return true;
@@ -245,7 +246,7 @@ namespace Mori.ForestSlice.EditorTools
 
         static Vector2 PivotFor(string key)
         {
-            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") ||
+            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("fish_") ||
                 key.StartsWith("dock_") || key.StartsWith("btn_") ||
                 key.StartsWith("rec_") || key.StartsWith("bust_") || key.StartsWith("fullbody_") || key.StartsWith("fx_") ||
                 key.StartsWith("proj_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_") ||

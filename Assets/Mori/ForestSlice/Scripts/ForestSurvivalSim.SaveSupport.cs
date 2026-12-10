@@ -111,6 +111,10 @@ namespace Mori.ForestSlice
             MedsCraftedTotal = 0;
             ScrapSalvagedTotal = 0;
             FishCaughtTotal = 0;
+            FishRodLevel = 1;
+            FishCodexClaimedMilestones = 0;
+            FishManualPityCounter = 0;
+            CaughtFishRecords.Clear();
             FarmHarvestedTotal = 0;
             RanchCollectedTotal = 0;
             CompostUsedTotal = 0;
@@ -214,7 +218,24 @@ namespace Mori.ForestSlice
                 selectedTruckPaint = (int)SelectedTruckPaint,
                 coDriverHeroId = CoDriverHeroId ?? "",
                 maxClearedCityZone = MaxClearedCityZone,
+
+                fishRodLevel = FishRodLevel,
+                fishCodexClaimedMilestones = FishCodexClaimedMilestones,
+                fishManualPityCounter = FishManualPityCounter,
             };
+
+            foreach (var kv in CaughtFishRecords)
+            {
+                if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null && kv.Value.count > 0)
+                {
+                    d.caughtFishEntries.Add(new FishCodexSaveEntry
+                    {
+                        id = kv.Key,
+                        count = kv.Value.count,
+                        maxWeightKg10 = Mathf.Max(1, Mathf.RoundToInt(kv.Value.maxWeightKg * 10f)),
+                    });
+                }
+            }
 
             foreach (string flag in _storyFlags) d.storyFlags.Add(flag);
             foreach (SurvRes rr in _revealedRes) d.revealedRes.Add((int)rr);
@@ -430,6 +451,23 @@ namespace Mori.ForestSlice
             MedsCraftedTotal = Mathf.Max(0, d.medsCraftedTotal);
             ScrapSalvagedTotal = Mathf.Max(0, d.scrapSalvagedTotal);
             FishCaughtTotal = Mathf.Max(0, d.fishCaughtTotal);
+            FishRodLevel = Mathf.Clamp(d.fishRodLevel <= 0 ? 1 : d.fishRodLevel, 1, MaxFishRodLevel);
+            FishCodexClaimedMilestones = Mathf.Clamp(d.fishCodexClaimedMilestones, 0, FishMilestones.Length);
+            FishManualPityCounter = Mathf.Clamp(d.fishManualPityCounter, 0, ManualRareSoftPityLimit);
+            CaughtFishRecords.Clear();
+            if (d.caughtFishEntries != null)
+            {
+                for (int i = 0; i < d.caughtFishEntries.Count; i++)
+                {
+                    var fe = d.caughtFishEntries[i];
+                    if (fe == null || string.IsNullOrEmpty(fe.id) || fe.count <= 0) continue;
+                    CaughtFishRecords[fe.id] = new FishCatchRecord
+                    {
+                        count = fe.count,
+                        maxWeightKg = Mathf.Max(0.1f, fe.maxWeightKg10 / 10f),
+                    };
+                }
+            }
             FarmHarvestedTotal = Mathf.Max(0, d.farmHarvestedTotal);
             RanchCollectedTotal = Mathf.Max(0, d.ranchCollectedTotal);
             CompostUsedTotal = Mathf.Max(0, d.compostUsedTotal);
@@ -1009,6 +1047,9 @@ namespace Mori.ForestSlice
                 h = h * 31 + PlanksCraftedTotal + NailsCraftedTotal + RationsCookedTotal + ClothesCraftedTotal +
                     MedsCraftedTotal + FishCaughtTotal + FarmHarvestedTotal + RanchCollectedTotal +
                     OrdersCompletedTotal + CaravanTradesTotal + CityRunsCompleted;
+                h = h * 31 + FishRodLevel * 17 + FishCodexClaimedMilestones * 31 + FishManualPityCounter * 7 + CaughtFishRecords.Count * 13;
+                foreach (var kv in CaughtFishRecords)
+                    if (kv.Value != null) h = h * 31 + kv.Value.count * 5 + Mathf.RoundToInt(kv.Value.maxWeightKg * 10f);
 
                 return h;
             }
