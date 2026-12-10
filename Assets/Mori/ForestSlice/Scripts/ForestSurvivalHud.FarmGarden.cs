@@ -30,16 +30,42 @@ namespace Mori.ForestSlice
             public int index;
             public Vector2 localCenter;
             public RectTransform rootRt;
+            public Image shadowImg;
             public Image bedImg;
+            public Image sproutImg;
+            public RectTransform sproutRt;
+            public Image midGrowImg;
+            public RectTransform midGrowRt;
             public Image cropImg;
             public RectTransform cropRt;
             public Image pollGlowImg;
+            public Image sparkleImg;
+            public RectTransform sparkleRt;
+            // 以下处于顶层 PlotHudLayer，永不被前景木框遮挡！
             public GameObject timerRoot;
             public Image timerFill;
             public GameObject lockBadgeRoot;
             public TextMeshProUGUI lockBadgeTxt;
-            public GameObject ripeBadgeRoot;
+            public GameObject ripePinRoot;
+            public RectTransform ripePinRt;
+            public Image ripePinIcon;
             public float bounceTimer;
+            public float splashPulse;
+        }
+
+        sealed class FarmVfxParticle
+        {
+            public RectTransform rt;
+            public Image img;
+            public Vector2 pos;
+            public Vector2 vel;
+            public Vector2 target;
+            public bool homing;
+            public float gravity;
+            public float timer;
+            public float duration;
+            public float spinSpeed;
+            public float baseScale;
         }
 
         sealed class FarmFloatPop
@@ -94,14 +120,36 @@ namespace Mori.ForestSlice
         CropSeedKind _lastFarmSeedKind = CropSeedKind.Veggie;
 
         RectTransform _farmFieldRt;
+        RectTransform _farmPlotHudLayer;
+        RectTransform _farmVfxLayer;
         readonly FarmPlotUiCell[] _gardenPlots = new FarmPlotUiCell[ForestSurvivalSim.MaxFarmPlots];
         readonly HashSet<int> _swipedPlotsThisStroke = new HashSet<int>();
         int _swipeHarvestCombo;
         bool _hasPendingFloraReveal;
         FarmHarvestOutcome _pendingFloraReveal;
         bool _strokeDragging;
-        RectTransform _swipeTrailDotRt;
-        Image _swipeTrailDotImg;
+        float _manualIdleGuardTimer;
+
+        // 活跃动态农具跟随光标（镰刀挥割 / 水壶浇灌 / 麻袋播撒）+ 8 点顺滑拖尾
+        RectTransform _toolCursorRt;
+        Image _toolCursorImg;
+        float _toolCursorVisibleTimer;
+        float _toolCursorSwingClock;
+        int _toolCursorKind; // 0=sickle, 1=watercan, 2=seedbag
+        readonly RectTransform[] _swipeRibbonRts = new RectTransform[8];
+        readonly Image[] _swipeRibbonImgs = new Image[8];
+        readonly float[] _swipeRibbonAges = new float[8];
+        int _swipeRibbonHead;
+
+        // 营地同款 4 帧手绘农夫动画角色（立于左上木栈道，互动时同步挥锄助威！）
+        Image _farmerImg;
+        RectTransform _farmerRt;
+        Sprite[] _farmerFrames;
+        float _farmerActionTimer;
+        float _farmerFrameClock;
+
+        // 24 槽零 GC 物理特效粒子池（水花、种粒、丰收飞果、金星）
+        readonly List<FarmVfxParticle> _farmVfxPool = new List<FarmVfxParticle>(24);
 
         // 田间金蜂授粉事件
         int _beePlotIndex = -1;
@@ -120,6 +168,7 @@ namespace Mori.ForestSlice
         GameObject _gdExpandBtnRoot;
         TextMeshProUGUI _gdExpandBtnTxt;
         readonly Image[] _gdToolBgs = new Image[5];
+        readonly RectTransform[] _gdToolRts = new RectTransform[5];
         readonly TextMeshProUGUI[] _gdToolCntTxts = new TextMeshProUGUI[5];
         readonly GameObject[] _gdToolSelectRings = new GameObject[5];
         GameObject _gdUpgradeDot, _gdCodexDot;
@@ -195,19 +244,23 @@ namespace Mori.ForestSlice
             _gdModeHintTxt = ForestUiWidgets.MakeText("HintTxt", hintPill.transform, "单指滑扫播种收割 · 变异率翻倍 · 图鉴 0/20", 15, new Color32(236, 255, 240, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-12f, 0f), outline: false);
 
-            // 右上音频钮 + 扩田快捷徽标（避让右上微信胶囊）
+            // 右上音频钮 + 扩田快捷徽标（严格采用 top-right pivot (1,1) 并额外留足微信胶囊下方 34px 安全净空！）
+            float rightSafeTopY = -(_capsuleClearPad + 34f);
             AttachCompactAudioButton(_farmGardenStage.transform, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-18f, -(_capsuleClearPad + 16f)), new Vector2(58f, 54f), showSubLabel: false);
+                new Vector2(-18f, rightSafeTopY), new Vector2(58f, 54f), showSubLabel: false);
 
             Button expandBtn = ForestUiWidgets.MakeJellyButton("BtnExpandFarm", _farmGardenStage.transform, ForestComicUiSkin.BtnGreen, "扩建良田", 17,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-84f, -(_capsuleClearPad + 18f)), new Vector2(126f, 48f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-84f, rightSafeTopY - 3f), new Vector2(130f, 48f),
                 OnGardenExpandFarmClicked, out _gdExpandBtnTxt);
+            var expRt = expandBtn.GetComponent<RectTransform>();
+            expRt.pivot = new Vector2(1f, 1f);
+            expRt.anchoredPosition = new Vector2(-84f, rightSafeTopY - 3f);
             _gdExpandBtnRoot = expandBtn.gameObject;
 
-            // 3. 中央 3×3 真实等距立体田地交互区（全区支持一指滑扫 + 精准菱形命中）
-            _farmFieldRt = ForestUiWidgets.MakeRect("FarmField3x3", _farmGardenStage.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, 44f), new Vector2(740f, 560f));
+            // 3. 中央 3×3 真实等距立体田地交互区（锚定在底图木栈道庭院正中央 0.422 处，全分辨率与木栈道严丝合缝！）
+            _farmFieldRt = ForestUiWidgets.MakeRect("FarmField3x3", bgImg.transform,
+                new Vector2(0.5f, 0.422f), new Vector2(0.5f, 0.422f), new Vector2(0.5f, 0.422f),
+                Vector2.zero, new Vector2(750f, 560f));
             var padImg = _farmFieldRt.gameObject.AddComponent<Image>();
             padImg.color = new Color(1f, 1f, 1f, 0.002f);
             padImg.raycastTarget = true;
@@ -215,54 +268,105 @@ namespace Mori.ForestSlice
             swipePad.OnStrokePoint = HandleFarmFieldStrokePoint;
             swipePad.OnStrokeEnd = HandleFarmFieldStrokeEnd;
 
-            // 按等距深度 (r + c) 从后往前创建 9 块立体木框田地，带舒展草地走道间距与清晰透视层次！
+            // 3a. 营地原版粗墨线农夫立于左上木栈道上（零额外显存，100% 复用 anim_work_farming 四帧！）
+            LoadCampFarmerFrames();
+            if (_farmerFrames != null && _farmerFrames.Length > 0)
+            {
+                Image farmerShadow = ForestUiWidgets.MakeIcon("FarmerShadow", _farmFieldRt, ForestComicUiSkin.WhiteSoftCircle,
+                    new Vector2(-232f, 152f), new Vector2(76f, 24f));
+                farmerShadow.color = new Color(0.08f, 0.12f, 0.05f, 0.34f);
+                farmerShadow.raycastTarget = false;
+
+                _farmerImg = ForestUiWidgets.MakeIcon("GardenFarmer", _farmFieldRt, _farmerFrames[0],
+                    new Vector2(-232f, 202f), new Vector2(148f, 148f));
+                _farmerImg.raycastTarget = false;
+                _farmerRt = _farmerImg.rectTransform;
+            }
+
+            // 3b. 独立三层渲染：Bed+LivingPlants 层 -> 永不遮挡的 PlotHudOverlay 层 -> 顶部交互特效层
+            RectTransform bedsLayer = ForestUiWidgets.Stretch("BedsAndPlantsLayer", _farmFieldRt);
+            _farmPlotHudLayer = ForestUiWidgets.Stretch("PlotHudOverlayLayer", _farmFieldRt);
+            _farmVfxLayer = ForestUiWidgets.Stretch("FarmVfxOverlayLayer", _farmFieldRt);
+
+            // 按等距深度 (r + c) 从后往前创建 9 块带落地投影的粗墨线立体耕地 + 3 阶段分品类活体植物！
             int[] drawOrder = { 0, 1, 3, 2, 4, 6, 5, 7, 8 };
             for (int d = 0; d < drawOrder.Length; d++)
             {
                 int idx = drawOrder[d];
                 int r = idx / 3;
                 int c = idx % 3;
-                // 舒展大气的 3×3 等距菱形排布（横向步距 124px，纵向步距 66px -> 精准 2:1 透视 + 6px 草道）
                 float px = (c - r) * 124f;
                 float py = (2 - (r + c)) * 66f + 6f;
+                float flipX = ((idx % 2) == 1) ? -1f : 1f; // 错落镜像，彻底消除重复贴图呆板感！
 
-                RectTransform cellRt = ForestUiWidgets.MakeRect("Plot_" + idx, _farmFieldRt,
+                RectTransform cellRt = ForestUiWidgets.MakeRect("Plot_" + idx, bedsLayer,
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(px, py), new Vector2(228f, 228f));
+                    new Vector2(px, py), new Vector2(230f, 230f));
 
-                // 授粉/丰产柔和金光底层环
+                // 落地接触阴影（让立体木框牢牢咬合在庭院草地上，告别漂浮贴纸感！）
+                Image shadowImg = ForestUiWidgets.MakeIcon("GroundShadow", cellRt, ForestComicUiSkin.WhiteSoftCircle,
+                    new Vector2(0f, -15f), new Vector2(232f, 124f));
+                shadowImg.color = new Color(0.06f, 0.14f, 0.05f, 0.36f);
+                shadowImg.raycastTarget = false;
+
+                // 授粉/堆肥柔和金光底层环
                 Image pollGlow = ForestUiWidgets.MakeIcon("PollGlow", cellRt, ForestComicUiSkin.WhiteSoftCircle,
-                    new Vector2(0f, -6f), new Vector2(200f, 118f));
+                    new Vector2(0f, -4f), new Vector2(210f, 120f));
                 pollGlow.color = new Color(1f, 0.88f, 0.25f, 0.52f);
                 pollGlow.raycastTarget = false;
                 pollGlow.gameObject.SetActive(false);
 
                 Image bedImg = ForestUiWidgets.MakeIcon("Bed", cellRt, ForestComicUiSkin.GetArt("farm_plot_dry"),
-                    Vector2.zero, new Vector2(222f, 222f));
+                    Vector2.zero, new Vector2(224f, 224f));
                 bedImg.raycastTarget = false;
 
+                // 阶段 1：破土嫩芽（0%~35%）
+                Image sproutImg = ForestUiWidgets.MakeIcon("Sprouts", cellRt, ForestComicUiSkin.GetArt("farm_sprouts_row"),
+                    new Vector2(0f, 20f), new Vector2(156f, 156f));
+                sproutImg.raycastTarget = false;
+                sproutImg.rectTransform.localScale = new Vector3(flipX, 1f, 1f);
+                sproutImg.gameObject.SetActive(false);
+
+                // 阶段 2：4 品类独立中段枝叶（28%~99%）
+                Image midGrowImg = ForestUiWidgets.MakeIcon("MidGrow", cellRt, ForestComicUiSkin.GetArt("farm_grow_veggie"),
+                    new Vector2(0f, 26f), new Vector2(186f, 186f));
+                midGrowImg.raycastTarget = false;
+                midGrowImg.rectTransform.localScale = new Vector3(flipX, 1f, 1f);
+                midGrowImg.gameObject.SetActive(false);
+
+                // 阶段 3/4：结实膨大与满仓丰收果丛（72%~100%）
                 Image cropImg = ForestUiWidgets.MakeIcon("Crop", cellRt, ForestComicUiSkin.GetArt("farm_crop_veggie"),
-                    new Vector2(0f, 24f), new Vector2(180f, 180f));
+                    new Vector2(0f, 28f), new Vector2(196f, 196f));
                 cropImg.raycastTarget = false;
+                cropImg.rectTransform.localScale = new Vector3(flipX, 1f, 1f);
                 cropImg.gameObject.SetActive(false);
 
-                // 生长中紧凑同心圆角小进度条
-                Image tTrack = ForestUiWidgets.MakeRoundedProgressBar("GrowBar", cellRt,
+                // 成熟/授粉晴日闪烁光星
+                Image sparkleImg = ForestUiWidgets.MakeIcon("Sparkle", cellRt, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.WhiteSoftCircle),
+                    new Vector2(38f, 54f), new Vector2(28f, 28f));
+                sparkleImg.color = new Color(1f, 0.96f, 0.65f, 0.90f);
+                sparkleImg.raycastTarget = false;
+                sparkleImg.gameObject.SetActive(false);
+
+                // --- 以下均挂在 _farmPlotHudLayer（全田块最上层，绝不被前排木框挡住一半！） ---
+                Image tTrack = ForestUiWidgets.MakeRoundedProgressBar("GrowBar_" + idx, _farmPlotHudLayer,
                     new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2(0f, -48f), new Vector2(98f, 15f), new Color32(46, 204, 113, 255), out Image tFill, innerPad: 2f);
+                    new Vector2(px, py - 52f), new Vector2(90f, 14f), new Color32(46, 204, 113, 255), out Image tFill, innerPad: 2f);
                 tTrack.gameObject.SetActive(false);
 
-                // 成熟可割亮暖黄漫画徽标（告别深底乘法发暗，在鲜绿作物上明快跳脱！）
-                Image ripeBadge = ForestUiWidgets.MakeSlicedImage("RipeBadge", cellRt, ForestComicUiSkin.HudRewardTagFlat, Color.white,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 70f), new Vector2(68f, 26f), false);
-                TextMeshProUGUI ripeTxt = ForestUiWidgets.MakeText("RTxt", ripeBadge.transform, "可割", 16, ForestComicUiSkin.InkDark, TextAnchor.MiddleCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
-                ripeBadge.gameObject.SetActive(false);
+                // 水世界/主营地同款明黄水滴收获定位针 + 作物实图图标（100% 统一画风，一眼可收！）
+                Image ripePin = ForestUiWidgets.MakeIcon("RipePin_" + idx, _farmPlotHudLayer,
+                    ForestComicUiSkin.HarvestPinGold, new Vector2(px, py + 76f), new Vector2(62f, 70f));
+                ripePin.raycastTarget = false;
+                Image ripePinIco = ForestUiWidgets.MakeIcon("PinIco", ripePin.transform, ForestComicUiSkin.ResIcon(SurvRes.Veggie),
+                    new Vector2(0f, 7f), new Vector2(36f, 36f));
+                ripePinIco.raycastTarget = false;
+                ripePin.gameObject.SetActive(false);
 
-                // 未解锁荒地清晰深墨木牌提示
-                Image lockBadge = ForestUiWidgets.MakeSlicedImage("LockBadge", cellRt, ForestComicUiSkin.SlimDarkPill, new Color(1f, 1f, 1f, 0.92f),
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f), new Vector2(92f, 26f), false);
-                TextMeshProUGUI lockTxt = ForestUiWidgets.MakeText("LTxt", lockBadge.transform, "Lv.2开", 15, new Color32(255, 232, 146, 255), TextAnchor.MiddleCenter,
+                // 未解锁荒地木牌提示
+                Image lockBadge = ForestUiWidgets.MakeSlicedImage("LockBadge_" + idx, _farmPlotHudLayer, ForestComicUiSkin.SlimDarkPill, new Color(0.24f, 0.19f, 0.14f, 0.88f),
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(px, py - 6f), new Vector2(88f, 26f), false);
+                TextMeshProUGUI lockTxt = ForestUiWidgets.MakeText("LTxt", lockBadge.transform, "农田Lv.2", 14, new Color32(255, 236, 168, 255), TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
                 ForestUiWidgets.SetCrispButtonStyle(lockTxt);
                 lockBadge.gameObject.SetActive(false);
@@ -272,40 +376,72 @@ namespace Mori.ForestSlice
                     index = idx,
                     localCenter = new Vector2(px, py),
                     rootRt = cellRt,
+                    shadowImg = shadowImg,
                     bedImg = bedImg,
+                    sproutImg = sproutImg,
+                    sproutRt = sproutImg.rectTransform,
+                    midGrowImg = midGrowImg,
+                    midGrowRt = midGrowImg.rectTransform,
                     cropImg = cropImg,
                     cropRt = cropImg.rectTransform,
                     pollGlowImg = pollGlow,
+                    sparkleImg = sparkleImg,
+                    sparkleRt = sparkleImg.rectTransform,
                     timerRoot = tTrack.gameObject,
                     timerFill = tFill,
                     lockBadgeRoot = lockBadge.gameObject,
                     lockBadgeTxt = lockTxt,
-                    ripeBadgeRoot = ripeBadge.gameObject,
+                    ripePinRoot = ripePin.gameObject,
+                    ripePinRt = ripePin.rectTransform,
+                    ripePinIcon = ripePinIco,
                 };
             }
 
-            // 田间金蜂授粉事件精灵（置于田块之上）
-            _beeImg = ForestUiWidgets.MakeIcon("FieldGoldenBee", _farmFieldRt,
+            // 田间金蜂授粉事件精灵（置于 _farmPlotHudLayer 最上层）
+            _beeImg = ForestUiWidgets.MakeIcon("FieldGoldenBee", _farmPlotHudLayer,
                 ForestComicUiSkin.GetArt("ico_farm_bee", ForestComicUiSkin.RedDotBadge),
                 Vector2.zero, new Vector2(78f, 78f));
             _beeImg.raycastTarget = false;
             _beeRt = _beeImg.rectTransform;
             _beeImg.gameObject.SetActive(false);
 
-            // 滑扫光点反馈
-            _swipeTrailDotImg = ForestUiWidgets.MakeIcon("SwipeTrailDot", _farmFieldRt, ForestComicUiSkin.WhiteSoftCircle,
-                Vector2.zero, new Vector2(56f, 56f));
-            _swipeTrailDotImg.color = new Color(1f, 0.96f, 0.65f, 0.65f);
-            _swipeTrailDotImg.raycastTarget = false;
-            _swipeTrailDotRt = _swipeTrailDotImg.rectTransform;
-            _swipeTrailDotImg.gameObject.SetActive(false);
+            // 8 点金色漫画滑扫弧光拖尾
+            for (int i = 0; i < _swipeRibbonRts.Length; i++)
+            {
+                Image dot = ForestUiWidgets.MakeIcon("SwipeRibbon_" + i, _farmVfxLayer, ForestComicUiSkin.WhiteSoftCircle,
+                    Vector2.zero, new Vector2(36f, 36f));
+                dot.color = new Color(1f, 0.96f, 0.68f, 0f);
+                dot.raycastTarget = false;
+                dot.gameObject.SetActive(false);
+                _swipeRibbonImgs[i] = dot;
+                _swipeRibbonRts[i] = dot.rectTransform;
+            }
+
+            // 24 槽零 GC 物理特效粒子（水花滴 / 撒种粒 / 飞果 / 金星）
+            _farmVfxPool.Clear();
+            for (int i = 0; i < 24; i++)
+            {
+                Image pi = ForestUiWidgets.MakeIcon("FarmVfx_" + i, _farmVfxLayer, ForestComicUiSkin.WhiteSoftCircle,
+                    Vector2.zero, new Vector2(32f, 32f));
+                pi.raycastTarget = false;
+                pi.gameObject.SetActive(false);
+                _farmVfxPool.Add(new FarmVfxParticle { rt = pi.rectTransform, img = pi });
+            }
+
+            // 手绘跟随农具光标（镰刀挥割 / 水壶倾倒 / 种子袋播撒）
+            _toolCursorImg = ForestUiWidgets.MakeIcon("ActiveToolCursor", _farmVfxLayer,
+                ForestComicUiSkin.GetArt("ico_farm_sickle", ForestComicUiSkin.WhiteSoftCircle),
+                Vector2.zero, new Vector2(96f, 96f));
+            _toolCursorImg.raycastTarget = false;
+            _toolCursorRt = _toolCursorImg.rectTransform;
+            _toolCursorImg.gameObject.SetActive(false);
 
             // 预建 10 个零 GC 田间飘字槽
             _farmFloatPool.Clear();
             for (int i = 0; i < 10; i++)
             {
-                TextMeshProUGUI ft = ForestUiWidgets.MakeText("FarmPop_" + i, _farmFieldRt, "", 22, Color.white, TextAnchor.MiddleCenter,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(260f, 36f), outline: true);
+                TextMeshProUGUI ft = ForestUiWidgets.MakeText("FarmPop_" + i, _farmVfxLayer, "", 22, Color.white, TextAnchor.MiddleCenter,
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(280f, 38f), outline: true);
                 ft.gameObject.SetActive(false);
                 _farmFloatPool.Add(new FarmFloatPop { rt = ft.rectTransform, txt = ft });
             }
@@ -338,6 +474,7 @@ namespace Mori.ForestSlice
                 tBtn.onClick.AddListener(() => SelectFarmGardenTool((FarmGardenTool)tIdx));
                 ForestUiWidgets.AttachButtonFeedback(tBtn, GameSfx.UiClick, haptic: false);
                 _gdToolBgs[i] = slotBg;
+                _gdToolRts[i] = slotBg.rectTransform;
 
                 ForestUiWidgets.MakeIcon("Ico", slotBg.transform, ForestComicUiSkin.ResIcon(tRes[i]),
                     new Vector2(0f, 15f), new Vector2(48f, 48f));
@@ -940,6 +1077,187 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 进入/退出山林田园舞台 & 一指滑扫交互
         // =====================================================================
+        void LoadCampFarmerFrames()
+        {
+            if (_farmerFrames != null && _farmerFrames.Length > 0) return;
+            Texture2D tex = Resources.Load<Texture2D>("ForestArt/anim_work_farming");
+            if (tex == null) return;
+            int frames = 4;
+            int fw = tex.width / frames;
+            int fh = tex.height;
+            if (fw <= 4 || fh <= 4) return;
+            _farmerFrames = new Sprite[frames];
+            for (int i = 0; i < frames; i++)
+            {
+                _farmerFrames[i] = Sprite.Create(tex, new Rect(i * fw, 0, fw, fh), new Vector2(0.5f, 0.15f), 100f);
+            }
+        }
+
+        void ClearActiveCampOverlayFx()
+        {
+            for (int i = 0; i < _flyIcons.Count; i++)
+                if (_flyIcons[i]?.img != null) Destroy(_flyIcons[i].img.gameObject);
+            _flyIcons.Clear();
+            for (int i = 0; i < _worldToasts.Count; i++)
+                if (_worldToasts[i]?.rt != null) Destroy(_worldToasts[i].rt.gameObject);
+            _worldToasts.Clear();
+        }
+
+        void TriggerFarmerAction()
+        {
+            _farmerActionTimer = 0.62f;
+        }
+
+        void TriggerToolCursor(int kind, Vector2 localPos)
+        {
+            if (_toolCursorImg == null) return;
+            _toolCursorKind = kind;
+            string spKey = kind == 0 ? "ico_farm_sickle" : (kind == 1 ? "ico_farm_watercan" : "ico_farm_seedbag_pour");
+            _toolCursorImg.sprite = ForestComicUiSkin.GetArt(spKey, ForestComicUiSkin.WhiteSoftCircle);
+            _toolCursorRt.anchoredPosition = localPos + new Vector2(28f, 32f);
+            _toolCursorVisibleTimer = 0.45f;
+            _toolCursorSwingClock = 0f;
+            _toolCursorImg.gameObject.SetActive(true);
+            _toolCursorRt.SetAsLastSibling();
+        }
+
+        FarmVfxParticle AllocFarmVfx()
+        {
+            for (int i = 0; i < _farmVfxPool.Count; i++)
+                if (_farmVfxPool[i].timer <= 0f) return _farmVfxPool[i];
+            return _farmVfxPool.Count > 0 ? _farmVfxPool[0] : null;
+        }
+
+        void SpawnWaterSplashVfx(Vector2 center)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                FarmVfxParticle p = AllocFarmVfx();
+                if (p == null) break;
+                float ang = Mathf.Lerp(45f, 135f, i / 5f) + UnityEngine.Random.Range(-10f, 10f);
+                float spd = UnityEngine.Random.Range(150f, 250f);
+                p.img.sprite = ForestComicUiSkin.WhiteSoftCircle;
+                p.img.color = (i % 2 == 0) ? new Color32(72, 212, 255, 245) : new Color32(198, 246, 255, 245);
+                p.pos = center + new Vector2(UnityEngine.Random.Range(-24f, 24f), 12f);
+                p.vel = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad) * spd, Mathf.Sin(ang * Mathf.Deg2Rad) * spd);
+                p.gravity = -580f;
+                p.homing = false;
+                p.duration = 0.48f;
+                p.timer = p.duration;
+                p.spinSpeed = 0f;
+                p.baseScale = UnityEngine.Random.Range(0.42f, 0.72f);
+                p.rt.sizeDelta = new Vector2(24f, 30f);
+                p.rt.anchoredPosition = p.pos;
+                p.rt.localEulerAngles = Vector3.zero;
+                p.img.gameObject.SetActive(true);
+            }
+        }
+
+        void SpawnSeedScatterVfx(Vector2 center)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                FarmVfxParticle p = AllocFarmVfx();
+                if (p == null) break;
+                p.img.sprite = ForestComicUiSkin.WhiteSoftCircle;
+                p.img.color = (i % 2 == 0) ? new Color32(252, 216, 106, 255) : new Color32(168, 232, 92, 255);
+                p.pos = center + new Vector2(UnityEngine.Random.Range(-22f, 22f), 38f);
+                p.vel = new Vector2(UnityEngine.Random.Range(-85f, 85f), UnityEngine.Random.Range(75f, 145f));
+                p.gravity = -520f;
+                p.homing = false;
+                p.duration = 0.42f;
+                p.timer = p.duration;
+                p.spinSpeed = 0f;
+                p.baseScale = 0.46f;
+                p.rt.sizeDelta = new Vector2(20f, 20f);
+                p.rt.anchoredPosition = p.pos;
+                p.img.gameObject.SetActive(true);
+            }
+        }
+
+        void SpawnHarvestFlyBurst(Vector2 center, SurvRes mainRes)
+        {
+            Sprite ico = ForestComicUiSkin.ResIcon(mainRes);
+            Vector2 topResTarget = new Vector2(-240f, 470f);
+            for (int i = 0; i < 3; i++)
+            {
+                FarmVfxParticle p = AllocFarmVfx();
+                if (p == null) break;
+                p.img.sprite = ico;
+                p.img.color = Color.white;
+                p.pos = center + new Vector2((i - 1) * 26f, 22f);
+                p.vel = new Vector2((i - 1) * 115f + UnityEngine.Random.Range(-25f, 25f), UnityEngine.Random.Range(210f, 290f));
+                p.target = topResTarget;
+                p.homing = true;
+                p.gravity = -460f;
+                p.duration = 0.66f + i * 0.06f;
+                p.timer = p.duration;
+                p.spinSpeed = (i - 1) * 260f;
+                p.baseScale = 1.0f;
+                p.rt.sizeDelta = new Vector2(46f, 46f);
+                p.rt.anchoredPosition = p.pos;
+                p.img.gameObject.SetActive(true);
+            }
+        }
+
+        void SpawnSparkleBurst(Vector2 center, Color col)
+        {
+            Sprite star = ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.WhiteSoftCircle);
+            for (int i = 0; i < 6; i++)
+            {
+                FarmVfxParticle p = AllocFarmVfx();
+                if (p == null) break;
+                float ang = i * 60f + UnityEngine.Random.Range(-15f, 15f);
+                float spd = UnityEngine.Random.Range(110f, 195f);
+                p.img.sprite = star;
+                p.img.color = col;
+                p.pos = center + new Vector2(0f, 20f);
+                p.vel = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad) * spd, Mathf.Sin(ang * Mathf.Deg2Rad) * spd + 40f);
+                p.gravity = -180f;
+                p.homing = false;
+                p.duration = 0.56f;
+                p.timer = p.duration;
+                p.spinSpeed = 220f;
+                p.baseScale = 0.85f;
+                p.rt.sizeDelta = new Vector2(30f, 30f);
+                p.rt.anchoredPosition = p.pos;
+                p.img.gameObject.SetActive(true);
+            }
+        }
+
+        static string GetGrowSpriteKey(CropSeedKind seed)
+        {
+            switch (seed)
+            {
+                case CropSeedKind.Flax: return "farm_grow_flax";
+                case CropSeedKind.Herb: return "farm_grow_herb";
+                case CropSeedKind.Golden: return "farm_grow_golden";
+                default: return "farm_grow_veggie";
+            }
+        }
+
+        static string GetRipeSpriteKey(CropSeedKind seed)
+        {
+            switch (seed)
+            {
+                case CropSeedKind.Flax: return "farm_crop_flax";
+                case CropSeedKind.Herb: return "farm_crop_herb";
+                case CropSeedKind.Golden: return "farm_crop_golden";
+                default: return "farm_crop_veggie";
+            }
+        }
+
+        static SurvRes GetPinResForSeed(CropSeedKind seed)
+        {
+            switch (seed)
+            {
+                case CropSeedKind.Flax: return SurvRes.Cloth;
+                case CropSeedKind.Herb: return SurvRes.Herb;
+                case CropSeedKind.Golden: return SurvRes.SeedGolden;
+                default: return SurvRes.Veggie;
+            }
+        }
+
         public void EnterFarmGardenMode(CropSeedKind? focusSeed = null)
         {
             CampNode fn = _sim.Find("farm_a");
@@ -965,7 +1283,11 @@ namespace Mori.ForestSlice
             _hasPendingFloraReveal = false;
             _beePlotIndex = -1;
             _beeSpawnCooldown = 2.5f;
+            _manualIdleGuardTimer = 6.5f;
+            _toolCursorVisibleTimer = 0f;
+            if (_toolCursorImg != null) _toolCursorImg.gameObject.SetActive(false);
 
+            ClearActiveCampOverlayFx();
             _mainHudLayer.SetActive(false);
             _worldTrackLayer.SetActive(false);
             _farmGardenStage.SetActive(true);
@@ -997,8 +1319,8 @@ namespace Mori.ForestSlice
             _sim.AutoReplantFarm = !_sim.AutoReplantFarm;
             SyncFarmGardenUi();
             ShowCenterToast(_sim.AutoReplantFarm
-                ? "稻草人托管已开启（自动续种与丰收；手动滑扫可出史诗/传说奇花）"
-                : "已切回手动田园（单指滑扫连割 · 变异率翻倍）");
+                ? "稻草人托管已开启（静置后温和协助收种，不抢手操熟田）"
+                : "已切回纯手动田园（滑扫浇水连割 · 变异率翻倍）");
         }
 
         void OnGardenExpandFarmClicked()
@@ -1019,8 +1341,8 @@ namespace Mori.ForestSlice
                 if (cell == null) continue;
                 Vector2 d = localPos - cell.localCenter;
                 // 精准 2:1 等距菱形曼哈顿命中距离，绝不误触相邻田块！
-                float isoDist = Mathf.Abs(d.x) / 122f + Mathf.Abs(d.y) / 66f;
-                if (isoDist <= 1.05f && isoDist < bestDist)
+                float isoDist = Mathf.Abs(d.x) / 122f + Mathf.Abs(d.y) / 65f;
+                if (isoDist <= 1.06f && isoDist < bestDist)
                 {
                     bestDist = isoDist;
                     best = i;
@@ -1035,6 +1357,8 @@ namespace Mori.ForestSlice
             if (_farmToolModal != null && _farmToolModal.activeSelf) return;
             if (_floraCodexModal != null && _floraCodexModal.activeSelf) return;
 
+            _manualIdleGuardTimer = 8.5f;
+
             if (isDown)
             {
                 _swipedPlotsThisStroke.Clear();
@@ -1043,11 +1367,14 @@ namespace Mori.ForestSlice
                 _strokeDragging = true;
             }
 
-            if (_swipeTrailDotImg != null)
-            {
-                _swipeTrailDotImg.gameObject.SetActive(true);
-                _swipeTrailDotRt.anchoredPosition = localPos;
-            }
+            // 推进 8 点金色弧光拖尾
+            _swipeRibbonHead = (_swipeRibbonHead + 1) % _swipeRibbonRts.Length;
+            _swipeRibbonRts[_swipeRibbonHead].anchoredPosition = localPos;
+            _swipeRibbonAges[_swipeRibbonHead] = 0.24f;
+            _swipeRibbonImgs[_swipeRibbonHead].gameObject.SetActive(true);
+
+            if (_toolCursorImg != null && _toolCursorVisibleTimer > 0f)
+                _toolCursorRt.anchoredPosition = localPos + new Vector2(28f, 32f);
 
             int idx = HitTestGardenPlot(localPos);
             if (idx < 0 || _swipedPlotsThisStroke.Contains(idx)) return;
@@ -1059,7 +1386,6 @@ namespace Mori.ForestSlice
         void HandleFarmFieldStrokeEnd()
         {
             _strokeDragging = false;
-            if (_swipeTrailDotImg != null) _swipeTrailDotImg.gameObject.SetActive(false);
             if (_swipeHarvestCombo >= 3)
             {
                 SpawnFarmFloatPop(new Vector2(0f, 195f), $"★ 镰刀连收 ×{_swipeHarvestCombo}！丰收暴击！★", ForestComicUiSkin.AccentGold, 1.45f);
@@ -1086,9 +1412,11 @@ namespace Mori.ForestSlice
                     _beePlotIndex = -1;
                     _beeLifeTimer = 0f;
                     _beeImg.gameObject.SetActive(false);
-                    cell.bounceTimer = 0.28f;
+                    cell.bounceTimer = 0.30f;
+                    TriggerFarmerAction();
+                    SpawnSparkleBurst(cell.localCenter, new Color32(255, 224, 68, 255));
                     ForestAudioManager.Play(GameSfx.PickupPop, 0.94f, 0.04f, 0.08f);
-                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 44f), "★ 金蜂授粉！变异率×2 ★", ForestComicUiSkin.AccentGold, 1.35f);
+                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 52f), "★ 金蜂授粉！变异率×2 ★", ForestComicUiSkin.AccentGold, 1.35f);
                     SyncFarmGardenUi();
                     return;
                 }
@@ -1112,13 +1440,18 @@ namespace Mori.ForestSlice
 
             FarmPlotSlot sl = _sim.FarmPlots[plotIdx];
 
-            // 3. 成熟作物 -> 镰刀连片收割！
+            // 3. 成熟作物 -> 手绘镰刀弧光连割 + 飞果入仓！
             if (sl.phase == FarmPhase.Ripe)
             {
                 _swipeHarvestCombo++;
                 if (_sim.TryHarvestFarmPlotRich(plotIdx, isManual: true, _swipeHarvestCombo, out FarmHarvestOutcome outcome))
                 {
-                    cell.bounceTimer = 0.26f;
+                    cell.bounceTimer = 0.28f;
+                    TriggerFarmerAction();
+                    TriggerToolCursor(0, cell.localCenter);
+                    SpawnHarvestFlyBurst(cell.localCenter, outcome.mainYieldRes);
+                    if (outcome.isRareFlora || outcome.isCritMultiplier)
+                        SpawnSparkleBurst(cell.localCenter, ForestComicUiSkin.AccentGold);
                     ForestAudioManager.PlayPitched(GameSfx.FarmHarvest, 0.94f + Mathf.Min(7, _swipeHarvestCombo - 1) * 0.06f, 0.86f, 0.04f);
 
                     string popText = outcome.isRareFlora
@@ -1128,11 +1461,10 @@ namespace Mori.ForestSlice
                             : $"{ForestSurvivalSim.ResName(outcome.mainYieldRes)}+{outcome.mainYieldAmount}");
                     Color popCol = outcome.isRareFlora ? ForestComicUiSkin.AccentGold
                         : (outcome.isCritMultiplier ? new Color32(255, 224, 96, 255) : new Color32(158, 255, 178, 255));
-                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 38f), popText, popCol, 1.15f);
+                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 46f), popText, popCol, 1.15f);
 
                     if (outcome.isRareFlora && outcome.flora != null)
                     {
-                        // 若本次滑扫尚未结束，优先保留稀有度最高的一株在松手瞬间高光揭晓！
                         if (!_hasPendingFloraReveal || outcome.flora.rarity > _pendingFloraReveal.flora.rarity || outcome.isNewDiscovery)
                         {
                             _pendingFloraReveal = outcome;
@@ -1144,7 +1476,7 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            // 4. 空土块 -> 滑扫播种当前所选种子！
+            // 4. 空土块 -> 手绘种子袋倾倒播撒 + 破土嫩芽！
             if (sl.phase == FarmPhase.DryTilled)
             {
                 CropSeedKind seedToUse = _activeFarmTool == FarmGardenTool.Compost
@@ -1152,9 +1484,12 @@ namespace Mori.ForestSlice
                     : (CropSeedKind)(int)_activeFarmTool;
                 if (_sim.TryPlantFarmPlot(plotIdx, seedToUse, allowCoinEmergencyBuy: true, out string pMsg))
                 {
-                    cell.bounceTimer = 0.24f;
+                    cell.bounceTimer = 0.26f;
+                    TriggerFarmerAction();
+                    TriggerToolCursor(2, cell.localCenter);
+                    SpawnSeedScatterVfx(cell.localCenter);
                     ForestAudioManager.PlayPitched(GameSfx.FarmPlant, 0.94f + (_swipedPlotsThisStroke.Count % 6) * 0.055f, 0.84f, 0.04f);
-                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 32f), "播种完成！", new Color32(198, 255, 184, 255), 0.95f);
+                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 36f), "播种完成！", new Color32(198, 255, 184, 255), 0.95f);
                     SyncFarmGardenUi();
                 }
                 else if (isDirectTap && !string.IsNullOrEmpty(pMsg))
@@ -1165,16 +1500,19 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            // 5. 生长中田块 -> 撒堆肥催熟拉高变异，或浇水加速！
+            // 5. 生长中田块 -> 选堆肥则撒肥催熟；否则随时点/滑即可浇水照料（每次 +22% 进度 + 蓝水花飞溅，3~4 下亲眼催熟！）
             if (sl.phase == FarmPhase.Growing)
             {
-                if (_activeFarmTool == FarmGardenTool.Compost || (isDirectTap && !sl.fertilized && _sim.Get(SurvRes.Compost) > 0))
+                if (_activeFarmTool == FarmGardenTool.Compost && _sim.Get(SurvRes.Compost) > 0 && !sl.fertilized)
                 {
                     if (_sim.TryFertilizeFarmPlot(plotIdx, out string fMsg))
                     {
-                        cell.bounceTimer = 0.25f;
+                        cell.bounceTimer = 0.28f;
+                        TriggerFarmerAction();
+                        TriggerToolCursor(2, cell.localCenter);
+                        SpawnSparkleBurst(cell.localCenter, new Color32(168, 248, 92, 255));
                         ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.86f, 0.04f, 0.08f);
-                        SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 36f), "施肥催熟 +55% 变异↑", new Color32(255, 224, 118, 255), 1.15f);
+                        SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 40f), "施肥催熟 +55% 变异↑", new Color32(255, 224, 118, 255), 1.15f);
                         SyncFarmGardenUi();
                     }
                     else if (isDirectTap && !string.IsNullOrEmpty(fMsg))
@@ -1182,15 +1520,25 @@ namespace Mori.ForestSlice
                         ShowCenterToast(fMsg);
                     }
                 }
-                else if (!sl.watered)
+                else if (_sim.TryTendGrowingFarmPlot(plotIdx, out float prog01, out bool ripened, out bool becameWet))
                 {
-                    if (_sim.TryWaterFarmPlot(plotIdx, out _))
+                    cell.bounceTimer = 0.24f;
+                    cell.splashPulse = 0.35f;
+                    TriggerFarmerAction();
+                    TriggerToolCursor(1, cell.localCenter);
+                    SpawnWaterSplashVfx(cell.localCenter);
+                    ForestAudioManager.PlayPitched(GameSfx.PickupPop, 0.92f + prog01 * 0.25f, 0.82f, 0.04f);
+                    if (ripened)
                     {
-                        cell.bounceTimer = 0.20f;
-                        ForestAudioManager.Play(GameSfx.PickupPop, 0.80f, 0.04f, 0.08f);
-                        SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 32f), "山泉浇灌 +40%", new Color32(138, 234, 255, 255), 1.0f);
-                        SyncFarmGardenUi();
+                        SpawnSparkleBurst(cell.localCenter, ForestComicUiSkin.AccentGold);
+                        SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 44f), "成熟可割！", ForestComicUiSkin.AccentGold, 1.05f);
                     }
+                    else
+                    {
+                        SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 36f),
+                            becameWet ? "山泉浸润 +22%" : "浇水催长 +22%", new Color32(142, 236, 255, 255), 0.88f);
+                    }
+                    SyncFarmGardenUi();
                 }
             }
         }
@@ -1215,14 +1563,116 @@ namespace Mori.ForestSlice
             }
         }
 
+        void ApplyPlotVisualState(FarmPlotUiCell cell, FarmPlotSlot sl, bool unlocked)
+        {
+            float flipX = ((cell.index % 2) == 1) ? -1f : 1f;
+            if (!unlocked)
+            {
+                cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_locked");
+                cell.bedImg.color = Color.white;
+                cell.shadowImg.color = new Color(0.06f, 0.14f, 0.05f, 0.22f);
+                cell.sproutImg.gameObject.SetActive(false);
+                cell.midGrowImg.gameObject.SetActive(false);
+                cell.cropImg.gameObject.SetActive(false);
+                cell.pollGlowImg.gameObject.SetActive(false);
+                cell.sparkleImg.gameObject.SetActive(false);
+                cell.timerRoot.SetActive(false);
+                cell.ripePinRoot.SetActive(false);
+                cell.lockBadgeRoot.SetActive(true);
+                cell.lockBadgeTxt.text = cell.index < 6 ? "农田Lv.2" : "农田Lv.3";
+                return;
+            }
+
+            cell.lockBadgeRoot.SetActive(false);
+            cell.shadowImg.color = new Color(0.06f, 0.14f, 0.05f, 0.36f);
+            cell.pollGlowImg.gameObject.SetActive(sl.pollinated || sl.fertilized);
+            cell.pollGlowImg.color = sl.pollinated
+                ? new Color(1f, 0.88f, 0.22f, 0.54f)
+                : new Color(0.56f, 0.96f, 0.42f, 0.38f);
+
+            if (sl.phase == FarmPhase.DryTilled)
+            {
+                cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_dry");
+                cell.sproutImg.gameObject.SetActive(false);
+                cell.midGrowImg.gameObject.SetActive(false);
+                cell.cropImg.gameObject.SetActive(false);
+                cell.sparkleImg.gameObject.SetActive(false);
+                cell.timerRoot.SetActive(false);
+                cell.ripePinRoot.SetActive(false);
+            }
+            else if (sl.phase == FarmPhase.Growing)
+            {
+                float prog = sl.duration > 0.01f ? Mathf.Clamp01(sl.timer / sl.duration) : 0f;
+                string bedKey = sl.fertilized ? "farm_plot_fertilized" : (sl.watered ? "farm_plot_wet" : "farm_plot_dry");
+                cell.bedImg.sprite = ForestComicUiSkin.GetArt(bedKey, ForestComicUiSkin.GetArt("farm_plot_dry"));
+
+                // 真实三阶段活体生长：0~34% 破土双叶嫩芽 -> 28~99% 4品类独立枝叶 -> 70~99% 果实渐显膨大！
+                bool showSprout = prog < 0.38f;
+                bool showMid = prog >= 0.24f;
+                bool showSwellCrop = prog >= 0.70f;
+
+                cell.sproutImg.gameObject.SetActive(showSprout);
+                if (showSprout)
+                {
+                    float sScale = Mathf.Lerp(0.45f, 0.96f, Mathf.Clamp01(prog / 0.30f));
+                    float sAlpha = prog > 0.26f ? Mathf.Lerp(1f, 0f, (prog - 0.26f) / 0.12f) : 1f;
+                    cell.sproutRt.localScale = new Vector3(flipX * sScale, sScale, 1f);
+                    cell.sproutImg.color = new Color(1f, 1f, 1f, sAlpha);
+                }
+
+                cell.midGrowImg.gameObject.SetActive(showMid);
+                if (showMid)
+                {
+                    cell.midGrowImg.sprite = ForestComicUiSkin.GetArt(GetGrowSpriteKey(sl.seedKind), ForestComicUiSkin.GetArt("farm_grow_veggie"));
+                    float mScale = Mathf.Lerp(0.56f, 0.98f, Mathf.Clamp01((prog - 0.24f) / 0.62f));
+                    float mAlpha = prog > 0.82f ? Mathf.Lerp(1f, 0.35f, (prog - 0.82f) / 0.18f) : 1f;
+                    cell.midGrowRt.localScale = new Vector3(flipX * mScale, mScale, 1f);
+                    cell.midGrowImg.color = new Color(1f, 1f, 1f, mAlpha);
+                }
+
+                cell.cropImg.gameObject.SetActive(showSwellCrop);
+                if (showSwellCrop)
+                {
+                    cell.cropImg.sprite = ForestComicUiSkin.GetArt(GetRipeSpriteKey(sl.seedKind), ForestComicUiSkin.GetArt("farm_crop_veggie"));
+                    float cU = Mathf.Clamp01((prog - 0.70f) / 0.30f);
+                    float cScale = Mathf.Lerp(0.62f, 0.96f, cU);
+                    cell.cropRt.localScale = new Vector3(flipX * cScale, cScale, 1f);
+                    cell.cropImg.color = new Color(1f, 1f, 1f, Mathf.Lerp(0.32f, 0.96f, cU));
+                }
+
+                cell.sparkleImg.gameObject.SetActive(sl.pollinated);
+                cell.timerRoot.SetActive(true);
+                cell.timerFill.fillAmount = Mathf.Max(0.06f, prog);
+                cell.timerFill.color = sl.pollinated
+                    ? new Color32(255, 204, 42, 255)
+                    : (sl.fertilized ? new Color32(142, 234, 62, 255) : new Color32(46, 204, 113, 255));
+                cell.ripePinRoot.SetActive(false);
+            }
+            else // Ripe
+            {
+                string bedKey = sl.fertilized ? "farm_plot_fertilized" : "farm_plot_wet";
+                cell.bedImg.sprite = ForestComicUiSkin.GetArt(bedKey, ForestComicUiSkin.GetArt("farm_plot_wet"));
+                cell.sproutImg.gameObject.SetActive(false);
+                cell.midGrowImg.gameObject.SetActive(false);
+                cell.cropImg.sprite = ForestComicUiSkin.GetArt(GetRipeSpriteKey(sl.seedKind), ForestComicUiSkin.GetArt("farm_crop_veggie"));
+                cell.cropImg.color = Color.white;
+                cell.cropRt.localScale = new Vector3(flipX, 1f, 1f);
+                cell.cropImg.gameObject.SetActive(true);
+                cell.sparkleImg.gameObject.SetActive(true);
+                cell.timerRoot.SetActive(false);
+                cell.ripePinRoot.SetActive(true);
+                cell.ripePinIcon.sprite = ForestComicUiSkin.ResIcon(GetPinResForSeed(sl.seedKind));
+            }
+        }
+
         void SyncFarmGardenUi()
         {
             if (_farmGardenStage == null) return;
             _gdTopResTxt.text = $"蔬{_sim.Get(SurvRes.Veggie)} · 麻{_sim.Get(SurvRes.Cloth)} · 药{_sim.Get(SurvRes.Herb)}";
             _gdTopToolTxt.text = $"Lv.{_sim.FarmToolLevel}";
             _gdModeHintTxt.text = _sim.AutoReplantFarm
-                ? $"稻草人托管中 · 稳产原料 · 图鉴 {_sim.GetDiscoveredFloraCount()}/{ForestSurvivalSim.FloraCatalog.Length}"
-                : $"单指滑扫播种收割 · 变异率翻倍 · 图鉴 {_sim.GetDiscoveredFloraCount()}/{ForestSurvivalSim.FloraCatalog.Length}";
+                ? $"点/滑浇水催熟 · 滑扫镰刀连割 · 图鉴 {_sim.GetDiscoveredFloraCount()}/{ForestSurvivalSim.FloraCatalog.Length}"
+                : $"单指滑扫播种浇水连割 · 变异率翻倍 · 图鉴 {_sim.GetDiscoveredFloraCount()}/{ForestSurvivalSim.FloraCatalog.Length}";
 
             int cap = _sim.GetFarmPlotCap();
             CampNode fn = _sim.Find("farm_a");
@@ -1236,64 +1686,22 @@ namespace Mori.ForestSlice
                 FarmPlotUiCell cell = _gardenPlots[i];
                 if (cell == null) continue;
                 bool unlocked = i < cap && i < _sim.FarmPlots.Count;
-                if (!unlocked)
-                {
-                    cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_locked");
-                    cell.bedImg.color = Color.white;
-                    cell.cropImg.gameObject.SetActive(false);
-                    cell.pollGlowImg.gameObject.SetActive(false);
-                    cell.timerRoot.SetActive(false);
-                    cell.ripeBadgeRoot.SetActive(false);
-                    cell.lockBadgeRoot.SetActive(true);
-                    cell.lockBadgeTxt.text = i < 6 ? "农田Lv.2" : "农田Lv.3";
-                    continue;
-                }
-
-                cell.lockBadgeRoot.SetActive(false);
-                FarmPlotSlot sl = _sim.FarmPlots[i];
-                cell.pollGlowImg.gameObject.SetActive(sl.pollinated || sl.fertilized);
-                cell.pollGlowImg.color = sl.pollinated
-                    ? new Color(1f, 0.88f, 0.22f, 0.56f)
-                    : new Color(0.56f, 0.96f, 0.42f, 0.40f);
-
-                if (sl.phase == FarmPhase.DryTilled)
-                {
-                    cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_dry");
-                    cell.cropImg.gameObject.SetActive(false);
-                    cell.timerRoot.SetActive(false);
-                    cell.ripeBadgeRoot.SetActive(false);
-                }
-                else if (sl.phase == FarmPhase.Growing)
-                {
-                    float prog = sl.duration > 0.01f ? Mathf.Clamp01(sl.timer / sl.duration) : 0f;
-                    cell.bedImg.sprite = ForestComicUiSkin.GetArt(prog >= 0.45f ? "farm_plot_grow" : "farm_plot_wet");
-                    cell.cropImg.gameObject.SetActive(false);
-                    cell.timerRoot.SetActive(true);
-                    cell.timerFill.fillAmount = Mathf.Max(0.06f, prog);
-                    cell.timerFill.color = sl.pollinated
-                        ? new Color32(255, 204, 42, 255)
-                        : (sl.fertilized ? new Color32(142, 234, 62, 255) : new Color32(46, 204, 113, 255));
-                    cell.ripeBadgeRoot.SetActive(false);
-                }
-                else // Ripe
-                {
-                    cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_wet");
-                    string cropKey = sl.seedKind == CropSeedKind.Flax ? "farm_crop_flax"
-                        : (sl.seedKind == CropSeedKind.Herb ? "farm_crop_herb"
-                        : (sl.seedKind == CropSeedKind.Golden ? "farm_crop_golden" : "farm_crop_veggie"));
-                    cell.cropImg.sprite = ForestComicUiSkin.GetArt(cropKey, ForestComicUiSkin.GetArt("farm_plot_grow"));
-                    cell.cropImg.gameObject.SetActive(true);
-                    cell.timerRoot.SetActive(false);
-                    cell.ripeBadgeRoot.SetActive(true);
-                }
+                ApplyPlotVisualState(cell, unlocked ? _sim.FarmPlots[i] : null, unlocked);
             }
 
-            // 工具托盘计数与选中态
+            // 工具托盘计数、选中抬升弹起态
             SurvRes[] tRes = { SurvRes.SeedVeggie, SurvRes.SeedFlax, SurvRes.SeedHerb, SurvRes.SeedGolden, SurvRes.Compost };
             for (int i = 0; i < 5; i++)
             {
+                bool sel = (int)_activeFarmTool == i;
                 _gdToolCntTxts[i].text = _sim.Get(tRes[i]).ToString();
-                _gdToolSelectRings[i].SetActive((int)_activeFarmTool == i);
+                _gdToolSelectRings[i].SetActive(sel);
+                if (_gdToolRts[i] != null)
+                {
+                    Vector2 p = _gdToolRts[i].anchoredPosition;
+                    p.y = sel ? 8f : 0f;
+                    _gdToolRts[i].anchoredPosition = p;
+                }
             }
 
             if (_gdUpgradeDot != null) _gdUpgradeDot.SetActive(_sim.CanUpgradeFarmTool());
@@ -1307,6 +1715,7 @@ namespace Mori.ForestSlice
         void TickFarmGardenMode(float dt)
         {
             _gardenAnimClock += dt;
+            if (_manualIdleGuardTimer > 0f) _manualIdleGuardTimer = Mathf.Max(0f, _manualIdleGuardTimer - dt);
 
             // 1. 全屏奇花揭晓动画
             if (_floraRevealOverlay != null && _floraRevealOverlay.activeSelf)
@@ -1343,19 +1752,43 @@ namespace Mori.ForestSlice
             if (_farmToolModal != null && _farmToolModal.activeSelf)
                 return;
 
-            // 3. 田块动态摇曳、弹性缩放与进度条实时刷新
+            // 2b. 营地手绘农夫待机呼吸与互动挥锄动画
+            if (_farmerImg != null && _farmerFrames != null && _farmerFrames.Length > 0)
+            {
+                if (_farmerActionTimer > 0f)
+                {
+                    _farmerActionTimer = Mathf.Max(0f, _farmerActionTimer - dt);
+                    _farmerFrameClock += dt * 11f;
+                    int fi = Mathf.FloorToInt(_farmerFrameClock) % _farmerFrames.Length;
+                    _farmerImg.sprite = _farmerFrames[fi];
+                    float hop = Mathf.Abs(Mathf.Sin(_farmerFrameClock * 1.4f)) * 5f;
+                    _farmerRt.anchoredPosition = new Vector2(-232f, 202f + hop);
+                    _farmerRt.localScale = new Vector3(1.04f, 0.98f + hop * 0.008f, 1f);
+                }
+                else
+                {
+                    _farmerImg.sprite = _farmerFrames[0];
+                    float br = Mathf.Sin(_gardenAnimClock * 2.4f);
+                    _farmerRt.anchoredPosition = new Vector2(-232f, 202f);
+                    _farmerRt.localScale = new Vector3(1f + br * 0.015f, 1f - br * 0.018f, 1f);
+                }
+            }
+
+            // 3. 田块动态生长插值、风吹摇曳、水滴/星光与顶层定位针弹跳
             int cap = _sim.GetFarmPlotCap();
             bool needFullSync = false;
             for (int i = 0; i < _gardenPlots.Length; i++)
             {
                 FarmPlotUiCell cell = _gardenPlots[i];
                 if (cell == null) continue;
+                float flipX = ((i % 2) == 1) ? -1f : 1f;
+
                 if (cell.bounceTimer > 0f)
                 {
                     cell.bounceTimer = Mathf.Max(0f, cell.bounceTimer - dt);
-                    float u = cell.bounceTimer / 0.25f;
-                    float s = 1f + Mathf.Sin(u * Mathf.PI) * 0.12f;
-                    cell.rootRt.localScale = new Vector3(s, s, 1f);
+                    float u = cell.bounceTimer / 0.28f;
+                    float s = 1f + Mathf.Sin(u * Mathf.PI) * 0.11f;
+                    cell.rootRt.localScale = new Vector3(s, 2f - s * 0.96f, 1f);
                 }
                 else if (cell.rootRt.localScale != Vector3.one)
                 {
@@ -1367,18 +1800,28 @@ namespace Mori.ForestSlice
                     FarmPlotSlot sl = _sim.FarmPlots[i];
                     if (sl.phase == FarmPhase.Growing)
                     {
-                        float prog = sl.duration > 0.01f ? Mathf.Clamp01(sl.timer / sl.duration) : 0f;
-                        if (cell.timerRoot.activeSelf) cell.timerFill.fillAmount = Mathf.Max(0.06f, prog);
-                        else needFullSync = true;
-                        if (prog >= 0.45f && cell.bedImg.sprite != ForestComicUiSkin.GetArt("farm_plot_grow"))
-                            cell.bedImg.sprite = ForestComicUiSkin.GetArt("farm_plot_grow");
+                        if (!cell.timerRoot.activeSelf) needFullSync = true;
+                        else ApplyPlotVisualState(cell, sl, unlocked: true);
+                        float sway = Mathf.Sin(_gardenAnimClock * 3.1f + i * 1.15f);
+                        if (cell.midGrowImg.gameObject.activeSelf)
+                            cell.midGrowRt.localEulerAngles = new Vector3(0f, 0f, sway * 2.6f);
+                        if (cell.sproutImg.gameObject.activeSelf)
+                            cell.sproutRt.localEulerAngles = new Vector3(0f, 0f, sway * 3.5f);
                     }
                     else if (sl.phase == FarmPhase.Ripe)
                     {
-                        if (!cell.cropImg.gameObject.activeSelf) needFullSync = true;
-                        float sway = Mathf.Sin(_gardenAnimClock * 3.8f + i * 0.9f);
-                        cell.cropRt.localScale = new Vector3(1f + sway * 0.03f, 1f - sway * 0.025f, 1f);
-                        cell.cropRt.localEulerAngles = new Vector3(0f, 0f, sway * 3.0f);
+                        if (!cell.ripePinRoot.activeSelf) needFullSync = true;
+                        float sway = Mathf.Sin(_gardenAnimClock * 3.6f + i * 0.95f);
+                        cell.cropRt.localScale = new Vector3(flipX * (1f + sway * 0.03f), 1f - sway * 0.024f, 1f);
+                        cell.cropRt.localEulerAngles = new Vector3(0f, 0f, sway * 2.8f);
+                        float pinBob = Mathf.Sin(_gardenAnimClock * 4.4f + i * 0.8f) * 6.5f;
+                        cell.ripePinRt.anchoredPosition = cell.localCenter + new Vector2(0f, 78f + pinBob);
+                        if (cell.sparkleImg.gameObject.activeSelf)
+                        {
+                            float tw = 0.55f + 0.45f * Mathf.Sin(_gardenAnimClock * 6.0f + i * 1.7f);
+                            cell.sparkleRt.localScale = Vector3.one * tw;
+                            cell.sparkleRt.Rotate(0f, 0f, 65f * dt);
+                        }
                     }
                 }
             }
@@ -1397,8 +1840,8 @@ namespace Mori.ForestSlice
                 }
                 else
                 {
-                    Vector2 baseP = _gardenPlots[_beePlotIndex].localCenter + new Vector2(0f, 52f);
-                    _beeRt.anchoredPosition = baseP + new Vector2(Mathf.Sin(_gardenAnimClock * 4.5f) * 24f, Mathf.Sin(_gardenAnimClock * 9.0f) * 10f);
+                    Vector2 baseP = _gardenPlots[_beePlotIndex].localCenter + new Vector2(0f, 54f);
+                    _beeRt.anchoredPosition = baseP + new Vector2(Mathf.Sin(_gardenAnimClock * 4.5f) * 26f, Mathf.Sin(_gardenAnimClock * 9.0f) * 11f);
                     _beeRt.localScale = new Vector3(Mathf.Cos(_gardenAnimClock * 4.5f) >= 0f ? 1f : -1f, 1f, 1f);
                 }
             }
@@ -1415,20 +1858,20 @@ namespace Mori.ForestSlice
                     if (cands.Count > 0)
                     {
                         _beePlotIndex = cands[UnityEngine.Random.Range(0, cands.Count)];
-                        _beeLifeTimer = 7.5f;
+                        _beeLifeTimer = 8.5f;
                         _beeImg.gameObject.SetActive(true);
                         _beeRt.SetAsLastSibling();
                     }
                 }
             }
 
-            // 5. 自动稻草人温和托管（开自动时每 0.6s 顺手收 1 块熟田或补播 1 块空田）
-            if (_sim.AutoReplantFarm && !_strokeDragging)
+            // 5. 自动稻草人温和托管（尊重手操：玩家操作后暂停 8.5s 不抢田，静置后再温和协助！）
+            if (_sim.AutoReplantFarm && !_strokeDragging && _manualIdleGuardTimer <= 0f)
             {
                 _autoFarmTickTimer -= dt;
                 if (_autoFarmTickTimer <= 0f)
                 {
-                    _autoFarmTickTimer = 0.65f;
+                    _autoFarmTickTimer = 2.6f;
                     bool acted = false;
                     for (int i = 0; i < cap && i < _sim.FarmPlots.Count; i++)
                     {
@@ -1437,7 +1880,8 @@ namespace Mori.ForestSlice
                             if (_sim.TryHarvestFarmPlotRich(i, isManual: false, 1, out FarmHarvestOutcome o))
                             {
                                 _gardenPlots[i].bounceTimer = 0.22f;
-                                SpawnFarmFloatPop(_gardenPlots[i].localCenter + new Vector2(0f, 36f),
+                                SpawnHarvestFlyBurst(_gardenPlots[i].localCenter, o.mainYieldRes);
+                                SpawnFarmFloatPop(_gardenPlots[i].localCenter + new Vector2(0f, 40f),
                                     $"{ForestSurvivalSim.ResName(o.mainYieldRes)}+{o.mainYieldAmount}", new Color32(186, 255, 198, 255), 0.95f);
                                 acted = true;
                                 break;
@@ -1464,7 +1908,69 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 6. 飘字动画更新
+            // 6. 农具动态挥舞光标 + 8 点滑扫弧光拖尾
+            if (_toolCursorImg != null && _toolCursorVisibleTimer > 0f)
+            {
+                _toolCursorVisibleTimer = Mathf.Max(0f, _toolCursorVisibleTimer - dt);
+                _toolCursorSwingClock += dt;
+                if (_toolCursorVisibleTimer <= 0f && !_strokeDragging)
+                {
+                    _toolCursorImg.gameObject.SetActive(false);
+                }
+                else
+                {
+                    float ang = _toolCursorKind == 0
+                        ? Mathf.Sin(_toolCursorSwingClock * 22f) * 32f - 10f
+                        : (_toolCursorKind == 1 ? -14f + Mathf.Sin(_toolCursorSwingClock * 16f) * 10f : -18f + Mathf.Sin(_toolCursorSwingClock * 18f) * 12f);
+                    _toolCursorRt.localEulerAngles = new Vector3(0f, 0f, ang);
+                }
+            }
+
+            for (int i = 0; i < _swipeRibbonAges.Length; i++)
+            {
+                if (_swipeRibbonAges[i] <= 0f) continue;
+                _swipeRibbonAges[i] -= dt;
+                if (_swipeRibbonAges[i] <= 0f)
+                {
+                    _swipeRibbonImgs[i].gameObject.SetActive(false);
+                }
+                else
+                {
+                    float u = _swipeRibbonAges[i] / 0.24f;
+                    _swipeRibbonRts[i].localScale = Vector3.one * (0.4f + u * 0.9f);
+                    _swipeRibbonImgs[i].color = new Color(1f, 0.96f, 0.65f, u * 0.68f);
+                }
+            }
+
+            // 7. 物理粒子更新（水花抛物线 / 丰收飞果入仓 / 金星爆发）
+            for (int i = 0; i < _farmVfxPool.Count; i++)
+            {
+                FarmVfxParticle p = _farmVfxPool[i];
+                if (p.timer <= 0f) continue;
+                p.timer -= dt;
+                if (p.timer <= 0f)
+                {
+                    p.img.gameObject.SetActive(false);
+                    continue;
+                }
+                float u = 1f - p.timer / Mathf.Max(0.01f, p.duration);
+                if (p.homing && u > 0.32f)
+                {
+                    float hu = (u - 0.32f) / 0.68f;
+                    p.pos = Vector2.Lerp(p.pos, p.target, Mathf.Clamp01(dt * (6f + hu * 12f)));
+                }
+                else
+                {
+                    p.vel.y += p.gravity * dt;
+                    p.pos += p.vel * dt;
+                }
+                p.rt.anchoredPosition = p.pos;
+                float sc = p.baseScale * (u > 0.72f ? Mathf.Lerp(1f, 0.25f, (u - 0.72f) / 0.28f) : 1f);
+                p.rt.localScale = Vector3.one * sc;
+                if (Mathf.Abs(p.spinSpeed) > 1f) p.rt.Rotate(0f, 0f, p.spinSpeed * dt);
+            }
+
+            // 8. 飘字动画更新
             for (int i = 0; i < _farmFloatPool.Count; i++)
             {
                 FarmFloatPop p = _farmFloatPool[i];
@@ -1477,7 +1983,7 @@ namespace Mori.ForestSlice
                 else
                 {
                     float u = 1f - p.timer / Mathf.Max(0.01f, p.duration);
-                    p.rt.anchoredPosition = p.startPos + new Vector2(0f, u * 54f);
+                    p.rt.anchoredPosition = p.startPos + new Vector2(0f, u * 56f);
                     Color c = p.txt.color;
                     c.a = u < 0.7f ? 1f : Mathf.Lerp(1f, 0f, (u - 0.7f) / 0.3f);
                     p.txt.color = c;

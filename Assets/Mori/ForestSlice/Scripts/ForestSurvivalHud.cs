@@ -1737,6 +1737,7 @@ namespace Mori.ForestSlice
 
         void SpawnFlyIconToHud(SurvRes res, Vector2 fromCanvas)
         {
+            if (_inFarmGardenMode || _inFishingMode) return;
             Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
             Vector2 toCanvas = new Vector2(58.5f, -halfSize.y + 64f + _bottomSafePad); // 默认飞向底部第4槽【道具】背包
             if (_cityArena != null && _cityArena.IsRunning)
@@ -1755,6 +1756,7 @@ namespace Mori.ForestSlice
 
         void SpawnXpFlyStar(int xp, Vector2 worldGrid)
         {
+            if (_inFarmGardenMode || _inFishingMode) return;
             if (_world != null && _world.InWaveDefense) return;
             if (HasAnyBlockingModalOpen()) return;
             Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
@@ -1770,6 +1772,7 @@ namespace Mori.ForestSlice
         void SpawnWorldRisingText(string msg, Vector2 worldGrid)
         {
             if (string.IsNullOrEmpty(msg)) return;
+            if (_inFarmGardenMode || _inFishingMode) return;
             if (_world != null && _world.InWaveDefense) return;
             if (HasAnyBlockingModalOpen()) return;
             Vector2 cp = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.55f, 0f));

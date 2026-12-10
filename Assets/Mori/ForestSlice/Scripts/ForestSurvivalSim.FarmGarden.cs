@@ -318,6 +318,50 @@ namespace Mori.ForestSlice
             return true;
         }
 
+        // ---------------- 田间互动浇水照料（每次轻点/滑扫浇水立推 +22% 进度，3~4 下即可亲眼催熟！） ----------------
+        public bool TryTendGrowingFarmPlot(int plotIdx, out float prog01, out bool ripened, out bool becameWet)
+        {
+            prog01 = 0f;
+            ripened = false;
+            becameWet = false;
+            int cap = GetFarmPlotCap();
+            if (plotIdx < 0 || plotIdx >= cap || plotIdx >= FarmPlots.Count) return false;
+            FarmPlotSlot sl = FarmPlots[plotIdx];
+            if (sl.phase != FarmPhase.Growing) return false;
+
+            becameWet = !sl.watered;
+            sl.watered = true;
+            float dur = Mathf.Max(4f, sl.duration);
+            sl.timer = Mathf.Min(dur, sl.timer + dur * 0.22f);
+            prog01 = Mathf.Clamp01(sl.timer / dur);
+            if (sl.timer >= dur - 0.01f)
+            {
+                sl.phase = FarmPhase.Ripe;
+                prog01 = 1f;
+                ripened = true;
+                SyncFarmVisualPhase();
+            }
+            OnFarmGardenStateChanged?.Invoke();
+            return true;
+        }
+
+        // 仓库已满时不弹阻断报错，自动把溢出农产折算为额外铜币，保证滑扫收割丝滑爽快！
+        int AddFarmYieldSafe(SurvRes res, int amt, ref int overflowCoins)
+        {
+            if (amt <= 0) return 0;
+            if (!IsWarehouseCapped(res))
+            {
+                Add(res, amt, false);
+                return amt;
+            }
+            int room = Mathf.Max(0, StorageCap - Get(res));
+            int toStore = Mathf.Min(amt, room);
+            int overflow = amt - toStore;
+            if (toStore > 0) Add(res, toStore, false);
+            if (overflow > 0) overflowCoins += overflow * 3;
+            return toStore;
+        }
+
         // ---------------- 强化收割与奇花变异结算（手动高回报 + 6 次软保底） ----------------
         FloraSpeciesDef PickFloraByRarity(FloraRarity rarity)
         {
@@ -374,27 +418,27 @@ namespace Mori.ForestSlice
                 case CropSeedKind.Flax:
                     mainRes = SurvRes.Cloth;
                     mainAmt = Mathf.RoundToInt(4 * mul);
-                    Add(SurvRes.Cloth, mainAmt, false);
-                    Add(SurvRes.Veggie, Mathf.RoundToInt(2 * mul), false);
+                    AddFarmYieldSafe(SurvRes.Cloth, mainAmt, ref coinGain);
+                    AddFarmYieldSafe(SurvRes.Veggie, Mathf.RoundToInt(2 * mul), ref coinGain);
                     break;
                 case CropSeedKind.Herb:
                     mainRes = SurvRes.Herb;
                     mainAmt = Mathf.RoundToInt(4 * mul);
-                    Add(SurvRes.Herb, mainAmt, false);
-                    Add(SurvRes.Veggie, Mathf.Max(1, Mathf.RoundToInt(1.5f * mul)), false);
+                    AddFarmYieldSafe(SurvRes.Herb, mainAmt, ref coinGain);
+                    AddFarmYieldSafe(SurvRes.Veggie, Mathf.Max(1, Mathf.RoundToInt(1.5f * mul)), ref coinGain);
                     break;
                 case CropSeedKind.Golden:
                     mainRes = SurvRes.Veggie;
                     mainAmt = Mathf.RoundToInt(7 * mul);
-                    Add(SurvRes.Veggie, mainAmt, false);
-                    Add(SurvRes.Herb, Mathf.RoundToInt(5 * mul), false);
-                    Add(SurvRes.Cloth, Mathf.RoundToInt(4 * mul), false);
+                    AddFarmYieldSafe(SurvRes.Veggie, mainAmt, ref coinGain);
+                    AddFarmYieldSafe(SurvRes.Herb, Mathf.RoundToInt(5 * mul), ref coinGain);
+                    AddFarmYieldSafe(SurvRes.Cloth, Mathf.RoundToInt(4 * mul), ref coinGain);
                     coinGain += 80;
                     break;
                 default:
                     mainRes = SurvRes.Veggie;
                     mainAmt = Mathf.RoundToInt(5 * mul);
-                    Add(SurvRes.Veggie, mainAmt, false);
+                    AddFarmYieldSafe(SurvRes.Veggie, mainAmt, ref coinGain);
                     break;
             }
 
@@ -478,7 +522,7 @@ namespace Mori.ForestSlice
                 rec.count++;
 
                 int flCoins = fl.bonusCoins + (isNew ? fl.bonusCoins / 2 : 0);
-                Add(SurvRes.Veggie, fl.bonusVeggie, false);
+                AddFarmYieldSafe(SurvRes.Veggie, fl.bonusVeggie, ref coinGain);
                 coinGain += flCoins;
                 outcome.isRareFlora = true;
                 outcome.flora = fl;

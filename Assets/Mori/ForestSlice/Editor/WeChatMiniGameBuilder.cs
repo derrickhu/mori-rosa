@@ -267,11 +267,11 @@ namespace Mori.ForestSlice.EditorTools
                 bool is8DirAtlas = key.Contains("_8dir_atlas");
                 bool isFullBody = key.StartsWith("fullbody_");
                 bool useUiMipmaps = isFullBody || key.StartsWith("bust_");
-                int maxSz = (key == "trees_atlas" || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag" || key == "ww_hero_cabin_bg" || isAnimStrip || is8DirAtlas)
+                int maxSz = (key == "trees_atlas" || key.StartsWith("battle_arena_bg") || key == "farm_garden_stage_bg" || key == "city_road_cross_bg" || key == "uikit_chalkboard_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag" || key == "ww_hero_cabin_bg" || isAnimStrip || is8DirAtlas)
                     ? 2048
                     : (isModelAlbedo
                         ? (key.StartsWith("truck_") ? 1024 : 512)
-                        : ((key == "uikit_sheet_broken_paper" || key == "farm_garden_stage_bg" || key == "city_asphalt_tile" || key == "city_concrete_tile") ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512))));
+                        : ((key == "uikit_sheet_broken_paper" || key == "city_asphalt_tile" || key == "city_concrete_tile") ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512))));
                 bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
                 TextureImporterFormat targetFmt = highDetail ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
                 int targetQuality = highDetail ? 100 : 80;

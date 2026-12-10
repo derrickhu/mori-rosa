@@ -213,7 +213,8 @@ namespace Mori.ForestSlice.EditorTools
                 || key.StartsWith("orb_") || key.StartsWith("rec_") || key == "btn_back_red"
                 || key.StartsWith("bust_") || key.StartsWith("mod_") || key.StartsWith("truck_")
                 || key.StartsWith("fish_") || key.StartsWith("flora_")
-                || key.StartsWith("farm_plot_") || key.StartsWith("farm_crop_"))
+                || key.StartsWith("farm_plot_") || key.StartsWith("farm_crop_")
+                || key.StartsWith("farm_grow_") || key.StartsWith("farm_sprouts_"))
                 return true;
             if (key.StartsWith("vfx_") || key.StartsWith("proj_"))
                 return true;
