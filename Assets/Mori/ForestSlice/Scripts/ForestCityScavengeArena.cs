@@ -512,7 +512,7 @@ namespace Mori.ForestSlice
         Vector2 _joyInput;
         Vector2 _truckPos;
         float _roadScrollDist;
-        float _currentRoadSpeed = 12.5f;
+        float _currentRoadSpeed = 5.2f;
         float _currentCamOrtho = 6.2f;
         float _savedOrtho;
         Vector3 _savedCamPos;
@@ -680,10 +680,10 @@ namespace Mori.ForestSlice
             _hasDirectDragTarget = true;
             _joyInput = Vector2.zero;
             _roadScrollDist = 0f;
-            _currentRoadSpeed = 12.2f;
+            _currentRoadSpeed = 5.2f;
             _waveCursor = 0;
-            _waveTimer = 0.45f;
-            _hordeTrickleTimer = 1.6f;
+            _waveTimer = 3.2f;
+            _hordeTrickleTimer = 1.8f;
 
             if (_world != null && _world.SliceRootGo != null)
                 _world.SliceRootGo.SetActive(false);
@@ -793,7 +793,7 @@ namespace Mori.ForestSlice
             if (_victoryExitTimer > 0f)
             {
                 _victoryExitTimer -= dt;
-                _currentRoadSpeed = Mathf.Lerp(_currentRoadSpeed, 26f, dt * 6f);
+                _currentRoadSpeed = Mathf.Lerp(_currentRoadSpeed, 14.5f, dt * 6f);
                 _roadScrollDist += _currentRoadSpeed * dt;
                 UpdateRoadScrollingVisuals(dt);
                 TickFlyingParcels(dt);
@@ -832,13 +832,13 @@ namespace Mori.ForestSlice
                 if (KillStreakTimer <= 0f) KillStreak = 0;
             }
 
-            // 2. 公路推进速度（氮气/金铲冲刺 1.85×；岔口抉择期间微降速 0.72× 方便看清左右拱门）
+            // 2. 公路推进速度（清晰可读黄金节奏：常规 ~4.2s 完整阅览并射翻策略门；岔口降至 3.6m/s 留足 ~6s 从容抉择；氮气 1.4× 爽快冲刺且仍看得清！）
             bool nitroOn = NitroActiveTimer > 0f || _goldDozerTimer > 0f;
-            float baseSpeed = CurrentSegment == 1 ? 12.2f : (CurrentSegment == 2 ? 13.8f : 12.0f);
-            float wantSpeed = nitroOn ? baseSpeed * 1.85f : (IsForkActive ? 8.6f : (_bossSpawned ? 9.5f : baseSpeed));
-            _currentRoadSpeed = Mathf.Lerp(_currentRoadSpeed, wantSpeed, Mathf.Min(1f, dt * 7f));
+            float baseSpeed = CurrentSegment == 1 ? 5.2f : (CurrentSegment == 2 ? 5.8f : 4.8f);
+            float wantSpeed = nitroOn ? baseSpeed * 1.40f : (IsForkActive ? 3.6f : (_bossSpawned ? 4.6f : baseSpeed));
+            _currentRoadSpeed = Mathf.Lerp(_currentRoadSpeed, wantSpeed, Mathf.Min(1f, dt * 6.5f));
             _roadScrollDist += _currentRoadSpeed * dt;
-            TotalDistanceMeters += _currentRoadSpeed * dt * 1.35f;
+            TotalDistanceMeters += _currentRoadSpeed * dt * 2.4f;
 
             // 3. 1:1 零延迟水平移动（彻底根治旧版开车漂移不灵敏！）
             UpdateTruckHorizontalControl(dt);

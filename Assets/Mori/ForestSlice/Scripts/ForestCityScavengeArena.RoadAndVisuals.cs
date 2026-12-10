@@ -845,7 +845,7 @@ namespace Mori.ForestSlice
                 dt,
                 _truckPos,
                 _truckLateralVel * 3.8f,
-                _currentRoadSpeed * 0.42f,
+                _currentRoadSpeed * 0.80f,
                 _lastTurretAimWorldPos,
                 _turretRecoil,
                 ActiveCargoLayerCount(),

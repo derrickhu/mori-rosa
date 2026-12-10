@@ -9,19 +9,19 @@ namespace Mori.ForestSlice
         // =====================================================================
         void SpawnOpeningWelcomeWave()
         {
-            // 1. 开场 0.5 秒满屏交战高潮：前方 11~25m 密集 18 只丧尸分排涌来 + 双爆破红油桶！
-            for (int i = 0; i < 18; i++)
+            // 1. 开场即有目标但留足清晰辨识距离：14~26m 迎面尸潮 + 双红油桶
+            for (int i = 0; i < 15; i++)
             {
-                float lx = Mathf.Lerp(-0.78f, 0.78f, (i % 6) / 5f) + ((float)_rng.NextDouble() - 0.5f) * 0.14f;
-                float dz = 11.5f + (i / 6) * 4.2f + (float)_rng.NextDouble() * 1.4f;
+                float lx = Mathf.Lerp(-0.76f, 0.76f, (i % 5) / 4f) + ((float)_rng.NextDouble() - 0.5f) * 0.14f;
+                float dz = 14.5f + (i / 5) * 4.2f + (float)_rng.NextDouble() * 1.2f;
                 SpawnHighwayZombie(lx, dz, i, isBoss: false);
             }
-            SpawnHighwayBarrel(-0.22f, 13.8f);
-            SpawnHighwayBarrel( 0.42f, 19.2f);
+            SpawnHighwayBarrel(-0.26f, 17.5f);
+            SpawnHighwayBarrel( 0.44f, 22.5f);
 
-            // 2. 公路正中 17.5m 立刻出现首组【红转蓝射门】vs【物资押运箱】，一眼看懂核心爽点！
-            SpawnHighwayGate(HighwayGateKind.AttackPower, laneX: -0.49f, distZ: 17.5f, initialVal: -10, maxVal: 25, stepPerHit: 2, shootable: true);
-            SpawnHighwayCrate(laneX: 0.49f, distZ: 18.2f, isRare: false);
+            // 2. 公路前方 23.5m 清晰出现首组【红转蓝射门】vs【物资押运箱】（~4.3s 完整阅览与射击翻蓝时间！）
+            SpawnHighwayGate(HighwayGateKind.AttackPower, laneX: -0.49f, distZ: 23.5f, initialVal: -10, maxVal: 25, stepPerHit: 2, shootable: true);
+            SpawnHighwayCrate(laneX: 0.49f, distZ: 24.0f, isRare: false);
         }
 
         void TickWaveDirector(float dt)
@@ -47,15 +47,15 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            // 持续密集迎面尸潮（保证桥面上始终保持 18~36 只鲜活尸潮迎面压境，绝不空桥！）
+            // 持续密集迎面尸潮（与清晰巡航车速等比匹配，始终保持活络割草节奏且不拥堵糊屏！）
             _hordeTrickleTimer -= dt;
             if (_hordeTrickleTimer <= 0f)
             {
-                _hordeTrickleTimer = CurrentSegment == 3 ? 1.65f : (CurrentSegment == 2 ? 0.92f : 1.02f);
-                int liveCap = CurrentSegment == 3 ? 32 : 48;
+                _hordeTrickleTimer = CurrentSegment == 3 ? 2.15f : (CurrentSegment == 2 ? 1.40f : 1.60f);
+                int liveCap = CurrentSegment == 3 ? 28 : 40;
                 if (LiveZombieCount < liveCap)
                 {
-                    int pack = CurrentSegment == 1 ? 6 : (CurrentSegment == 2 ? 8 : 6);
+                    int pack = CurrentSegment == 1 ? 5 : (CurrentSegment == 2 ? 6 : 5);
                     float centerX = ((float)_rng.NextDouble() - 0.5f) * 0.95f;
                     for (int i = 0; i < pack; i++)
                     {
@@ -66,11 +66,11 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 主节奏节拍器（每 2.6~3.1 秒必刷一波高潮事件：策略门 / 押运箱 / 油桶链 / 路障机关）
+            // 主节奏节拍器（按 ~25m 清晰间距刷新策略门 / 押运箱 / 油桶链，同屏最多 1~2 组，一目了然！）
             _waveTimer -= dt;
             if (_waveTimer <= 0f)
             {
-                _waveTimer = CurrentSegment == 3 ? 4.2f : (CurrentSegment == 2 ? 2.65f : 2.85f);
+                _waveTimer = CurrentSegment == 3 ? 5.6f : (CurrentSegment == 2 ? 4.3f : 4.8f);
                 SpawnNextRhythmBeat();
             }
         }
@@ -803,11 +803,14 @@ namespace Mori.ForestSlice
             float dmg = 260f * Stats.TurretDamageMul * RunMods.barrelPowerMul;
             DamageZombiesInRoadArea(b.laneX, b.distZ, 0.85f, radZ, dmg, isCrit: true);
 
-            // Zone 0 盘山公路加油站专属彩蛋：爆油桶白嫖 1.4s 免费氮气加速！
+            // Zone 0 盘山公路加油站专属彩蛋：爆油桶触发 1.8s 燃油助燃火力超载（不强制提车速，避免门一闪而过！）
             if (CurrentSite != null && CurrentSite.zoneIndex == 0)
             {
-                NitroActiveTimer = Mathf.Max(NitroActiveTimer, 1.4f);
-                OnTruckUpgradeCallout?.Invoke(_truckPos + new Vector2(0f, 1.15f), "燃油爆燃 · 免费氮气!", new Color32(255, 198, 66, 255));
+                SalvoOverdriveTimer = Mathf.Max(SalvoOverdriveTimer, 1.8f);
+                Buffs.SetTimed(CityBuffId.SalvoOverdrive, SalvoOverdriveTimer);
+                RebuildCombatStats();
+                _toonTruckRig?.TriggerPowerUpPulse(new Color(1f, 0.72f, 0.22f, 1f), 0.16f, 0.30f);
+                OnTruckUpgradeCallout?.Invoke(_truckPos + new Vector2(0f, 1.15f), "燃油助燃 · 火力暴涨!", new Color32(255, 198, 66, 255));
             }
             if (b.tr != null) KillGo(b.tr.gameObject);
             _barrels.RemoveAt(idx);
@@ -981,8 +984,8 @@ namespace Mori.ForestSlice
                 hpLagRatio = 1f,
                 laneX = Mathf.Clamp(laneX, -0.86f, 0.86f),
                 distZ = distZ,
-                speedZ = isBoss ? 5.2f : (isRunner ? 5.8f : (isCharger ? 6.4f : (isArmored ? 2.4f : 3.4f))),
-                lateralSpeed = isRunner ? 0.42f : 0.24f,
+                speedZ = isBoss ? 3.0f : (isRunner ? 2.9f : (isCharger ? 3.3f : (isArmored ? 1.4f : 1.8f))),
+                lateralSpeed = isRunner ? 0.36f : 0.20f,
                 hp = maxHp,
                 maxHp = maxHp,
                 baseScale = baseScale,
@@ -1126,8 +1129,8 @@ namespace Mori.ForestSlice
                 }
                 else
                 {
-                    // 普通与精英丧尸沿纵深高速公路正面迎潮扑来，并缓慢向战车所在车道包夹！
-                    float approachSpeed = (_currentRoadSpeed * 0.42f + z.speedZ) * moveScale;
+                    // 普通与精英丧尸沿纵深高速公路稳步正面扑来，留足清晰射击、暴击飘字与击退爽感！
+                    float approachSpeed = (_currentRoadSpeed * 0.34f + z.speedZ) * moveScale;
                     z.distZ -= approachSpeed * dt;
                     if (z.distZ < 16f && z.distZ > 1.2f)
                     {
