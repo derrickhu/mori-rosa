@@ -413,6 +413,10 @@ namespace Mori.ForestSlice
             public TextMeshProUGUI txt;
             public Vector2 startPos;
             public float age;
+            public float peakScale = 1.15f;
+            public float lifetime = 0.55f;
+            public float riseSpeed = 52f;
+            public float driftX = 0f;
         }
 
         // 追踪池与动效池
@@ -488,6 +492,8 @@ namespace Mori.ForestSlice
             _cityArena.OnCityHealNumber += SpawnFloatingHealNumber;
             _cityArena.OnCityToast += ShowCityTopRibbon;
             _cityArena.OnOverclockChoicesReady += ShowCityOverclockModal;
+            _cityArena.OnTruckUpgradeCallout += SpawnTruckUpgradeCallout;
+            _cityArena.OnKillCountChanged += OnHighwayKillCountChanged;
 
             BuildWorldTrackingLayer();
             BuildMainCampHud();
@@ -1793,6 +1799,8 @@ namespace Mori.ForestSlice
         void SpawnScreenCenterBanner(string msg)
         {
             if (string.IsNullOrEmpty(msg)) return;
+            // 沦陷都市公路推进战期间屏蔽营地仓库满仓等局外居中大横幅，保持战斗画面纯净聚焦！
+            if (_cityArena != null && _cityArena.IsRunning) return;
             Vector2 cp = new Vector2(0f, 180f);
             float pillH = msg.Length > 25 ? 68f : 52f;
             Transform fxParent = _bannerOverlayLayer != null ? _bannerOverlayLayer : (_fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt);
@@ -1808,37 +1816,87 @@ namespace Mori.ForestSlice
 
         void SpawnFloatingDamageNumber(Vector3 worldPos, int dmg, bool isCrit)
         {
-            bool isCityWide = _cityArena != null && _cityArena.IsRunning;
+            bool isCityHighway = _cityArena != null && _cityArena.IsRunning;
             bool isArena = _world != null && _world.InWaveDefense;
-            int maxPopups = isArena ? 8 : (isCityWide ? 10 : 18);
+            int maxPopups = isArena ? 8 : (isCityHighway ? 26 : 18);
             if (_dmgPopups.Count >= maxPopups) return;
 
             Vector2 baseCp = WorldToCanvas(worldPos);
-            // 按屏幕邻域扇形微错开，杜绝数字重叠糊屏！
             int nearbyCount = 0;
             for (int i = 0; i < _dmgPopups.Count; i++)
             {
-                if (_dmgPopups[i].age < 0.36f && Vector2.Distance(_dmgPopups[i].startPos, baseCp) < (isArena ? 76f : 96f))
+                if (_dmgPopups[i].age < 0.30f && Vector2.Distance(_dmgPopups[i].startPos, baseCp) < (isArena ? 76f : 72f))
                     nearbyCount++;
             }
-            float xOff = ((nearbyCount % 3) - 1) * (isArena ? 36f : 48f) + (isCrit ? 6f : 0f);
-            float yOff = (nearbyCount % 4) * (isArena ? 20f : 26f) + (isCrit ? 12f : 2f);
+            float xOff = ((nearbyCount % 3) - 1) * (isArena ? 36f : 42f) + (isCrit ? 8f : 0f);
+            float yOff = (nearbyCount % 4) * (isArena ? 20f : 22f) + (isCrit ? 14f : 2f);
             Vector2 cp = baseCp + new Vector2(xOff, yOff);
+
+            if (_canvasRt != null && _canvasRt.rect.width > 100f)
+            {
+                float hw = _canvasRt.rect.width * 0.5f - 54f;
+                float hh = _canvasRt.rect.height * 0.5f - 80f;
+                cp.x = Mathf.Clamp(cp.x, -hw, hw);
+                cp.y = Mathf.Clamp(cp.y, -hh, hh);
+            }
 
             Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
             RectTransform rt = ForestUiWidgets.MakeRect("DmgNum", fxParent,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp,
-                new Vector2(isArena ? 92f : 136f, isArena ? 30f : 36f));
-            Color col = isCrit ? new Color32(255, 194, 42, 255) : new Color32(255, 252, 246, 255);
-            int fSize = isArena ? (isCrit ? 23 : 18) : (isCityWide ? (isCrit ? 20 : 15) : (isCrit ? 24 : 19));
-            // 极简纯数字飘字（对标《疯狂水世界》：取消占宽的“暴击 ”文字前缀，亮底甲板清晰利落！）
-            string label = isArena ? dmg.ToString() : (isCrit ? $"!-{dmg}" : $"-{dmg}");
+                new Vector2(isCityHighway ? 164f : (isArena ? 92f : 136f), isCityHighway ? 48f : (isArena ? 30f : 36f)));
+            Color col = isCityHighway
+                ? (isCrit ? (Color)new Color32(255, 206, 38, 255) : (Color)new Color32(255, 252, 244, 255))
+                : (isCrit ? (Color)new Color32(255, 194, 42, 255) : (Color)new Color32(255, 252, 246, 255));
+            int fSize = isArena ? (isCrit ? 23 : 18) : (isCityHighway ? (isCrit ? 38 : 27) : (isCrit ? 24 : 19));
+            string label = isArena ? dmg.ToString() : (isCrit ? $"{dmg}!" : $"{dmg}");
             TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, label, fSize, col, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+            txt.fontStyle = isCrit && isCityHighway ? (FontStyles.Bold | FontStyles.Italic) : FontStyles.Bold;
             txt.enableWordWrapping = false;
             txt.overflowMode = TextOverflowModes.Overflow;
             txt.raycastTarget = false;
-            _dmgPopups.Add(new DamagePopupItem { rt = rt, txt = txt, startPos = cp, age = 0f });
+            _dmgPopups.Add(new DamagePopupItem
+            {
+                rt = rt,
+                txt = txt,
+                startPos = cp,
+                age = 0f,
+                peakScale = isCityHighway ? (isCrit ? 1.54f : 1.24f) : 1.15f,
+                lifetime = isCityHighway ? (isCrit ? 0.80f : 0.66f) : 0.55f,
+                riseSpeed = isCityHighway ? (isCrit ? 96f : 74f) : 52f,
+                driftX = isCityHighway ? UnityEngine.Random.Range(-28f, 28f) : 0f,
+            });
+        }
+
+        void SpawnTruckUpgradeCallout(Vector3 worldPos, string text, Color col)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            Vector2 cp = WorldToCanvas(worldPos);
+            if (_canvasRt != null && _canvasRt.rect.width > 100f)
+            {
+                float hw = _canvasRt.rect.width * 0.5f - 130f;
+                cp.x = Mathf.Clamp(cp.x, -hw, hw);
+            }
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            RectTransform rt = ForestUiWidgets.MakeRect("TruckUpgradePop", fxParent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(300f, 44f));
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, text, 25, col, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+            txt.fontStyle = FontStyles.Bold;
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
+            txt.raycastTarget = false;
+            _dmgPopups.Add(new DamagePopupItem
+            {
+                rt = rt,
+                txt = txt,
+                startPos = cp,
+                age = 0f,
+                peakScale = 1.32f,
+                lifetime = 1.15f,
+                riseSpeed = 62f,
+                driftX = 0f,
+            });
         }
 
         void SpawnFloatingHealNumber(Vector3 worldPos, int heal)
@@ -3142,13 +3200,19 @@ namespace Mori.ForestSlice
             {
                 DamagePopupItem dp = _dmgPopups[i];
                 dp.age += dt;
-                dp.rt.anchoredPosition = dp.startPos + new Vector2(0f, dp.age * 52f);
-                float scale = dp.age < 0.10f ? Mathf.Lerp(0.78f, 1.15f, dp.age / 0.10f) : Mathf.Lerp(1.15f, 0.92f, (dp.age - 0.10f) / 0.44f);
+                float u = Mathf.Clamp01(dp.age / Mathf.Max(0.15f, dp.lifetime));
+                // 弹性上升 + 抛物线舒缓，击打感清脆不粘滞
+                float easeY = 1f - (1f - u) * (1f - u);
+                dp.rt.anchoredPosition = dp.startPos + new Vector2(dp.driftX * u, easeY * dp.riseSpeed * dp.lifetime);
+                float scale = dp.age < 0.09f
+                    ? Mathf.Lerp(0.68f, dp.peakScale, dp.age / 0.09f)
+                    : Mathf.Lerp(dp.peakScale, 0.94f, Mathf.Clamp01((dp.age - 0.09f) / (dp.lifetime * 0.65f)));
                 dp.rt.localScale = Vector3.one * scale;
                 Color c = dp.txt.color;
-                c.a = 1f - Mathf.Clamp01((dp.age - 0.28f) / 0.26f);
+                float fadeStart = dp.lifetime * 0.62f;
+                c.a = 1f - Mathf.Clamp01((dp.age - fadeStart) / Mathf.Max(0.10f, dp.lifetime - fadeStart));
                 dp.txt.color = c;
-                if (dp.age >= 0.55f)
+                if (dp.age >= dp.lifetime)
                 {
                     SafeDestroy(dp.rt.gameObject);
                     _dmgPopups.RemoveAt(i);

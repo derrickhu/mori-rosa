@@ -285,6 +285,11 @@ namespace Mori.ForestSlice
         bool _sideModIsBuzzsaw;
         Transform _frontRamRollerSpin;
         GameObject _frontRamGroup;
+        GameObject _runtimeGoldRamGo;
+        Transform _runtimeGoldRamRoller;
+        GameObject _runtimeSideBladesGo;
+        Transform _rtSawSpinL, _rtSawSpinR;
+        GameObject _runtimeTurretWingsGo;
         readonly List<GameObject> _cargoCrateGos = new List<GameObject>(7);
 
         float _currentYawDeg = -135f; // 默认朝向西南大道
@@ -298,6 +303,15 @@ namespace Mori.ForestSlice
         Vector2 _lastVel;
         float _cargoSlamDip;
         float _ramSquashTimer;
+        float _powerPulseTimer;
+        float _powerPulseDur = 0.36f;
+        float _powerPulseStrength = 0.18f;
+        Color _powerPulseColor = new Color(0.32f, 0.94f, 1f, 0.65f);
+        float _baseDisplayScale = 1f;
+        bool _highwayChaseMode;
+        int _highwayFirepowerTier;
+        bool _highwayTempSaws;
+        Color _highwayAuraColor = new Color(0.55f, 0.96f, 1f, 0.85f);
         float _curbLiftTarget;
         float _curbLiftCurrent;
         float _curbBumpPhase;
@@ -305,6 +319,83 @@ namespace Mori.ForestSlice
         bool _wreckedCharred;
 
         public Transform DisplayTransform => _displayQuadMr != null ? _displayQuadMr.transform : null;
+
+        /// <summary>切换为公路追尾推进俯角（41° 俯视 + 放大英雄战车占比），彻底聚焦车斗、主炮与前方火网。</summary>
+        public void SetHighwayChaseMode(bool enabled, float displayScale = 1.24f)
+        {
+            _highwayChaseMode = enabled;
+            _baseDisplayScale = enabled ? Mathf.Clamp(displayScale, 0.8f, 1.8f) : 1f;
+            if (_isoStage != null)
+                _isoStage.localRotation = Quaternion.Euler(enabled ? -41f : -30f, 0f, 0f);
+            if (_rigCam != null)
+            {
+                _rigCam.orthographicSize = enabled ? 1.84f : RigOrthoSize;
+                _rigCam.transform.localPosition = enabled ? new Vector3(0f, 0.28f, -8f) : new Vector3(0f, 0.34f, -8f);
+            }
+            if (_displayQuadMr != null)
+                _displayQuadMr.transform.localScale = Vector3.one * _baseDisplayScale;
+            if (enabled)
+            {
+                _currentYawDeg = 0f;
+                _turretWorldYawDeg = 0f;
+                _yawVel = 0f;
+                _yawInitialized = true;
+            }
+        }
+
+        /// <summary>吃门/拾取芯片/拾取能量球瞬间触发全车弹性爆涨 + 能量色强闪光！</summary>
+        public void TriggerPowerUpPulse(Color flashColor, float popStrength = 0.20f, float duration = 0.36f)
+        {
+            _powerPulseColor = new Color(flashColor.r, flashColor.g, flashColor.b, 0.72f);
+            _powerPulseStrength = Mathf.Clamp(popStrength, 0.08f, 0.32f);
+            _powerPulseDur = Mathf.Max(0.18f, duration);
+            _powerPulseTimer = _powerPulseDur;
+        }
+
+        /// <summary>同步局内实时武装进化视觉（炮塔加粗+能量翼轨、临时/超频双圆锯、黄金推土铲、脚底能量阶梯光环）。</summary>
+        public void SetHighwayPowerVisuals(int firepowerTier, bool tempSideSaws, bool goldDozer, Color auraColor)
+        {
+            _highwayFirepowerTier = Mathf.Clamp(firepowerTier, 0, 5);
+            _highwayTempSaws = tempSideSaws;
+            _highwayAuraColor = auraColor;
+
+            if (_runtimeTurretWingsGo != null)
+            {
+                bool showWings = _highwayFirepowerTier >= 1;
+                if (_runtimeTurretWingsGo.activeSelf != showWings)
+                    _runtimeTurretWingsGo.SetActive(showWings);
+                float wingScale = 1f + Mathf.Min(3, Mathf.Max(0, _highwayFirepowerTier - 1)) * 0.06f;
+                _runtimeTurretWingsGo.transform.localScale = new Vector3(wingScale, wingScale, 1f + Mathf.Min(3, _highwayFirepowerTier) * 0.05f);
+            }
+
+            if (_turretYawPivot != null)
+            {
+                float tScale = 1f + Mathf.Min(4, _highwayFirepowerTier) * 0.055f;
+                _turretYawPivot.localScale = Vector3.one * tScale;
+            }
+
+            if (_runtimeSideBladesGo != null)
+            {
+                bool showRtSaws = tempSideSaws && _leftSideModTr == null;
+                if (_runtimeSideBladesGo.activeSelf != showRtSaws)
+                    _runtimeSideBladesGo.SetActive(showRtSaws);
+            }
+            if (_leftSideModTr != null && _rightSideModTr != null)
+            {
+                float modScale = tempSideSaws ? 1.28f : 1f;
+                _leftSideModTr.localScale = Vector3.one * modScale;
+                _rightSideModTr.localScale = Vector3.one * modScale;
+            }
+
+            if (_runtimeGoldRamGo != null)
+            {
+                if (_runtimeGoldRamGo.activeSelf != goldDozer)
+                    _runtimeGoldRamGo.SetActive(goldDozer);
+            }
+
+            if (_locatorRingMat != null)
+                _locatorRingMat.color = auraColor;
+        }
 
         /// <summary>物资飞入货斗瞬间触发一次弹簧下沉回弹，强化“收货入箱”触感。</summary>
         public void TriggerCargoSlamDip(float intensity = 0.22f)
@@ -445,6 +536,9 @@ namespace Mori.ForestSlice
 
             // 构建 360° 随动锁定的 3D 底盘投影 + 四轮超暗贴地 Contact AO（直接渲染进 _rt，彻底根治悬浮感！）
             BuildGrounded3DContactShadows(useExternalModel);
+
+            // 构建局内实时进化可激活挂件（黄金破障铲、外挂旋转双锯盘、炮塔能量加速双翼）
+            BuildRuntimeUpgradeAttachments();
 
             // 4. 主战场等大显示面片（完美融入 SpriteRenderer Y-Sort 队列！）
             var dispGo = new GameObject("PlayerWarTruck_3DDisplay");
@@ -749,6 +843,97 @@ namespace Mori.ForestSlice
             if (goName.StartsWith("Wheel_RL")) return 2;
             if (goName.StartsWith("Wheel_RR")) return 3;
             return -1;
+        }
+
+        /// <summary>构建局内吃门/吃箱实时亮起的 3D 战车武装挂件：黄金破障滚筒铲、外挂旋转双锯盘、炮塔双翼能量导轨。</summary>
+        void BuildRuntimeUpgradeAttachments()
+        {
+            if (_suspBody == null || _toonMat == null) return;
+            Material mat = _wheelToonMat != null ? _wheelToonMat : _toonMat;
+            var mb = new ComicMeshBuilder();
+
+            // 1. 黄金无敌破障滚筒铲（置于车头 +Z=1.18，吃【黄金推土铲】门/信标立刻物理长在车头！）
+            _runtimeGoldRamGo = new GameObject("RuntimeGoldDozerRam");
+            _runtimeGoldRamGo.transform.SetParent(_suspBody, false);
+            _runtimeGoldRamGo.transform.localPosition = new Vector3(0f, 0.06f, 1.16f);
+
+            mb.Clear();
+            Color goldBody = new Color32(255, 206, 48, 255);
+            Color goldDark = new Color32(218, 128, 22, 255);
+            mb.AddTaperedBox(new Vector3(0f, 0.06f, 0.02f), new Vector3(1.52f, 0.30f, 0.24f), new Vector3(1.36f, 0.22f, 0.14f),
+                new Vector3(0f, 0.08f, -0.04f), goldBody, ComicMeshBuilder.UvHazard, ComicMeshBuilder.UvMetal, 0.92f, 0.38f, 0.7f);
+            mb.AddBox(new Vector3(-0.56f, 0.02f, -0.18f), new Vector3(0.16f, 0.16f, 0.32f), goldDark, ComicMeshBuilder.UvMetal, 0.8f, 0.2f);
+            mb.AddBox(new Vector3( 0.56f, 0.02f, -0.18f), new Vector3(0.16f, 0.16f, 0.32f), goldDark, ComicMeshBuilder.UvMetal, 0.8f, 0.2f);
+            var bladeGo = new GameObject("GoldDozerBlade");
+            bladeGo.transform.SetParent(_runtimeGoldRamGo.transform, false);
+            Mesh bladeMesh = mb.Bake("RuntimeGoldBlade");
+            _clonedModelMeshes.Add(bladeMesh);
+            bladeGo.AddComponent<MeshFilter>().sharedMesh = bladeMesh;
+            bladeGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+
+            var rollerGo = new GameObject("GoldDozerRoller");
+            rollerGo.transform.SetParent(_runtimeGoldRamGo.transform, false);
+            rollerGo.transform.localPosition = new Vector3(0f, 0.04f, 0.18f);
+            mb.Clear();
+            mb.AddCylinderAlongX(Vector3.zero, 0.15f, 1.44f, 10, new Color32(255, 232, 92, 255), goldDark, ComicMeshBuilder.UvHazard, 0.85f, 0.45f);
+            Mesh rollMesh = mb.Bake("RuntimeGoldRoller");
+            _clonedModelMeshes.Add(rollMesh);
+            rollerGo.AddComponent<MeshFilter>().sharedMesh = rollMesh;
+            rollerGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            _runtimeGoldRamRoller = rollerGo.transform;
+            _runtimeGoldRamGo.SetActive(false);
+
+            // 2. 局内临时外挂双侧电锯臂（若车库未买侧武，吃【双侧电锯】门瞬间从车侧弹出旋转大锯盘！）
+            _runtimeSideBladesGo = new GameObject("RuntimeSideBlades");
+            _runtimeSideBladesGo.transform.SetParent(_suspBody, false);
+            _runtimeSideBladesGo.transform.localPosition = new Vector3(0f, 0.28f, 0.05f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var armGo = new GameObject(side < 0 ? "RtSawArm_L" : "RtSawArm_R");
+                armGo.transform.SetParent(_runtimeSideBladesGo.transform, false);
+                mb.Clear();
+                mb.AddBox(new Vector3(side * 0.62f, 0f, 0f), new Vector3(0.46f, 0.10f, 0.14f), new Color32(72, 82, 96, 255), ComicMeshBuilder.UvMetal, 0.85f);
+                Mesh armM = mb.Bake(side < 0 ? "RtSawArmL" : "RtSawArmR");
+                _clonedModelMeshes.Add(armM);
+                armGo.AddComponent<MeshFilter>().sharedMesh = armM;
+                armGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+
+                var discGo = new GameObject(side < 0 ? "RtSawDisc_L" : "RtSawDisc_R");
+                discGo.transform.SetParent(_runtimeSideBladesGo.transform, false);
+                discGo.transform.localPosition = new Vector3(side * 0.90f, 0.02f, 0.06f);
+                mb.Clear();
+                mb.AddSawDiscHorizontal(Vector3.zero, 0.14f, 0.42f, 0.055f, 12,
+                    new Color32(255, 224, 92, 255), new Color32(236, 72, 46, 255));
+                Mesh discM = mb.Bake(side < 0 ? "RtSawDiscL" : "RtSawDiscR");
+                _clonedModelMeshes.Add(discM);
+                discGo.AddComponent<MeshFilter>().sharedMesh = discM;
+                discGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                if (side < 0) _rtSawSpinL = discGo.transform;
+                else _rtSawSpinR = discGo.transform;
+            }
+            _runtimeSideBladesGo.SetActive(false);
+
+            // 3. 车顶炮塔局内火力进化双翼能量副炮（吃【弹道+1 / 射速+ / 攻击+】门立刻在炮塔两侧长出发光副炮轨！）
+            if (_turretYawPivot != null)
+            {
+                _runtimeTurretWingsGo = new GameObject("RuntimeTurretWings");
+                _runtimeTurretWingsGo.transform.SetParent(_turretYawPivot, false);
+                _runtimeTurretWingsGo.transform.localPosition = new Vector3(0f, 0.24f, 0.06f);
+                mb.Clear();
+                Color railBody = new Color32(48, 60, 82, 255);
+                Color glowTip = new Color32(82, 236, 255, 255);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    mb.AddBox(new Vector3(side * 0.34f, 0f, -0.02f), new Vector3(0.10f, 0.09f, 0.36f), railBody, ComicMeshBuilder.UvMetal, 0.72f, 0.16f);
+                    mb.AddCylinderAlongZ(new Vector3(side * 0.34f, 0.01f, 0.24f), 0.038f, 0.26f, 8, glowTip, 0.65f, 0.80f);
+                }
+                Mesh wingMesh = mb.Bake("RuntimeTurretWingsMesh");
+                _clonedModelMeshes.Add(wingMesh);
+                _runtimeTurretWingsGo.AddComponent<MeshFilter>().sharedMesh = wingMesh;
+                _runtimeTurretWingsGo.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                _runtimeTurretWingsGo.SetActive(false);
+            }
         }
 
         /// <summary>在离屏 3D 舞台中直接构建 360° 锁定的【太阳斜投底盘影 + 底盘正下暗影 + 四轮贴地 Contact AO】，彻底消灭浮空感！</summary>
@@ -1438,6 +1623,159 @@ namespace Mori.ForestSlice
             if (_sideWeaponToonMat != null) _sideWeaponToonMat.SetColor("_FlashColor", flash);
         }
 
+        /// <summary>公路推进式专享高速追尾帧驱动：零延迟横向跟手侧倾 + 车轮狂转 + 炮塔前瞄后坐 + 吃门/收货弹性脉冲与实装变身！</summary>
+        public void SyncHighwayFrame(
+            float dt,
+            Vector2 truckWorldPos,
+            float lateralVel,
+            float forwardRollSpeed,
+            Vector2? turretAimWorldPos,
+            float turretRecoil01,
+            int activeCargoCount,
+            int sortingOrder,
+            bool hitFlash,
+            bool goldDozer,
+            bool shieldOn,
+            bool nitroOn,
+            bool teslaOn)
+        {
+            if (_displayQuadMr == null) return;
+            if (!_useTurntable2D && _yawRoot == null) return;
+
+            _displayQuadMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y, 0f);
+            _displayQuadMr.sortingOrder = sortingOrder;
+
+            if (_powerPulseTimer > 0f)
+                _powerPulseTimer = Mathf.Max(0f, _powerPulseTimer - dt);
+            float pulseWave = _powerPulseTimer > 0f
+                ? Mathf.Sin((1f - _powerPulseTimer / Mathf.Max(0.01f, _powerPulseDur)) * Mathf.PI)
+                : 0f;
+
+            float quadPop = _baseDisplayScale * (1f + pulseWave * _powerPulseStrength * 0.65f);
+            _displayQuadMr.transform.localScale = Vector3.one * quadPop;
+
+            if (_locatorRingMr != null)
+            {
+                _locatorRingMr.transform.localPosition = new Vector3(truckWorldPos.x, truckWorldPos.y - 0.14f, 0f);
+                float ringScale = _baseDisplayScale * (0.94f + Mathf.Min(3, _highwayFirepowerTier) * 0.05f + pulseWave * 0.28f + Mathf.Sin(Time.time * 5.2f) * 0.03f);
+                _locatorRingMr.transform.localScale = new Vector3(ringScale, ringScale * 0.85f, 1f);
+                _locatorRingMr.sortingOrder = sortingOrder - 20;
+            }
+
+            // 1. 公路推进灵敏偏航：车头正朝前 (+Z, yaw=0)，横移时车头敏捷偏转 ±18° 并瞬间回正
+            float targetYaw = Mathf.Clamp(lateralVel * 2.45f, -18f, 18f);
+            _currentYawDeg = Mathf.Lerp(_currentYawDeg, targetYaw, Mathf.Min(1f, dt * 18f));
+
+            if (_useTurntable2D)
+            {
+                SyncTurntable2DFrame(dt, truckWorldPos, new Vector2(lateralVel, forwardRollSpeed), hitFlash, goldDozer, shieldOn, nitroOn);
+                return;
+            }
+
+            _yawRoot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+            if (_sunShadowPivot != null)
+                _sunShadowPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f);
+
+            // 2. 前轮转向 + 四轮高速前滚
+            float wantSteer = Mathf.Clamp(lateralVel * 4.2f, -32f, 32f);
+            _steerVisualDeg = Mathf.Lerp(_steerVisualDeg, wantSteer, Mathf.Min(1f, dt * 20f));
+            for (int i = 0; i < 2; i++)
+            {
+                if (_wheelSteerPivots[i] != null)
+                    _wheelSteerPivots[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg, 0f);
+                if (_wheelAoShadows[i] != null)
+                    _wheelAoShadows[i].localRotation = Quaternion.Euler(0f, _steerVisualDeg * 0.7f, 0f);
+            }
+
+            _wheelSpinDeg = (_wheelSpinDeg + Mathf.Max(2.2f, forwardRollSpeed) * 310f * dt) % 360f;
+            for (int w = 0; w < 4; w++)
+                if (_wheelSpinPivots[w] != null)
+                    _wheelSpinPivots[w].localRotation = Quaternion.Euler(_wheelSpinDeg, 0f, 0f);
+
+            // 3. 悬挂动态：横移侧倾 Roll + 氮气抬头 Pitch + 货斗砸箱下沉 + 吃门爆涨脉冲！
+            _cargoSlamDip = Mathf.MoveTowards(_cargoSlamDip, 0f, dt * 1.15f);
+            if (_ramSquashTimer > 0f) _ramSquashTimer = Mathf.Max(0f, _ramSquashTimer - dt);
+
+            float cargoPitch = _cargoSlamDip * 38f;
+            float targetPitch = Mathf.Clamp(-(nitroOn ? 5.6f : 1.4f) - cargoPitch - pulseWave * 5.2f, -13f, 8f);
+            float targetRoll = Mathf.Clamp(-lateralVel * 2.15f, -15f, 15f);
+            _bodyPitchDeg = Mathf.Lerp(_bodyPitchDeg, targetPitch, Mathf.Min(1f, dt * 15f));
+            _bodyRollDeg = Mathf.Lerp(_bodyRollDeg, targetRoll, Mathf.Min(1f, dt * 16f));
+
+            float v8Rumble = _wreckedCharred ? 0f : Mathf.Sin(Time.time * (nitroOn ? 52f : 36f)) * (nitroOn ? 0.022f : 0.012f);
+            _suspBody.localPosition = new Vector3(0f, 0.24f + v8Rumble - _cargoSlamDip * 0.42f + pulseWave * 0.08f, 0f);
+            _suspBody.localRotation = Quaternion.Euler(_bodyPitchDeg, 0f, _bodyRollDeg);
+
+            float sx = 1f + pulseWave * _powerPulseStrength;
+            float sy = 1f + pulseWave * _powerPulseStrength * 0.85f;
+            float sz = 1f + pulseWave * _powerPulseStrength * 0.65f;
+            if (_ramSquashTimer > 0f)
+            {
+                float sq = Mathf.Sin((_ramSquashTimer / 0.14f) * Mathf.PI);
+                sx += sq * 0.10f;
+                sy += sq * 0.07f;
+                sz -= sq * 0.11f;
+            }
+            _suspBody.localScale = new Vector3(sx, sy, sz);
+
+            // 4. 黄金破障滚筒铲 & 双侧圆锯狂转
+            if (_runtimeGoldRamRoller != null && _runtimeGoldRamGo != null && _runtimeGoldRamGo.activeSelf)
+                _runtimeGoldRamRoller.localRotation = Quaternion.Euler(_wheelSpinDeg * 1.8f, 0f, 0f);
+            if (_frontRamRollerSpin != null && _frontRamGroup != null && _frontRamGroup.activeSelf)
+                _frontRamRollerSpin.localRotation = Quaternion.Euler(_wheelSpinDeg * 1.8f, 0f, 0f);
+
+            float sawDeg = Time.time * 1120f;
+            if (_leftSawSpin != null) _leftSawSpin.localRotation = Quaternion.Euler(0f, sawDeg, 0f);
+            if (_rightSawSpin != null) _rightSawSpin.localRotation = Quaternion.Euler(0f, -sawDeg, 0f);
+            if (_rtSawSpinL != null) _rtSawSpinL.localRotation = Quaternion.Euler(0f, sawDeg, 0f);
+            if (_rtSawSpinR != null) _rtSawSpinR.localRotation = Quaternion.Euler(0f, -sawDeg, 0f);
+            if (_sideModIsBuzzsaw && (_leftSideModTr != null || _rightSideModTr != null))
+            {
+                float buzz = Mathf.Sin(Time.time * 60f) * 2.5f;
+                if (_leftSideModTr != null) _leftSideModTr.localRotation = Quaternion.Euler(buzz, -86f, 0f);
+                if (_rightSideModTr != null) _rightSideModTr.localRotation = Quaternion.Euler(-buzz, 86f, 0f);
+            }
+
+            // 5. 炮塔向前扇形精准跟瞄（默认朝正前 0°，锁敌在前方 ±38° 内灵敏微摆 + 强劲后坐力！）
+            if (_turretYawPivot != null)
+            {
+                float wantTurretYaw = 0f;
+                if (turretAimWorldPos.HasValue)
+                {
+                    Vector2 aim2D = turretAimWorldPos.Value - truckWorldPos;
+                    if (aim2D.y > 0.25f)
+                        wantTurretYaw = Mathf.Clamp(Mathf.Atan2(aim2D.x, aim2D.y * 1.45f) * Mathf.Rad2Deg, -38f, 38f);
+                }
+                _turretWorldYawDeg = Mathf.LerpAngle(_turretWorldYawDeg, wantTurretYaw, Mathf.Min(1f, dt * 22f));
+                _turretYawPivot.localRotation = Quaternion.Euler(0f, _turretWorldYawDeg - _currentYawDeg, 0f);
+                if (_turretRecoilNode != null)
+                    _turretRecoilNode.localPosition = new Vector3(0f, 0f, -turretRecoil01 * 0.14f);
+            }
+
+            // 6. 实时堆叠 3D 货斗物资箱
+            for (int c = 0; c < _cargoCrateGos.Count; c++)
+            {
+                bool show = c < activeCargoCount;
+                if (_cargoCrateGos[c].activeSelf != show)
+                    _cargoCrateGos[c].SetActive(show);
+            }
+
+            // 7. 材质能量反馈（优先吃门升级高光闪 -> 受击红闪 -> 黄金/磁暴/护盾/氮气状态辉光）
+            Color flash = new Color(1f, 1f, 1f, 0f);
+            if (hitFlash) flash = new Color(1f, 0.34f, 0.24f, 0.62f);
+            else if (pulseWave > 0.04f) flash = new Color(_powerPulseColor.r, _powerPulseColor.g, _powerPulseColor.b, pulseWave * 0.68f);
+            else if (goldDozer) flash = new Color(1f, 0.88f, 0.28f, 0.44f);
+            else if (teslaOn) flash = new Color(0.26f, 0.90f, 1f, 0.34f);
+            else if (shieldOn) flash = new Color(0.38f, 1f, 0.78f, 0.34f);
+            else if (nitroOn) flash = new Color(1f, 0.68f, 0.28f, 0.28f);
+
+            if (_toonMat != null) _toonMat.SetColor("_FlashColor", flash);
+            if (_modelToonMat != null) _modelToonMat.SetColor("_FlashColor", flash);
+            if (_wheelToonMat != null) _wheelToonMat.SetColor("_FlashColor", flash);
+            if (_turretToonMat != null) _turretToonMat.SetColor("_FlashColor", flash);
+            if (_sideWeaponToonMat != null) _sideWeaponToonMat.SetColor("_FlashColor", flash);
+        }
+
         void SyncTurntable2DFrame(
             float dt,
             Vector2 truckWorldPos,
@@ -1533,6 +1871,17 @@ namespace Mori.ForestSlice
             _leftSideModTr = null;
             _rightSideModTr = null;
             _sideModIsBuzzsaw = false;
+            _runtimeGoldRamGo = null;
+            _runtimeGoldRamRoller = null;
+            _runtimeSideBladesGo = null;
+            _rtSawSpinL = null;
+            _rtSawSpinR = null;
+            _runtimeTurretWingsGo = null;
+            _highwayChaseMode = false;
+            _highwayFirepowerTier = 0;
+            _highwayTempSaws = false;
+            _powerPulseTimer = 0f;
+            _baseDisplayScale = 1f;
             if (_groundShadowRectMat != null) { KillObj(_groundShadowRectMat); _groundShadowRectMat = null; }
             if (_groundShadowOvalMat != null) { KillObj(_groundShadowOvalMat); _groundShadowOvalMat = null; }
             if (_displayMat != null) { KillObj(_displayMat); _displayMat = null; }

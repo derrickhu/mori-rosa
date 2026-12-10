@@ -74,7 +74,10 @@ namespace Mori.ForestSlice
             bool inActivePoi,
             bool inOilSlick,
             int zoneIndex = -1,
-            int clearedPoiCount = 0)
+            int clearedPoiCount = 0,
+            int gateBonusStreams = 0,
+            float gateFireRateAddPct = 0f,
+            float gateDamageAddPct = 0f)
         {
             if (sim == null) return;
             mods = mods ?? new CityRunModifierContext();
@@ -123,7 +126,7 @@ namespace Mori.ForestSlice
             float gearHasteAdd = sim.LeaderGearTiers[(int)LeaderGearSlot.MechGloves] * 0.08f;
             float overclockHasteAdd = Mathf.Max(0f, mods.turretFireRateMul - 1f);
             float z5HasteAdd = z5AmmoDepot ? 0.18f : 0f;
-            float rawFireRate = (1f + gearHasteAdd + coHaste + overclockHasteAdd + z5HasteAdd) * (salvoOn ? 1.65f : 1f);
+            float rawFireRate = (1f + gearHasteAdd + coHaste + overclockHasteAdd + z5HasteAdd + Mathf.Max(0f, gateFireRateAddPct)) * (salvoOn ? 1.65f : 1f);
             if (rawFireRate > MaxFireRateMul)
             {
                 OverflowFireRateToDmgBonus = rawFireRate - MaxFireRateMul;
@@ -150,8 +153,8 @@ namespace Mori.ForestSlice
 
             float baseDmgAdd = Mathf.Max(0f, sim.MountedWeaponDamageMultiplier - 1f);
             float overclockDmgAdd = Mathf.Max(0f, mods.turretDamageMul - 1f);
-            TurretDamageMul = 1f + baseDmgAdd + overclockDmgAdd + OverflowFireRateToDmgBonus;
-            TurretBonusProjectiles = mods.bonusTurretProjectiles;
+            TurretDamageMul = 1f + baseDmgAdd + overclockDmgAdd + Mathf.Max(0f, gateDamageAddPct) + OverflowFireRateToDmgBonus;
+            TurretBonusProjectiles = Mathf.Min(4, mods.bonusTurretProjectiles + Mathf.Max(0, gateBonusStreams));
 
             SideWeaponDamageMul = (1f + baseDmgAdd + Mathf.Max(0f, mods.sideWeaponDamageMul - 1f));
             SideWeaponRadiusMul = Mathf.Clamp(mods.sideWeaponRadiusMul, 1f, 1.85f);

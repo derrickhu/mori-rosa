@@ -18,6 +18,7 @@ namespace Mori.ForestSlice
         ToxicHazard = 7,      // 负面 Debuff：生化毒雾腐蚀
         OilSlick = 8,         // 负面 Debuff：机油打滑减速
         OrbOverdrive = 9,     // 连续吃信标超载连击
+        SideSawBoost = 10,    // 公路射门：双侧旋转电锯强化
     }
 
     public sealed class CityBuffMeta
@@ -62,6 +63,7 @@ namespace Mori.ForestSlice
             new CityBuffMeta { id = CityBuffId.ToxicHazard,      shortName = "毒雾", desc = "生化毒雾持续损甲",     iconKey = "city_hazard_toxic",   accentColor = new Color32(126, 244, 72, 255),  isDebuff = true  },
             new CityBuffMeta { id = CityBuffId.OilSlick,         shortName = "打滑", desc = "机油路面减速失控",     iconKey = "city_hazard_oil",     accentColor = new Color32(198, 134, 255, 255), isDebuff = true  },
             new CityBuffMeta { id = CityBuffId.OrbOverdrive,     shortName = "狂飙", desc = "连续激活信标增威",     iconKey = "orb_ricochet_saw",    accentColor = new Color32(255, 196, 68, 255),  isDebuff = false },
+            new CityBuffMeta { id = CityBuffId.SideSawBoost,     shortName = "电锯", desc = "双侧高速旋转电锯绞杀", iconKey = "mod_side_saw",        accentColor = new Color32(255, 212, 58, 255),  isDebuff = false },
         };
 
         struct Slot
@@ -73,7 +75,7 @@ namespace Mori.ForestSlice
             public int stacks;
         }
 
-        readonly Slot[] _slots = new Slot[10];
+        readonly Slot[] _slots = new Slot[11];
         public bool IsDirty { get; private set; }
 
         public static CityBuffMeta GetMeta(CityBuffId id) => Metas[(int)id];

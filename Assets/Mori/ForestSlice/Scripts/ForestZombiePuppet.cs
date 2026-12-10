@@ -260,10 +260,11 @@ namespace Mori.ForestSlice
             float bossSlamTelegraph01,
             float hitFlashTimer,
             float frozenTimer,
-            float squashTimer)
+            float squashTimer,
+            int? overrideSortingOrder = null)
         {
             Root.localPosition = new Vector3(worldPos.x, worldPos.y, 0f);
-            _sortingGroup.sortingOrder = Mathf.RoundToInt(-worldPos.y * 100f);
+            _sortingGroup.sortingOrder = overrideSortingOrder ?? Mathf.RoundToInt(-worldPos.y * 100f);
 
             float speed = vel.magnitude;
             bool frozen = frozenTimer > 0f;
@@ -422,13 +423,15 @@ namespace Mori.ForestSlice
 
         void ApplyFlashMpb(float hitFlashTimer, bool frozen)
         {
-            float flashCode = hitFlashTimer > 0f ? 2f : (frozen ? 1f : 0f);
+            float flashCode = hitFlashTimer > 0.055f ? 3f : (hitFlashTimer > 0f ? 2f : (frozen ? 1f : 0f));
             if (!Mathf.Approximately(flashCode, _lastFlashCode))
             {
                 _lastFlashCode = flashCode;
-                Color fc = flashCode > 1.5f
-                    ? new Color(1f, 0.95f, 0.82f, 0.78f)
-                    : (flashCode > 0.5f ? new Color(0.42f, 0.94f, 1f, 0.56f) : new Color(1f, 1f, 1f, 0f));
+                Color fc = flashCode > 2.5f
+                    ? new Color(1f, 0.86f, 0.64f, 0.88f)
+                    : (flashCode > 1.5f
+                        ? new Color(1f, 0.22f, 0.20f, 0.84f)
+                        : (flashCode > 0.5f ? new Color(0.38f, 0.94f, 1f, 0.62f) : new Color(1f, 1f, 1f, 0f)));
                 for (int i = 0; i < _partRenderers.Count; i++)
                 {
                     SpriteRenderer r = _partRenderers[i];
