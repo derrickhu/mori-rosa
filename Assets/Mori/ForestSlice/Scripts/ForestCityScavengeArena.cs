@@ -103,12 +103,12 @@ namespace Mori.ForestSlice
             public float hitPopTimer;
             public float flipFlashTimer;
             public Transform rootTr;
+            public SpriteRenderer frameSr;
             public MeshRenderer panelMr;
             public Material panelMat;
-            public MeshRenderer leftPostMr;
-            public MeshRenderer rightPostMr;
-            public MeshRenderer topBarMr;
-            public Material barMat;
+            public MeshRenderer shadowLeftMr;
+            public MeshRenderer shadowRightMr;
+            public float cachedFrameH;
         }
 
         sealed class HighwayCrate
@@ -322,10 +322,25 @@ namespace Mori.ForestSlice
         {
             public Transform tr;
             public SpriteRenderer sr;
+            public MeshRenderer shadowMr;
             public float side;   // -1 or +1
             public float laneOff; // 1.24 .. 1.65
             public float distZ;
             public float baseScale;
+            public float yLift;
+            public float shadowW;
+        }
+
+        sealed class RoadDecalSlot
+        {
+            public Transform tr;
+            public SpriteRenderer sr;
+            public float laneX;
+            public float distZ;
+            public float baseScaleX;
+            public float baseScaleY;
+            public float baseAlpha;
+            public int sortBias;
         }
 
         // =====================================================================
@@ -335,8 +350,8 @@ namespace Mori.ForestSlice
         public const float MaxRoadDist = 34f;
         const float MaxBulletDistZ = 23.2f; // 弹幕打在画面中上黄金可视区，绝不把丧尸消灭在顶栏屏外！
         const float TruckMaxLaneX = 0.80f;
-        const float RoadNearHalfW = 3.22f;  // 占底屏宽 95%（对标《末日开炮》沉浸满屏宽桥面！）
-        const float RoadFarHalfW = 2.08f;   // 强梯形纵深透视汇聚
+        const float RoadNearHalfW = 2.66f;  // 晴日破败公路主干道（近端占屏宽 78%，左右稳托起宽敞龟裂人行道与3D路沿石！）
+        const float RoadFarHalfW = 1.62f;   // 强梯形纵深透视汇聚，打开两侧晴日街景视野
         const float TargetVisibleWorldWidth = 6.80f;
         const float PerspFocalK = 1.25f;
 
@@ -362,17 +377,32 @@ namespace Mori.ForestSlice
         MeshRenderer _lowHpVignetteMr;
         GameObject _atmosphereOverlayGo;
 
-        // 透视公路与护栏网格
+        // 晴日破败 2.5D 透视柏油主干道 + 两侧抬高龟裂人行道 + 3D手绘路沿石 + 冷蓝路沿影 + 滚动路面贴花
         MeshRenderer _roadDeckMr;
         Material _roadDeckMat;
         Mesh _roadDeckMesh;
+        MeshRenderer _sidewalkLeftMr;
+        MeshRenderer _sidewalkRightMr;
+        Material _sidewalkMat;
+        Mesh _sidewalkLeftMesh;
+        Mesh _sidewalkRightMesh;
+        MeshRenderer _curbLeftMr;
+        MeshRenderer _curbRightMr;
+        Material _curbMat;
+        Mesh _curbLeftMesh;
+        Mesh _curbRightMesh;
+        MeshRenderer _gutterShadowMr;
+        Mesh _gutterShadowMesh;
+        MeshRenderer _horizonMistMr;
+        Mesh _horizonMistMesh;
         MeshRenderer _laneDashMr;
         Material _laneDashMat;
         Mesh _laneDashMesh;
         MeshRenderer _bossWarnStripMr;
         Material _bossWarnStripMat;
-        readonly List<RoadsidePropSlot> _roadsideProps = new List<RoadsidePropSlot>(28);
-        readonly List<Transform> _guardrailPosts = new List<Transform>(36);
+        readonly List<RoadsidePropSlot> _roadsideProps = new List<RoadsidePropSlot>(32);
+        readonly List<RoadDecalSlot> _roadDecals = new List<RoadDecalSlot>(42);
+        readonly List<Transform> _guardrailPosts = new List<Transform>(4);
 
         // 活跃实体集合
         readonly List<ScavengePoi> _pois = new List<ScavengePoi>(4);
@@ -523,9 +553,11 @@ namespace Mori.ForestSlice
 
         // 动态生成的轻量贴图缓存
         static Sprite _softGlowSprite;
+        static Sprite _hollowRingSprite;
         static Sprite _tracerCoreSprite;
         static Sprite _muzzleStarSprite;
         static Sprite _whiteQuadSprite;
+        static Texture2D _gateGlassTex;
 
         public event System.Action<SurvRes, int> OnStreetPickup;
         public event System.Action OnCargoFullSettlement;
@@ -1176,11 +1208,13 @@ namespace Mori.ForestSlice
                 ProjectRoad(g.laneX, g.distZ, out Vector2 wp, out float sc);
                 float fadeIn = Mathf.Clamp01((MaxRoadDist - 1.2f - g.distZ) / 4.5f);
                 GetGateHudCopy(g, out string header, out string mainVal, out string sub, out Color acc);
+                float frameH = g.cachedFrameH > 0.1f ? g.cachedFrameH : (g.isFork ? 1.85f : 1.48f) * sc;
+                float hudScale = Mathf.Clamp(frameH / 1.56f, 0.46f, 1.18f);
                 outList.Add(new HighwayGateHudView
                 {
                     id = g.id,
-                    worldPos = new Vector3(wp.x, wp.y + 0.72f * sc, 0f),
-                    scale = sc,
+                    worldPos = new Vector3(wp.x, wp.y + frameH * (g.isFork ? 0.34f : 0.36f), 0f),
+                    scale = hudScale,
                     kind = g.kind,
                     headerText = header,
                     mainValueText = mainVal,

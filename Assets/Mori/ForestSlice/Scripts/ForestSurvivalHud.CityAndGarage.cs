@@ -1414,29 +1414,31 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _hwGateLabels.Length; i++)
             {
                 RectTransform gRt = ForestUiWidgets.MakeRect("HwGateLbl_" + i, hwOverlayLayer,
-                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(216f, 118f));
+                    new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 118f));
                 var gCg = gRt.gameObject.AddComponent<CanvasGroup>();
                 gCg.blocksRaycasts = false;
 
-                Image hBg = ForestUiWidgets.MakeSlicedImage("HeaderBg", gRt, ForestComicUiSkin.SlimDarkPill, new Color32(14, 20, 32, 224),
-                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -2f), new Vector2(138f, 26f), false);
+                // 顶部牌匾标签精准锁死在手绘钢架拱门中央铆钉牌匾上！
+                Image hBg = ForestUiWidgets.MakeSlicedImage("HeaderBg", gRt, ForestComicUiSkin.SlimDarkPill, new Color32(24, 34, 48, 240),
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, 4f), new Vector2(118f, 25f), false);
                 hBg.raycastTarget = false;
-                TextMeshProUGUI hTxt = ForestUiWidgets.MakeText("HTxt", hBg.transform, "火力", 15, Color.white, TextAnchor.MiddleCenter,
+                TextMeshProUGUI hTxt = ForestUiWidgets.MakeText("HTxt", hBg.transform, "火力", 14, Color.white, TextAnchor.MiddleCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-8f, 0f), outline: true);
                 hTxt.enableWordWrapping = false;
                 hTxt.raycastTarget = false;
 
-                TextMeshProUGUI vTxt = ForestUiWidgets.MakeText("ValTxt", gRt, "+25%", 42, Color.white, TextAnchor.MiddleCenter,
-                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), new Vector2(0f, 54f), outline: true);
+                // 超醒目粗斜体数值稳居手绘钢门玻璃正中！
+                TextMeshProUGUI vTxt = ForestUiWidgets.MakeText("ValTxt", gRt, "+25%", 38, Color.white, TextAnchor.MiddleCenter,
+                    new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -8f), new Vector2(-18f, 48f), outline: true);
                 vTxt.fontStyle = FontStyles.Bold | FontStyles.Italic;
                 vTxt.enableWordWrapping = false;
                 vTxt.enableAutoSizing = true;
-                vTxt.fontSizeMin = 24f;
-                vTxt.fontSizeMax = 44f;
+                vTxt.fontSizeMin = 20f;
+                vTxt.fontSizeMax = 40f;
                 vTxt.raycastTarget = false;
 
-                TextMeshProUGUI sTxt = ForestUiWidgets.MakeText("SubTxt", gRt, "射击转正", 15, new Color32(255, 240, 176, 255), TextAnchor.MiddleCenter,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(0f, 24f), outline: true);
+                TextMeshProUGUI sTxt = ForestUiWidgets.MakeText("SubTxt", gRt, "射击转正", 13, new Color32(255, 244, 182, 255), TextAnchor.MiddleCenter,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(-18f, 20f), outline: true);
                 sTxt.enableWordWrapping = false;
                 sTxt.raycastTarget = false;
 
@@ -3419,7 +3421,7 @@ namespace Mori.ForestSlice
                 }
                 if (!slot.rt.gameObject.activeSelf) slot.rt.gameObject.SetActive(true);
                 slot.rt.anchoredPosition = cp;
-                float s = Mathf.Clamp(v.scale * (v.isFork ? 1.12f : 0.96f), 0.56f, 1.24f) * (1f + v.hitPop01 * 0.22f);
+                float s = Mathf.Clamp(v.scale * (v.isFork ? 1.04f : 0.96f), 0.46f, 1.18f) * (1f + v.hitPop01 * 0.20f);
                 slot.rt.localScale = new Vector3(s, s, 1f);
                 slot.cg.alpha = v.alpha;
                 slot.headerTxt.text = v.headerText;

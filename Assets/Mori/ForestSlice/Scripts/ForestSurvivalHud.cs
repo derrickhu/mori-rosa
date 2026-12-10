@@ -1779,6 +1779,7 @@ namespace Mori.ForestSlice
         {
             if (string.IsNullOrEmpty(msg)) return;
             if (_inFarmGardenMode || _inFishingMode) return;
+            if (_cityArena != null && _cityArena.IsRunning) return;
             if (_world != null && _world.InWaveDefense) return;
             if (HasAnyBlockingModalOpen()) return;
             Vector2 cp = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.55f, 0f));
@@ -1872,6 +1873,14 @@ namespace Mori.ForestSlice
         {
             if (string.IsNullOrEmpty(text)) return;
             Vector2 cp = WorldToCanvas(worldPos);
+            // 连续播报（如连杀 + 破箱）自动错层纵向叠放，杜绝两行重影！
+            int recentCallouts = 0;
+            for (int i = 0; i < _dmgPopups.Count; i++)
+            {
+                if (_dmgPopups[i].rt != null && _dmgPopups[i].rt.name == "TruckUpgradePop" && _dmgPopups[i].age < 0.55f)
+                    recentCallouts++;
+            }
+            cp.y += recentCallouts * 34f;
             if (_canvasRt != null && _canvasRt.rect.width > 100f)
             {
                 float hw = _canvasRt.rect.width * 0.5f - 130f;

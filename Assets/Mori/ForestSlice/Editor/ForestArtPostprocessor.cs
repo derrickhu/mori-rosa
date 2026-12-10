@@ -235,7 +235,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "ground_tile" || key == "water_tile" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "city_tactical_map_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("city_crate_") || key.StartsWith("city_prop_") || key.StartsWith("city_decal_") || key.StartsWith("city_poi_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
+            bool highDetail = key == "ground_tile" || key == "water_tile" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "city_tactical_map_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("city_crate_") || key.StartsWith("city_prop_") || key.StartsWith("city_decal_") || key.StartsWith("city_poi_") || key.StartsWith("city_hw_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;
@@ -255,6 +255,7 @@ namespace Mori.ForestSlice.EditorTools
                 key == "crisis_horde_bg" || key.StartsWith("battle_arena_bg") || key == "farm_garden_stage_bg" || key == "city_road_cross_bg" || key == "cargo_stack_unit" || key == "city_gold_airdrop")
                 return new Vector2(0.5f, 0.5f);
             if (key.StartsWith("prop_")) return new Vector2(0.5f, 0.12f);
+            if (key.StartsWith("city_hw_")) return new Vector2(0.5f, 0.04f);
             if (key.StartsWith("farm_") || key.StartsWith("city_") || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank")) return new Vector2(0.5f, 0.5f);
             if (key == "fishing_dock") return new Vector2(0.5f, 0.3f);
             if (key == "river_fish_shadow") return new Vector2(0.5f, 0.5f);

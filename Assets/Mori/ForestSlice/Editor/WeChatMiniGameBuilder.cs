@@ -272,7 +272,7 @@ namespace Mori.ForestSlice.EditorTools
                     : (isModelAlbedo
                         ? (key.StartsWith("truck_") ? 1024 : 512)
                         : ((key == "uikit_sheet_broken_paper" || key == "city_asphalt_tile" || key == "city_concrete_tile") ? 1024 : (key.StartsWith("ww_") ? 512 : ((isPuppetAtlas || isFullBody || key.StartsWith("loading_") || key == "crisis_horde_bg") ? 1024 : 512))));
-                bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
+                bool highDetail = key == "ground_tile" || key == "water_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key.StartsWith("city_hw_") || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key.StartsWith("ww_") || key.StartsWith("uikit_") || isPuppetAtlas || is8DirAtlas || isAnimStrip || isFullBody || isModelAlbedo || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("dock_");
                 TextureImporterFormat targetFmt = highDetail ? TextureImporterFormat.ASTC_4x4 : TextureImporterFormat.ASTC_6x6;
                 int targetQuality = highDetail ? 100 : 80;
                 var ps = imp.GetPlatformTextureSettings("WeixinMiniGame");

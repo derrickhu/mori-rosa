@@ -100,11 +100,12 @@ namespace Mori.ForestSlice
         }
 
         // =====================================================================
-        // 构建 5 大城区差异化 2.5D 透视高架公路 + 两侧护栏 + 疾驰废土街景 + 3D 追尾战车
+        // 构建 5 大城区「晴日破败」美漫 2.5D 透视公路 + 抬高龟裂人行道 + 3D路沿石 + 街景贴花 + 3D战车
         // =====================================================================
         void BuildHighwayWorld()
         {
             EnsureHelperSprites();
+            EnsureGateGlassTexture();
             if (_arenaRoot == null)
                 _arenaRoot = new GameObject("ZombieCityScavengeArena");
             _arenaRoot.SetActive(true);
@@ -112,6 +113,7 @@ namespace Mori.ForestSlice
 
             int zIdx = CurrentSite != null ? CurrentSite.zoneIndex : 0;
             BuildHighwayDeckAndBorders(zIdx);
+            BuildRoadDecalsPool(zIdx);
             BuildRoadsideSceneryPool(zIdx);
             BuildBossWarningStrip();
             BuildModularPlayerTruck();
@@ -119,87 +121,124 @@ namespace Mori.ForestSlice
 
         static void GetZoneRoadPalette(
             int zoneIdx,
-            out Color abyssNear,
-            out Color abyssFar,
+            out Color sidewalkNear,
+            out Color sidewalkFar,
             out Color roadNear,
             out Color roadFar,
-            out Color curbCol,
-            out Color stripeCol)
+            out Color curbTint,
+            out Color stripeCol,
+            out Color skyMistCol)
         {
+            // 严格对齐《末日囤货狂》「晴日破败」美漫明度基线：
+            // city_asphalt_tile 自然 L=0.541 -> 乘 0.88~0.96 落地清透晴日冷灰蓝 L≈0.49~0.52；
+            // city_concrete_tile 自然 L=0.771 -> 乘 0.90~0.98 落地晴日晒白暖沙石 L≈0.68~0.73；
+            // 远景仅叠加轻盈晴日天蓝大气透视，严禁压黑发脏！
             switch (zoneIdx)
             {
-                case 0: // 盘山公路加油站：晴朗暖岩崖谷 + 冷灰清透柏油 + 醒目公路黄线
-                    abyssNear = new Color32(62, 58, 56, 255);
-                    abyssFar = new Color32(34, 38, 46, 255);
-                    roadNear = new Color32(126, 134, 146, 255);
-                    roadFar = new Color32(66, 74, 88, 255);
-                    curbCol = new Color32(212, 184, 132, 255);
-                    stripeCol = new Color32(255, 218, 92, 242);
+                case 0: // 盘山公路加油站：晴朗晒白暖沙石人行道 + 清透冷蓝灰柏油 + 复古风化公路黄线
+                    sidewalkNear = new Color(0.98f, 0.96f, 0.88f, 1f);
+                    sidewalkFar = new Color(0.91f, 0.93f, 0.89f, 1f);
+                    roadNear = new Color(0.93f, 0.97f, 0.98f, 1f);
+                    roadFar = new Color(0.86f, 0.92f, 0.97f, 1f);
+                    curbTint = new Color(0.96f, 0.94f, 0.88f, 1f);
+                    stripeCol = new Color32(238, 198, 76, 228);
+                    skyMistCol = new Color(0.84f, 0.91f, 0.96f, 1f);
                     break;
-                case 1: // 旧城霓虹商业大道：深城暮青背景 + 干练都市柏油 + 亮白快车道线
-                    abyssNear = new Color32(46, 56, 74, 255);
-                    abyssFar = new Color32(28, 36, 54, 255);
-                    roadNear = new Color32(98, 108, 124, 255);
-                    roadFar = new Color32(50, 58, 76, 255);
-                    curbCol = new Color32(158, 170, 186, 255);
-                    stripeCol = new Color32(236, 244, 255, 232);
+                case 1: // 旧城商业大道：清冷浅灰石板人行道 + 晴朗蓝灰柏油 + 爽洁白车道线
+                    sidewalkNear = new Color(0.92f, 0.95f, 0.98f, 1f);
+                    sidewalkFar = new Color(0.87f, 0.91f, 0.96f, 1f);
+                    roadNear = new Color(0.88f, 0.93f, 0.99f, 1f);
+                    roadFar = new Color(0.83f, 0.89f, 0.97f, 1f);
+                    curbTint = new Color(0.92f, 0.94f, 0.97f, 1f);
+                    stripeCol = new Color32(246, 248, 244, 232);
+                    skyMistCol = new Color(0.83f, 0.89f, 0.96f, 1f);
                     break;
-                case 2: // 重工高架立交桥：工业峡谷 + 深蓝钢桥面 + 警戒橙黄护栏
-                    abyssNear = new Color32(54, 58, 68, 255);
-                    abyssFar = new Color32(34, 38, 48, 255);
-                    roadNear = new Color32(94, 102, 116, 255);
-                    roadFar = new Color32(48, 54, 66, 255);
-                    curbCol = new Color32(226, 152, 68, 255);
-                    stripeCol = new Color32(255, 198, 72, 236);
+                case 2: // 重工高架立交桥：工业浅灰混凝土货台 + 晴日钢蓝柏油 + 工业警戒黄线
+                    sidewalkNear = new Color(0.90f, 0.93f, 0.96f, 1f);
+                    sidewalkFar = new Color(0.85f, 0.89f, 0.94f, 1f);
+                    roadNear = new Color(0.85f, 0.91f, 0.98f, 1f);
+                    roadFar = new Color(0.81f, 0.87f, 0.95f, 1f);
+                    curbTint = new Color(0.95f, 0.88f, 0.78f, 1f);
+                    stripeCol = new Color32(244, 192, 68, 230);
+                    skyMistCol = new Color(0.82f, 0.89f, 0.96f, 1f);
                     break;
-                case 3: // 生化封锁高架：防疫幽绿远雾 + 深青柏油 + 警示柠檬黄线
-                    abyssNear = new Color32(38, 62, 60, 255);
-                    abyssFar = new Color32(22, 42, 44, 255);
-                    roadNear = new Color32(90, 110, 114, 255);
-                    roadFar = new Color32(44, 62, 68, 255);
-                    curbCol = new Color32(196, 198, 92, 255);
-                    stripeCol = new Color32(228, 248, 106, 236);
+                case 3: // 生化封锁高架：清透淡薄荷检疫水泥广场 + 海沫青灰柏油 + 警示柠檬黄线
+                    sidewalkNear = new Color(0.90f, 0.98f, 0.93f, 1f);
+                    sidewalkFar = new Color(0.85f, 0.94f, 0.91f, 1f);
+                    roadNear = new Color(0.86f, 0.97f, 0.93f, 1f);
+                    roadFar = new Color(0.82f, 0.93f, 0.91f, 1f);
+                    curbTint = new Color(0.91f, 0.96f, 0.88f, 1f);
+                    stripeCol = new Color32(236, 224, 88, 228);
+                    skyMistCol = new Color(0.82f, 0.94f, 0.92f, 1f);
                     break;
-                default: // 军方防卫大道：焦土要塞深灰 + 装甲混凝土道面 + 高对比红白战备线
-                    abyssNear = new Color32(60, 52, 52, 255);
-                    abyssFar = new Color32(36, 30, 34, 255);
-                    roadNear = new Color32(102, 104, 112, 255);
-                    roadFar = new Color32(52, 54, 64, 255);
-                    curbCol = new Color32(174, 166, 154, 255);
-                    stripeCol = new Color32(255, 236, 214, 236);
+                default: // 军方防卫大道：晴日风化沙石防线台 + 亮岩灰装甲公路 + 高对比战备暖白线
+                    sidewalkNear = new Color(0.96f, 0.92f, 0.85f, 1f);
+                    sidewalkFar = new Color(0.90f, 0.89f, 0.86f, 1f);
+                    roadNear = new Color(0.91f, 0.90f, 0.93f, 1f);
+                    roadFar = new Color(0.85f, 0.87f, 0.92f, 1f);
+                    curbTint = new Color(0.94f, 0.90f, 0.84f, 1f);
+                    stripeCol = new Color32(246, 236, 212, 230);
+                    skyMistCol = new Color(0.88f, 0.89f, 0.92f, 1f);
                     break;
             }
         }
 
         void BuildHighwayDeckAndBorders(int zoneIdx)
         {
-            GetZoneRoadPalette(zoneIdx, out Color abyssNear, out Color abyssFar, out Color roadNear, out Color roadFar, out Color curbCol, out Color stripeCol);
+            GetZoneRoadPalette(zoneIdx, out Color sidewalkNear, out Color sidewalkFar, out _, out _, out Color curbTint, out _, out _);
 
-            // 1. 桥外两侧深谷/废城底色（衬托高架桥立体纵深，绝不空泛！）
-            var bgGo = new GameObject("HighwayAbyssBackdrop");
+            // 1. 晴日底衬（防止极端超宽屏在侧边人行道外露黑边，与人行道无缝顺色！）
+            var bgGo = new GameObject("HighwayDaylightBackdrop");
             bgGo.transform.SetParent(_arenaRoot.transform, false);
             var bgMf = bgGo.AddComponent<MeshFilter>();
             var bgMr = bgGo.AddComponent<MeshRenderer>();
             bgMr.sharedMaterial = ForestCityVectorVfx.GetSolidMaterial();
             bgMr.sortingOrder = -10000;
-            var bgMesh = new Mesh { name = "HighwayAbyssMesh" };
+            var bgMesh = new Mesh { name = "HighwayDaylightBackdropMesh" };
             bgMesh.vertices = new[]
             {
-                new Vector3(-10f, -12f, 0f),
-                new Vector3(-10f,  12f, 0f),
-                new Vector3( 10f,  12f, 0f),
-                new Vector3( 10f, -12f, 0f),
+                new Vector3(-12f, -14f, 0f),
+                new Vector3(-12f,  14f, 0f),
+                new Vector3( 12f,  14f, 0f),
+                new Vector3( 12f, -14f, 0f),
             };
-            bgMesh.colors = new[] { abyssNear, abyssFar, abyssFar, abyssNear };
+            Color bgBot = sidewalkNear * 0.78f; bgBot.a = 1f;
+            Color bgTop = sidewalkFar * 0.82f; bgTop.a = 1f;
+            bgMesh.colors = new[] { bgBot, bgTop, bgTop, bgBot };
             bgMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             bgMf.sharedMesh = bgMesh;
 
-            // 2. 24 段细分 2.5D 透视柏油桥面（UV 按线性 distZ 排布，自带真透视近快远慢！）
+            // 2. 两侧抬高晴日龟裂混凝土人行道（使用游戏原生 city_concrete_tile，100% 统一美漫街区质感！）
+            Texture2D concreteTex = ForestArt.Tex("city_concrete_tile") ?? Resources.Load<Texture2D>("ForestArt/city_concrete_tile") ?? Texture2D.whiteTexture;
+            if (concreteTex != null) concreteTex.wrapMode = TextureWrapMode.Repeat;
+            _sidewalkMat = new Material(Shader.Find("Sprites/Default"))
+            {
+                name = "HighwaySidewalkMat",
+                mainTexture = concreteTex,
+            };
+
+            var swLGo = new GameObject("PerspectiveSidewalk_L");
+            swLGo.transform.SetParent(_arenaRoot.transform, false);
+            _sidewalkLeftMesh = new Mesh { name = "SidewalkLeftMesh" };
+            swLGo.AddComponent<MeshFilter>().sharedMesh = _sidewalkLeftMesh;
+            _sidewalkLeftMr = swLGo.AddComponent<MeshRenderer>();
+            _sidewalkLeftMr.sharedMaterial = _sidewalkMat;
+            _sidewalkLeftMr.sortingOrder = -9700;
+
+            var swRGo = new GameObject("PerspectiveSidewalk_R");
+            swRGo.transform.SetParent(_arenaRoot.transform, false);
+            _sidewalkRightMesh = new Mesh { name = "SidewalkRightMesh" };
+            swRGo.AddComponent<MeshFilter>().sharedMesh = _sidewalkRightMesh;
+            _sidewalkRightMr = swRGo.AddComponent<MeshRenderer>();
+            _sidewalkRightMr.sharedMaterial = _sidewalkMat;
+            _sidewalkRightMr.sortingOrder = -9700;
+
+            // 3. 28 段细分 2.5D 透视晴日柏油主干道（原生 city_asphalt_tile，清透蓝灰绝不压黑！）
             var deckGo = new GameObject("PerspectiveHighwayDeck");
             deckGo.transform.SetParent(_arenaRoot.transform, false);
             var deckMf = deckGo.AddComponent<MeshFilter>();
             _roadDeckMr = deckGo.AddComponent<MeshRenderer>();
-            Texture2D asphaltTex = Resources.Load<Texture2D>("ForestArt/city_asphalt_tile") ?? Texture2D.whiteTexture;
+            Texture2D asphaltTex = ForestArt.Tex("city_asphalt_tile") ?? Resources.Load<Texture2D>("ForestArt/city_asphalt_tile") ?? Texture2D.whiteTexture;
             if (asphaltTex != null) asphaltTex.wrapMode = TextureWrapMode.Repeat;
             _roadDeckMat = new Material(Shader.Find("Sprites/Default"))
             {
@@ -207,11 +246,46 @@ namespace Mori.ForestSlice
                 mainTexture = asphaltTex,
             };
             _roadDeckMr.sharedMaterial = _roadDeckMat;
-            _roadDeckMr.sortingOrder = -9600;
+            _roadDeckMr.sortingOrder = -9620;
             _roadDeckMesh = new Mesh { name = "HighwayDeckMesh" };
             deckMf.sharedMesh = _roadDeckMesh;
 
-            // 3. 道路中央虚线 + 两侧边缘标线 + 立体护栏护墙细分带
+            // 4. 左上阳光投射至柏油沟槽的清透冷蓝紫赛璐璐路沿投影带（同原版城建配方，立体感一步到位！）
+            var gsGo = new GameObject("PerspectiveGutterShadow");
+            gsGo.transform.SetParent(_arenaRoot.transform, false);
+            _gutterShadowMesh = new Mesh { name = "GutterShadowMesh" };
+            gsGo.AddComponent<MeshFilter>().sharedMesh = _gutterShadowMesh;
+            _gutterShadowMr = gsGo.AddComponent<MeshRenderer>();
+            _gutterShadowMr.sharedMaterial = ForestCityVectorVfx.GetSolidMaterial();
+            _gutterShadowMr.sortingOrder = -9590;
+
+            // 5. 左右 3D 阶梯手绘漫画路沿石带（原生 city_curb_trim 贴图，告别廉价纯色长方体护栏！）
+            Texture2D curbTex = ForestArt.Tex("city_curb_trim") ?? Resources.Load<Texture2D>("ForestArt/city_curb_trim") ?? Texture2D.whiteTexture;
+            if (curbTex != null) curbTex.wrapMode = TextureWrapMode.Repeat;
+            _curbMat = new Material(Shader.Find("Sprites/Default"))
+            {
+                name = "HighwayCurbMat",
+                mainTexture = curbTex,
+                color = curbTint,
+            };
+
+            var cbLGo = new GameObject("PerspectiveCurb_L");
+            cbLGo.transform.SetParent(_arenaRoot.transform, false);
+            _curbLeftMesh = new Mesh { name = "CurbLeftMesh" };
+            cbLGo.AddComponent<MeshFilter>().sharedMesh = _curbLeftMesh;
+            _curbLeftMr = cbLGo.AddComponent<MeshRenderer>();
+            _curbLeftMr.sharedMaterial = _curbMat;
+            _curbLeftMr.sortingOrder = -9560;
+
+            var cbRGo = new GameObject("PerspectiveCurb_R");
+            cbRGo.transform.SetParent(_arenaRoot.transform, false);
+            _curbRightMesh = new Mesh { name = "CurbRightMesh" };
+            cbRGo.AddComponent<MeshFilter>().sharedMesh = _curbRightMesh;
+            _curbRightMr = cbRGo.AddComponent<MeshRenderer>();
+            _curbRightMr.sharedMaterial = _curbMat;
+            _curbRightMr.sortingOrder = -9560;
+
+            // 6. 高清手绘做旧漫画车道标线（中央柔和风化双黄/白虚线 + 路肩细线 + 粗黑漫画描边）
             EnsureHighwayStripesTexture();
             var dashGo = new GameObject("PerspectiveHighwayStripes");
             dashGo.transform.SetParent(_arenaRoot.transform, false);
@@ -223,16 +297,22 @@ namespace Mori.ForestSlice
                 mainTexture = _highwayStripesTex,
             };
             _laneDashMr.sharedMaterial = _laneDashMat;
-            _laneDashMr.sortingOrder = -9540;
+            _laneDashMr.sortingOrder = -9545;
             _laneDashMesh = new Mesh { name = "HighwayStripesMesh" };
             dashMf.sharedMesh = _laneDashMesh;
 
-            // 4. 桥边立体护栏条（固定左右粗墨线护栏带 + 滚动立柱）
-            BuildBridgeGuardrailsAndCurbs(curbCol);
+            // 7. 远端地平线晴日浅天蓝柔和空气透视薄雾（仅柔化顶部 15% 刷怪边缘，明快通透绝不发黑！）
+            var mistGo = new GameObject("HorizonDaylightMist");
+            mistGo.transform.SetParent(_arenaRoot.transform, false);
+            _horizonMistMesh = new Mesh { name = "HorizonDaylightMistMesh" };
+            mistGo.AddComponent<MeshFilter>().sharedMesh = _horizonMistMesh;
+            _horizonMistMr = mistGo.AddComponent<MeshRenderer>();
+            _horizonMistMr.sharedMaterial = ForestCityVectorVfx.GetSolidMaterial();
+            _horizonMistMr.sortingOrder = -9405;
 
             RebuildRoadStripGeometry();
 
-            // 5. 相机大气柔光雾层 + 氮气速度线 + 低血量警戒遮罩
+            // 8. 极克制晴日氛围呼吸层 + 氮气速度线 + 低血量警戒遮罩
             if (_cam != null)
             {
                 _atmosphereOverlayGo = ForestCityVectorVfx.BuildCameraAtmosphereOverlay(_cam.transform, zoneIdx).gameObject;
@@ -243,134 +323,324 @@ namespace Mori.ForestSlice
             }
         }
 
-        void BuildBridgeGuardrailsAndCurbs(Color curbCol)
-        {
-            // 左右各 14 根高速疾驰的深钢护栏立柱（紧贴黄线外缘，干净利落制造 60km/h 速度感！）
-            _guardrailPosts.Clear();
-            Sprite postSp = _whiteQuadSprite;
-            Color postSteel = new Color32(42, 50, 64, 245);
-            Color postRim = new Color(curbCol.r * 0.72f, curbCol.g * 0.72f, curbCol.b * 0.72f, 240f / 255f);
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int i = 0; i < 14; i++)
-                {
-                    var go = new GameObject("RailPost_" + (side < 0 ? "L_" : "R_") + i);
-                    go.transform.SetParent(_arenaRoot.transform, false);
-                    var sr = go.AddComponent<SpriteRenderer>();
-                    sr.sprite = postSp;
-                    sr.color = i % 2 == 0 ? postSteel : postRim;
-                    sr.sortingOrder = -9525;
-                    _guardrailPosts.Add(go.transform);
-                }
-            }
-        }
-
         void RebuildRoadStripGeometry()
         {
             if (_roadDeckMesh == null || _laneDashMesh == null) return;
             int zIdx = CurrentSite != null ? CurrentSite.zoneIndex : 0;
-            GetZoneRoadPalette(zIdx, out _, out _, out Color roadNear, out Color roadFar, out Color curbCol, out Color stripeCol);
+            GetZoneRoadPalette(zIdx, out Color sidewalkNear, out Color sidewalkFar, out Color roadNear, out Color roadFar, out Color curbTint, out Color stripeCol, out Color skyMistCol);
 
             const int segs = 28;
-            // A. 主桥面（从屏底外一直贯通到屏顶外，16:9 与 19.5:9 全面屏 100% 无断边！）
-            var dVerts = new Vector3[(segs + 1) * 2];
-            var dUvs = new Vector2[(segs + 1) * 2];
-            var dCols = new Color[(segs + 1) * 2];
-            var dTris = new int[segs * 6];
+            int vCount = (segs + 1) * 2;
+            int tCount = segs * 6;
 
-            // B. 标线与双边护栏带（中央虚线 + 左/右肩线）
-            var sVerts = new Vector3[(segs + 1) * 2];
-            var sUvs = new Vector2[(segs + 1) * 2];
-            var sCols = new Color[(segs + 1) * 2];
-            var sTris = new int[segs * 6];
+            var dVerts = new Vector3[vCount]; var dUvs = new Vector2[vCount]; var dCols = new Color[vCount]; var dTris = new int[tCount];
+            var sVerts = new Vector3[vCount]; var sUvs = new Vector2[vCount]; var sCols = new Color[vCount]; var sTris = new int[tCount];
+            var swLVerts = new Vector3[vCount]; var swLUvs = new Vector2[vCount]; var swLCols = new Color[vCount]; var swLTris = new int[tCount];
+            var swRVerts = new Vector3[vCount]; var swRUvs = new Vector2[vCount]; var swRCols = new Color[vCount]; var swRTris = new int[tCount];
+            var cbLVerts = new Vector3[vCount]; var cbLUvs = new Vector2[vCount]; var cbLCols = new Color[vCount]; var cbLTris = new int[tCount];
+            var cbRVerts = new Vector3[vCount]; var cbRUvs = new Vector2[vCount]; var cbRCols = new Color[vCount]; var cbRTris = new int[tCount];
+
+            // 路沿冷蓝投影带（左右各一条带，合并到单个 Mesh 仅 1 DrawCall！）
+            var gsVerts = new Vector3[vCount * 2]; var gsCols = new Color[vCount * 2]; var gsTris = new int[tCount * 2];
+            Color shadowDeep = new Color(0.14f, 0.22f, 0.36f, 0.34f);
+            Color shadowRight = new Color(0.14f, 0.22f, 0.36f, 0.20f);
+            Color shadowZero = new Color(0.14f, 0.22f, 0.36f, 0.00f);
 
             for (int i = 0; i <= segs; i++)
             {
                 float frac = i / (float)segs;
                 float distZ = Mathf.Lerp(-12.5f, MaxRoadDist + 10.5f, frac);
-                ProjectRoad(-1.08f, distZ, out Vector2 leftW, out _);
-                ProjectRoad( 1.08f, distZ, out Vector2 rightW, out _);
                 float fogT = Mathf.Clamp01(distZ / MaxRoadDist);
-                float fogCurve = Mathf.Pow(fogT, 1.35f);
-                Color rc = Color.Lerp(roadNear, roadFar, fogCurve);
+                float fogCurve = Mathf.Pow(fogT, 1.30f);
 
+                ProjectRoad(-1.00f, distZ, out Vector2 roadL, out float sc);
+                ProjectRoad( 1.00f, distZ, out Vector2 roadR, out _);
+                ProjectRoad(-1.08f, distZ, out Vector2 curbOuterL, out _);
+                ProjectRoad( 1.08f, distZ, out Vector2 curbOuterR, out _);
+                ProjectRoad(-3.25f, distZ, out Vector2 swFarL, out _);
+                ProjectRoad( 3.25f, distZ, out Vector2 swFarR, out _);
+
+                // 抬高路沿视觉高度（与原版 3D 阶梯人行道一致！）
+                float curbLiftY = 0.08f * sc;
                 int vi = i * 2;
-                dVerts[vi] = new Vector3(leftW.x, leftW.y, 0f);
-                dVerts[vi + 1] = new Vector3(rightW.x, rightW.y, 0f);
-                float vCoord = distZ * 0.22f;
-                dUvs[vi] = new Vector2(0f, vCoord);
-                dUvs[vi + 1] = new Vector2(2.4f, vCoord);
-                dCols[vi] = rc;
-                dCols[vi + 1] = rc;
+                float vAsphalt = distZ * 0.24f;
+                float vConcrete = distZ * 0.32f;
+                float vCurb = distZ * 0.36f;
 
-                ProjectRoad(-1.05f, distZ, out Vector2 sL, out _);
-                ProjectRoad( 1.05f, distZ, out Vector2 sR, out _);
-                sVerts[vi] = new Vector3(sL.x, sL.y, 0f);
-                sVerts[vi + 1] = new Vector3(sR.x, sR.y, 0f);
-                sUvs[vi] = new Vector2(0f, distZ * 0.26f);
-                sUvs[vi + 1] = new Vector2(1f, distZ * 0.26f);
-                Color sc = Color.Lerp(stripeCol, new Color(stripeCol.r, stripeCol.g, stripeCol.b, stripeCol.a * 0.42f), fogCurve);
-                sCols[vi] = sc;
-                sCols[vi + 1] = sc;
+                // A. 晴日冷灰柏油主干道
+                Color rc = Color.Lerp(roadNear, roadFar, fogCurve);
+                dVerts[vi] = new Vector3(roadL.x, roadL.y, 0f);
+                dVerts[vi + 1] = new Vector3(roadR.x, roadR.y, 0f);
+                dUvs[vi] = new Vector2(0f, vAsphalt);
+                dUvs[vi + 1] = new Vector2(2.2f, vAsphalt);
+                dCols[vi] = rc; dCols[vi + 1] = rc;
+
+                // B. 做旧手绘漫画车道标线
+                sVerts[vi] = new Vector3(roadL.x, roadL.y, 0f);
+                sVerts[vi + 1] = new Vector3(roadR.x, roadR.y, 0f);
+                sUvs[vi] = new Vector2(0f, distZ * 0.25f);
+                sUvs[vi + 1] = new Vector2(1f, distZ * 0.25f);
+                Color scCol = Color.Lerp(stripeCol, new Color(stripeCol.r, stripeCol.g, stripeCol.b, stripeCol.a * 0.65f), fogCurve);
+                sCols[vi] = scCol; sCols[vi + 1] = scCol;
+
+                // C. 左右抬高晴日龟裂混凝土人行道（与原版城建完全一致的晒白暖沙石水泥砖！）
+                Color swc = Color.Lerp(sidewalkNear, sidewalkFar, fogCurve);
+                swLVerts[vi] = new Vector3(swFarL.x, swFarL.y + curbLiftY, 0f);
+                swLVerts[vi + 1] = new Vector3(curbOuterL.x, curbOuterL.y + curbLiftY, 0f);
+                swLUvs[vi] = new Vector2(0f, vConcrete);
+                swLUvs[vi + 1] = new Vector2(2.6f, vConcrete);
+                swLCols[vi] = swc; swLCols[vi + 1] = swc;
+
+                swRVerts[vi] = new Vector3(curbOuterR.x, curbOuterR.y + curbLiftY, 0f);
+                swRVerts[vi + 1] = new Vector3(swFarR.x, swFarR.y + curbLiftY, 0f);
+                swRUvs[vi] = new Vector2(0f, vConcrete);
+                swRUvs[vi + 1] = new Vector2(2.6f, vConcrete);
+                swRCols[vi] = swc; swRCols[vi + 1] = swc;
+
+                // D. 左右 3D 阶梯手绘路沿石立面（city_curb_trim 纵向铺砖，UV 旋转 90° 使路沿石块沿公路前进！）
+                Color cbc = Color.Lerp(curbTint, new Color(curbTint.r * 0.94f, curbTint.g * 0.95f, curbTint.b * 0.98f, 1f), fogCurve);
+                cbLVerts[vi] = new Vector3(curbOuterL.x, curbOuterL.y + curbLiftY, 0f);
+                cbLVerts[vi + 1] = new Vector3(roadL.x, roadL.y, 0f);
+                cbLUvs[vi] = new Vector2(vCurb, 1f);
+                cbLUvs[vi + 1] = new Vector2(vCurb, 0f);
+                cbLCols[vi] = cbc; cbLCols[vi + 1] = cbc;
+
+                cbRVerts[vi] = new Vector3(roadR.x, roadR.y, 0f);
+                cbRVerts[vi + 1] = new Vector3(curbOuterR.x, curbOuterR.y + curbLiftY, 0f);
+                cbRUvs[vi] = new Vector2(vCurb, 0f);
+                cbRUvs[vi + 1] = new Vector2(vCurb, 1f);
+                cbRCols[vi] = cbc; cbRCols[vi + 1] = cbc;
+
+                // E. 左右路沿冷蓝紫赛璐璐投影带（左上太阳 -> 左路沿投下更宽冷影，右路沿轻柔收边）
+                ProjectRoad(-0.87f, distZ, out Vector2 gsLIn, out _);
+                ProjectRoad( 0.93f, distZ, out Vector2 gsRIn, out _);
+                int gL = vi;
+                int gR = vCount + vi;
+                gsVerts[gL] = new Vector3(roadL.x, roadL.y, 0f);
+                gsVerts[gL + 1] = new Vector3(gsLIn.x, gsLIn.y, 0f);
+                gsCols[gL] = shadowDeep; gsCols[gL + 1] = shadowZero;
+
+                gsVerts[gR] = new Vector3(gsRIn.x, gsRIn.y, 0f);
+                gsVerts[gR + 1] = new Vector3(roadR.x, roadR.y, 0f);
+                gsCols[gR] = shadowZero; gsCols[gR + 1] = shadowRight;
 
                 if (i < segs)
                 {
                     int ti = i * 6;
-                    dTris[ti] = vi; dTris[ti + 1] = vi + 2; dTris[ti + 2] = vi + 3;
-                    dTris[ti + 3] = vi; dTris[ti + 4] = vi + 3; dTris[ti + 5] = vi + 1;
-                    sTris[ti] = vi; sTris[ti + 1] = vi + 2; sTris[ti + 2] = vi + 3;
-                    sTris[ti + 3] = vi; sTris[ti + 4] = vi + 3; sTris[ti + 5] = vi + 1;
+                    WriteQuadTris(dTris, ti, vi);
+                    WriteQuadTris(sTris, ti, vi);
+                    WriteQuadTris(swLTris, ti, vi);
+                    WriteQuadTris(swRTris, ti, vi);
+                    WriteQuadTris(cbLTris, ti, vi);
+                    WriteQuadTris(cbRTris, ti, vi);
+                    WriteQuadTris(gsTris, ti, gL);
+                    WriteQuadTris(gsTris, tCount + ti, gR);
                 }
             }
 
-            _roadDeckMesh.Clear();
-            _roadDeckMesh.vertices = dVerts;
-            _roadDeckMesh.uv = dUvs;
-            _roadDeckMesh.colors = dCols;
-            _roadDeckMesh.triangles = dTris;
-            _roadDeckMesh.RecalculateBounds();
+            AssignStripMesh(_roadDeckMesh, dVerts, dUvs, dCols, dTris);
+            AssignStripMesh(_laneDashMesh, sVerts, sUvs, sCols, sTris);
+            AssignStripMesh(_sidewalkLeftMesh, swLVerts, swLUvs, swLCols, swLTris);
+            AssignStripMesh(_sidewalkRightMesh, swRVerts, swRUvs, swRCols, swRTris);
+            AssignStripMesh(_curbLeftMesh, cbLVerts, cbLUvs, cbLCols, cbLTris);
+            AssignStripMesh(_curbRightMesh, cbRVerts, cbRUvs, cbRCols, cbRTris);
 
-            _laneDashMesh.Clear();
-            _laneDashMesh.vertices = sVerts;
-            _laneDashMesh.uv = sUvs;
-            _laneDashMesh.colors = sCols;
-            _laneDashMesh.triangles = sTris;
-            _laneDashMesh.RecalculateBounds();
+            if (_gutterShadowMesh != null)
+            {
+                _gutterShadowMesh.Clear();
+                _gutterShadowMesh.vertices = gsVerts;
+                _gutterShadowMesh.colors = gsCols;
+                _gutterShadowMesh.triangles = gsTris;
+                _gutterShadowMesh.RecalculateBounds();
+            }
+
+            // F. 顶部地平线晴朗天蓝柔雾（仅盖住最顶部 16% 远景边缘，保持 100% 晴朗明媚！）
+            if (_horizonMistMesh != null)
+            {
+                ProjectRoad(0f, 24.5f, out Vector2 mistBot, out _);
+                float topY = _currentCamOrtho * 1.15f;
+                Color mBot = new Color(skyMistCol.r, skyMistCol.g, skyMistCol.b, 0f);
+                Color mTop = new Color(skyMistCol.r, skyMistCol.g, skyMistCol.b, 0.56f);
+                _horizonMistMesh.Clear();
+                _horizonMistMesh.vertices = new[]
+                {
+                    new Vector3(-10f, mistBot.y, 0f),
+                    new Vector3(-10f, topY, 0f),
+                    new Vector3( 10f, topY, 0f),
+                    new Vector3( 10f, mistBot.y, 0f),
+                };
+                _horizonMistMesh.colors = new[] { mBot, mTop, mTop, mBot };
+                _horizonMistMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                _horizonMistMesh.RecalculateBounds();
+            }
+        }
+
+        static void WriteQuadTris(int[] tris, int ti, int vi)
+        {
+            tris[ti] = vi; tris[ti + 1] = vi + 2; tris[ti + 2] = vi + 3;
+            tris[ti + 3] = vi; tris[ti + 4] = vi + 3; tris[ti + 5] = vi + 1;
+        }
+
+        static void AssignStripMesh(Mesh mesh, Vector3[] verts, Vector2[] uvs, Color[] cols, int[] tris)
+        {
+            if (mesh == null) return;
+            mesh.Clear();
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.colors = cols;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+        }
+
+        void BuildRoadDecalsPool(int zoneIdx)
+        {
+            _roadDecals.Clear();
+
+            // 1. 标志性手绘漫画白色斑马线（复用原版 city_road_paint_strip，每 ~28m 呼啸而过，既还原原画风又倍增速度感！）
+            Sprite paintStrip = ForestArt.Get("city_road_paint_strip", () => _whiteQuadSprite);
+            float[] zebraXs = { -0.76f, -0.46f, -0.15f, 0.15f, 0.46f, 0.76f };
+            for (int k = 0; k < zebraXs.Length; k++)
+            {
+                var go = new GameObject("HwyZebra_" + k);
+                go.transform.SetParent(_arenaRoot.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = paintStrip;
+                sr.color = new Color32(246, 248, 244, 224);
+                _roadDecals.Add(new RoadDecalSlot
+                {
+                    tr = go.transform,
+                    sr = sr,
+                    laneX = zebraXs[k],
+                    distZ = 15.5f,
+                    baseScaleX = 0.56f,
+                    baseScaleY = 0.92f,
+                    baseAlpha = 0.86f,
+                    sortBias = -9530,
+                });
+            }
+
+            // 2. 紧贴左右路沿沟槽的手绘碎石与边角风化裂纹（100% 贴合直道透视，绝不出现斜角错位！）
+            Sprite crackEdgeSp = ForestArt.Get("city_decal_crack_web", () => _whiteQuadSprite);
+            Sprite rubbleEdgeSp = ForestArt.Get("city_decal_rubble_apron", () => _whiteQuadSprite);
+            for (int i = 0; i < 6; i++)
+            {
+                float side = (i % 2 == 0) ? -1f : 1f;
+                bool useRubble = (i % 3 == 0);
+                var go = new GameObject("HwyGutterDecal_" + i);
+                go.transform.SetParent(_arenaRoot.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = useRubble ? rubbleEdgeSp : crackEdgeSp;
+                sr.flipX = side > 0f;
+                _roadDecals.Add(new RoadDecalSlot
+                {
+                    tr = go.transform,
+                    sr = sr,
+                    laneX = side * 0.86f,
+                    distZ = 3.5f + i * 6.4f,
+                    baseScaleX = useRubble ? 0.52f : 0.48f,
+                    baseScaleY = useRubble ? 0.34f : 0.36f,
+                    baseAlpha = useRubble ? 0.78f : 0.72f,
+                    sortBias = -9525,
+                });
+            }
+
+            // 3. 手绘漫画路面坑洞、生锈落叶井盖、蛛网裂纹（打破平铺重复，营造真实晴日废城破败质感！）
+            string[] roadDecalKeys = { "city_decal_pothole", "city_decal_manhole", "city_decal_crack_web", "city_decal_pothole", "city_decal_crack_web", "city_decal_manhole" };
+            float[] roadDecalXs = { -0.58f, 0.34f, -0.22f, 0.62f, -0.44f, 0.18f };
+            for (int i = 0; i < roadDecalKeys.Length; i++)
+            {
+                var go = new GameObject("HwyRoadDecal_" + i);
+                go.transform.SetParent(_arenaRoot.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = ForestArt.Get(roadDecalKeys[i], () => _whiteQuadSprite);
+                sr.flipX = (i % 2 == 1);
+                bool isManhole = roadDecalKeys[i] == "city_decal_manhole";
+                _roadDecals.Add(new RoadDecalSlot
+                {
+                    tr = go.transform,
+                    sr = sr,
+                    laneX = roadDecalXs[i],
+                    distZ = 1.5f + i * 6.2f,
+                    baseScaleX = isManhole ? 0.56f : 0.72f,
+                    baseScaleY = isManhole ? 0.42f : 0.52f,
+                    baseAlpha = isManhole ? 0.94f : 0.86f,
+                    sortBias = -9520,
+                });
+            }
+
+            // 4. 人行道砖缝探出的嫩绿野草丛与碎石边角（给暖色混凝土人行道注入生机与层次！）
+            Sprite weedSp = ForestArt.Get("city_decal_weeds", () => _whiteQuadSprite);
+            Sprite rubbleSp = ForestArt.Get("city_decal_rubble_apron", () => _whiteQuadSprite);
+            for (int i = 0; i < 8; i++)
+            {
+                float side = (i % 2 == 0) ? -1f : 1f;
+                bool useWeed = (zoneIdx == 0 || i % 3 != 2);
+                var go = new GameObject("HwySidewalkDecal_" + i);
+                go.transform.SetParent(_arenaRoot.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = useWeed ? weedSp : rubbleSp;
+                sr.flipX = (i % 4 >= 2);
+                _roadDecals.Add(new RoadDecalSlot
+                {
+                    tr = go.transform,
+                    sr = sr,
+                    laneX = side * (1.16f + (i % 3) * 0.08f),
+                    distZ = 0.5f + i * 4.8f,
+                    baseScaleX = useWeed ? 0.54f : 0.72f,
+                    baseScaleY = useWeed ? 0.50f : 0.48f,
+                    baseAlpha = 0.94f,
+                    sortBias = -9510,
+                });
+            }
         }
 
         void BuildRoadsideSceneryPool(int zoneIdx)
         {
             _roadsideProps.Clear();
+            // 五大城区晴日实景人行道街景（与营地及原版 2:1 城建完全同一批手绘美漫资产！）
             string[] propKeys = zoneIdx == 0
-                ? new[] { "city_prop_streetlight", "city_prop_ruin_wall", "city_prop_taxi_wreck", "city_prop_dumpster_barrier" }
+                ? new[] { "city_prop_streetlight", "city_poi_kiosk", "city_prop_taxi_wreck", "tree_0", "city_prop_ruin_wall", "city_poi_gas", "city_prop_dumpster_barrier", "tree_2" }
                 : (zoneIdx == 1
-                    ? new[] { "city_prop_streetlight", "city_prop_ruin_wall", "city_prop_police_wreck", "city_prop_neon_fountain" }
+                    ? new[] { "city_prop_streetlight", "city_market", "city_prop_police_wreck", "city_poi_kiosk", "city_prop_ruin_wall", "city_prop_neon_fountain", "city_prop_taxi_wreck", "city_prop_dumpster_barrier" }
                     : (zoneIdx == 2
-                        ? new[] { "city_prop_cargo_container", "city_prop_streetlight", "city_prop_tanker_wreck", "city_prop_ruin_wall" }
+                        ? new[] { "city_prop_streetlight", "city_garage", "city_prop_cargo_container", "city_prop_tanker_wreck", "city_prop_ruin_wall", "city_prop_dumpster_barrier", "city_prop_cargo_container", "city_prop_taxi_wreck" }
                         : (zoneIdx == 3
-                            ? new[] { "city_prop_med_tent", "city_prop_streetlight", "city_prop_cargo_container", "city_prop_ruin_wall" }
-                            : new[] { "city_prop_mil_radar", "city_prop_cargo_container", "city_prop_police_wreck", "city_prop_ruin_wall" })));
+                            ? new[] { "city_prop_streetlight", "city_pharmacy", "city_prop_med_tent", "city_prop_cargo_container", "city_prop_ruin_wall", "city_prop_police_wreck", "city_prop_med_tent", "city_prop_dumpster_barrier" }
+                            : new[] { "city_prop_streetlight", "city_depot", "city_prop_mil_radar", "city_prop_cargo_container", "city_prop_ruin_wall", "city_prop_police_wreck", "city_prop_dumpster_barrier", "city_prop_mil_radar" })));
 
             for (int side = -1; side <= 1; side += 2)
             {
                 for (int i = 0; i < 8; i++)
                 {
-                    string key = propKeys[(i + (side > 0 ? 1 : 0)) % propKeys.Length];
+                    string key = propKeys[(i + (side > 0 ? 3 : 0)) % propKeys.Length];
                     var go = new GameObject("SideProp_" + (side < 0 ? "L_" : "R_") + i);
                     go.transform.SetParent(_arenaRoot.transform, false);
                     var sr = go.AddComponent<SpriteRenderer>();
                     sr.sprite = ForestArt.Get(key, () => ForestPlaceholderArt.Stump(0));
-                    sr.flipX = (side > 0 && key.Contains("streetlight"));
-                    float z = (i / 8f) * (MaxRoadDist + 5f) - 2f;
                     bool isLamp = key.Contains("streetlight");
+                    bool isTree = key.StartsWith("tree_");
+                    bool isBuilding = key.StartsWith("city_poi_") || key == "city_market" || key == "city_garage" || key == "city_pharmacy" || key == "city_depot" || key == "city_prop_ruin_wall";
+                    sr.flipX = (side > 0 && (isLamp || key.Contains("wreck")));
+
+                    // 每个路边建筑/残车/松树配清透冷蓝紫赛璐璐落地影，彻底根治“悬浮贴纸感”！
+                    float shW = isBuilding ? 0.92f : (isTree ? 0.68f : (isLamp ? 0.32f : 0.64f));
+                    var shadowMr = ForestCityVectorVfx.BuildSoftGlowEllipse(
+                        go.transform, "PropShadow", shW, shW * 0.44f,
+                        new Color(0.14f, 0.22f, 0.36f, 0.34f), -9515, additive: false);
+                    shadowMr.transform.localPosition = new Vector3(0.08f, isTree ? 0.02f : -0.34f, 0f);
+
+                    float z = (i / 8f) * (MaxRoadDist + 6.5f) - 2.5f;
                     _roadsideProps.Add(new RoadsidePropSlot
                     {
                         tr = go.transform,
                         sr = sr,
+                        shadowMr = shadowMr,
                         side = side,
-                        laneOff = isLamp ? 1.09f : 1.18f,
+                        laneOff = isLamp ? 1.15f : (isBuilding ? 1.56f : (isTree ? 1.46f : 1.32f)),
                         distZ = z,
-                        baseScale = isLamp ? 0.96f : 1.12f,
+                        baseScale = isLamp ? 0.88f : (isBuilding ? 1.06f : (isTree ? 0.74f : 0.94f)),
+                        yLift = isTree ? 0.04f : (isBuilding ? 0.48f : (isLamp ? 0.40f : 0.28f)),
+                        shadowW = shW,
                     });
                 }
             }
@@ -421,48 +691,60 @@ namespace Mori.ForestSlice
 
         void UpdateRoadScrollingVisuals(float dt)
         {
-            // 1. 滚动透视公路 UV
+            // 1. 同步滚动透视柏油路面、两侧人行道水泥砖、3D 路沿石与车道标线 UV（近快远慢无缝锁步！）
             if (_roadDeckMat != null)
-                _roadDeckMat.mainTextureOffset = new Vector2(0f, _roadScrollDist * 0.22f);
+                _roadDeckMat.mainTextureOffset = new Vector2(0f, _roadScrollDist * 0.24f);
+            if (_sidewalkMat != null)
+                _sidewalkMat.mainTextureOffset = new Vector2(0f, _roadScrollDist * 0.32f);
+            if (_curbMat != null)
+                _curbMat.mainTextureOffset = new Vector2(_roadScrollDist * 0.36f, 0f);
             if (_laneDashMat != null)
-                _laneDashMat.mainTextureOffset = new Vector2(0f, _roadScrollDist * 0.26f);
+                _laneDashMat.mainTextureOffset = new Vector2(0f, _roadScrollDist * 0.25f);
 
-            // 2. 滚动左右钢护栏立柱
-            const float postSpan = 42f;
-            int perSide = _guardrailPosts.Count / 2;
-            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+            // 2. 滚动手绘路面贴花（斑马线、排水篦子、坑洞、井盖、蛛网裂纹、人行道野草）
+            for (int i = 0; i < _roadDecals.Count; i++)
             {
-                float side = sideIdx == 0 ? -1f : 1f;
-                for (int i = 0; i < perSide; i++)
+                var d = _roadDecals[i];
+                if (d.tr == null) continue;
+                d.distZ -= _currentRoadSpeed * dt;
+                if (d.distZ < -5.2f)
+                    d.distZ += MaxRoadDist + 6.8f;
+                ProjectRoad(d.laneX, d.distZ, out Vector2 wp, out float sc);
+                float lift = Mathf.Abs(d.laneX) > 1.02f ? 0.08f * sc : 0f;
+                d.tr.localPosition = new Vector3(wp.x, wp.y + lift, 0f);
+                d.tr.localScale = new Vector3(d.baseScaleX * sc, d.baseScaleY * sc, 1f);
+                if (d.sr != null)
                 {
-                    Transform tr = _guardrailPosts[sideIdx * perSide + i];
-                    if (tr == null) continue;
-                    float baseZ = (i / (float)perSide) * postSpan;
-                    float z = Mathf.Repeat(baseZ - _roadScrollDist, postSpan) - 4.5f;
-                    ProjectRoad(side * 1.09f, z, out Vector2 wp, out float sc);
-                    tr.localPosition = new Vector3(wp.x, wp.y + 0.14f * sc, 0f);
-                    tr.localScale = new Vector3(0.09f * sc, 0.36f * sc, 1f);
+                    float fade = Mathf.Clamp01((MaxRoadDist + 0.4f - d.distZ) / 5.5f);
+                    Color c = d.sr.color;
+                    c.a = d.baseAlpha * fade;
+                    d.sr.color = c;
+                    d.sr.sortingOrder = d.sortBias;
                 }
             }
 
-            // 3. 滚动路边废土残垣与路灯剪影（营造高速飞驰纵深感）
+            // 3. 滚动晴日人行道实景建筑/残车/松树/路灯（全亮晴日光影 + 轻柔天蓝远雾，绝不压黑！）
             for (int i = 0; i < _roadsideProps.Count; i++)
             {
                 var p = _roadsideProps[i];
                 if (p.tr == null) continue;
                 p.distZ -= _currentRoadSpeed * dt;
-                if (p.distZ < -5.5f)
-                    p.distZ += MaxRoadDist + 7.5f;
+                if (p.distZ < -5.8f)
+                    p.distZ += MaxRoadDist + 7.8f;
                 ProjectRoad(p.side * p.laneOff, p.distZ, out Vector2 wp, out float sc);
-                p.tr.localPosition = new Vector3(wp.x, wp.y, 0f);
+                p.tr.localPosition = new Vector3(wp.x, wp.y + (0.08f + p.yLift) * sc, 0f);
                 p.tr.localScale = Vector3.one * (p.baseScale * sc);
                 if (p.sr != null)
                 {
-                    float fade = Mathf.Clamp01((MaxRoadDist + 0.5f - p.distZ) / 6f);
-                    float dim = Mathf.Lerp(0.86f, 0.42f, Mathf.Clamp01(p.distZ / MaxRoadDist));
-                    p.sr.color = new Color(dim, dim * 1.02f, dim * 1.08f, fade * 0.92f);
-                    p.sr.sortingOrder = SortOrderForDist(p.distZ, -40);
+                    float fade = Mathf.Clamp01((MaxRoadDist + 0.6f - p.distZ) / 5.5f);
+                    float fogT = Mathf.Clamp01(p.distZ / MaxRoadDist);
+                    Color sunlit = Color.Lerp(Color.white, new Color(0.90f, 0.94f, 0.98f, 1f), fogT * 0.28f);
+                    sunlit.a = fade;
+                    p.sr.color = sunlit;
+                    p.sr.sortingOrder = SortOrderForDist(p.distZ, -30);
                 }
+                if (p.shadowMr != null)
+                    p.shadowMr.sortingOrder = -9515;
             }
         }
 
@@ -722,17 +1004,24 @@ namespace Mori.ForestSlice
         void SpawnShockwaveRing(Vector2 pos, Color col, float maxScale, float dur)
         {
             if (_shockRings.Count >= 14) return;
-            var mr = ForestCityVectorVfx.BuildSoftGlowEllipse(_arenaRoot.transform, "ShockRing", 0.55f, 0.32f, col, 3150, additive: true);
-            mr.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
-            mr.transform.localScale = Vector3.one * 0.25f;
+            // 清晰手绘空心漫画冲击光环（彻底取代模糊实心光团，在晴日亮路面上爽利通透！）
+            var go = new GameObject("ComicShockRing");
+            go.transform.SetParent(_arenaRoot.transform, false);
+            go.transform.localPosition = new Vector3(pos.x, pos.y, 0f);
+            go.transform.localScale = new Vector3(0.32f, 0.19f, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = _hollowRingSprite ?? _softGlowSprite;
+            sr.sharedMaterial = GetAlphaSpriteMat();
+            sr.color = new Color(col.r, col.g, col.b, Mathf.Min(0.88f, col.a));
+            sr.sortingOrder = 3150;
             _shockRings.Add(new ShockwaveRingFx
             {
-                tr = mr.transform,
-                mr = mr,
+                tr = go.transform,
+                mr = null,
                 age = 0f,
                 dur = dur,
-                maxScale = maxScale,
-                col = col,
+                maxScale = maxScale * 0.72f,
+                col = new Color(col.r, col.g, col.b, Mathf.Min(0.88f, col.a)),
             });
         }
 
@@ -857,9 +1146,12 @@ namespace Mori.ForestSlice
                     continue;
                 }
                 float u = r.age / r.dur;
-                float sc = Mathf.Lerp(0.30f, r.maxScale, 1f - (1f - u) * (1f - u));
-                r.tr.localScale = Vector3.one * sc;
-                if (r.mr != null && r.mr.sharedMaterial != null)
+                float sc = Mathf.Lerp(0.34f, r.maxScale, 1f - (1f - u) * (1f - u));
+                r.tr.localScale = new Vector3(sc, sc * 0.58f, 1f);
+                var sr = r.tr.GetComponent<SpriteRenderer>();
+                if (sr != null)
+                    sr.color = new Color(r.col.r, r.col.g, r.col.b, (1f - u) * r.col.a);
+                else if (r.mr != null && r.mr.sharedMaterial != null)
                     r.mr.sharedMaterial.color = new Color(r.col.r, r.col.g, r.col.b, (1f - u) * r.col.a);
             }
 
@@ -917,11 +1209,12 @@ namespace Mori.ForestSlice
         static void EnsureHighwayStripesTexture()
         {
             if (_highwayStripesTex != null) return;
-            const int W = 128;
-            const int H = 128;
+            // 512×512 高清手绘做旧漫画车道标线：自然手抖墨线边 + 磨损漆面颗粒 + 柔和中央双黄虚线 + 路沿细白肩线
+            const int W = 512;
+            const int H = 512;
             var tex = new Texture2D(W, H, TextureFormat.RGBA32, false)
             {
-                name = "HighwayRoadStripesTex",
+                name = "HighwayComicRoadStripesTex",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Repeat,
                 hideFlags = HideFlags.DontUnloadUnusedAsset,
@@ -929,26 +1222,115 @@ namespace Mori.ForestSlice
             var px = new Color32[W * H];
             for (int y = 0; y < H; y++)
             {
-                bool dashOn = (y % 64) < 34;
+                float fy = y / (float)H;
+                int segY = y % 256;
+                float wobbleL = Mathf.Sin(fy * Mathf.PI * 10f) * 0.0018f + Mathf.Sin(fy * Mathf.PI * 22f) * 0.0009f;
+                float wobbleC = Mathf.Sin(fy * Mathf.PI * 8f + 1.4f) * 0.0020f + Mathf.Cos(fy * Mathf.PI * 18f) * 0.0010f;
+                bool inDash = segY >= 24 && segY <= 164;
+                bool dashCapInk = (segY >= 20 && segY < 24) || (segY > 164 && segY <= 168);
+
                 for (int x = 0; x < W; x++)
                 {
-                    float nx = x / (float)(W - 1); // 0..1 across full road
-                    // 两侧厚实黑墨护栏外沿 + 内侧高亮路肩线 + 中央清晰粗虚线
-                    if (nx < 0.025f || nx > 0.975f)
-                        px[y * W + x] = new Color32(18, 22, 30, 245);
-                    else if (nx < 0.055f || nx > 0.945f)
-                        px[y * W + x] = new Color32(255, 255, 255, 225);
-                    else if (dashOn && Mathf.Abs(nx - 0.5f) < 0.018f)
-                        px[y * W + x] = new Color32(255, 255, 255, 238);
-                    else if (dashOn && Mathf.Abs(nx - 0.5f) < 0.026f)
-                        px[y * W + x] = new Color32(22, 26, 36, 150);
-                    else
-                        px[y * W + x] = new Color32(0, 0, 0, 0);
+                    float nx = x / (float)(W - 1);
+                    // 确定性做旧风化噪点（模拟真实手绘剥落沥青漆！）
+                    float grit = Mathf.PerlinNoise(nx * 42f + 3.1f, fy * 34f + 7.7f);
+                    float chip = Mathf.PerlinNoise(nx * 18f + 11.4f, fy * 16f + 2.3f);
+
+                    Color32 col = new Color32(0, 0, 0, 0);
+
+                    // 1. 中央复古双实/虚线带（类似原版城建清爽手绘黄线！）
+                    float dc = Mathf.Abs(nx - (0.5f + wobbleC));
+                    if (inDash)
+                    {
+                        if (dc < 0.0155f)
+                        {
+                            float wear = (chip < 0.22f && grit < 0.44f) ? 0.48f : (0.84f + grit * 0.16f);
+                            byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(wear) * 238f);
+                            col = new Color32(252, 248, 236, a);
+                        }
+                        else if (dc < 0.0205f)
+                        {
+                            col = new Color32(42, 48, 56, 178);
+                        }
+                    }
+                    else if (dashCapInk && dc < 0.020f)
+                    {
+                        col = new Color32(42, 48, 56, 165);
+                    }
+
+                    // 2. 两侧精致手绘路沿内侧细肩线（距离 3D 路沿石留出干净沟槽空间，与原版完全统一！）
+                    float dl = Mathf.Abs(nx - (0.044f + wobbleL));
+                    float dr = Mathf.Abs(nx - (0.956f - wobbleL));
+                    float dEdge = Mathf.Min(dl, dr);
+                    if (dEdge < 0.0075f)
+                    {
+                        float wear = (chip < 0.26f && grit < 0.45f) ? 0.42f : (0.76f + grit * 0.20f);
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(wear) * 196f);
+                        col = new Color32(246, 246, 238, a);
+                    }
+                    else if (dEdge < 0.0110f)
+                    {
+                        col = new Color32(44, 52, 62, 132);
+                    }
+
+                    px[y * W + x] = col;
                 }
             }
             tex.SetPixels32(px);
             tex.Apply(false, true);
             _highwayStripesTex = tex;
+        }
+
+        static void EnsureGateGlassTexture()
+        {
+            if (_gateGlassTex != null) return;
+            // 美漫赛璐璐斜纹反光力场玻璃（干净透亮 + 对角手绘高光斜带 + 清晰亮描边，彻底告别廉价纯色半透块！）
+            const int W = 128;
+            const int H = 128;
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false)
+            {
+                name = "HighwayComicGateGlassTex",
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontUnloadUnusedAsset,
+            };
+            var px = new Color32[W * H];
+            for (int y = 0; y < H; y++)
+            {
+                float v = y / (float)(H - 1);
+                for (int x = 0; x < W; x++)
+                {
+                    float u = x / (float)(W - 1);
+                    bool edgeFrame = x < 4 || x >= W - 4 || y < 4 || y >= H - 4;
+                    bool innerRim = !edgeFrame && (x < 7 || x >= W - 7 || y < 7 || y >= H - 7);
+                    float diag = (u * 0.85f + v * 0.65f);
+                    bool sheen1 = Mathf.Abs(diag - 0.56f) < 0.055f;
+                    bool sheen2 = Mathf.Abs(diag - 0.72f) < 0.022f;
+                    bool scan = (y % 8) == 0;
+
+                    if (edgeFrame)
+                    {
+                        // 深色漫画描边紧贴钢门框内槽
+                        px[y * W + x] = new Color32(34, 42, 54, 218);
+                    }
+                    else if (innerRim)
+                    {
+                        // 高亮内折光边
+                        px[y * W + x] = new Color32(255, 255, 255, 232);
+                    }
+                    else
+                    {
+                        float grad = Mathf.Lerp(0.76f, 0.96f, v);
+                        float hi = sheen1 ? 0.34f : (sheen2 ? 0.24f : (scan ? 0.06f : 0f));
+                        byte rgb = (byte)Mathf.RoundToInt(Mathf.Clamp01(0.84f + hi) * 255f);
+                        byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(grad * (0.72f + hi * 0.6f)) * 255f);
+                        px[y * W + x] = new Color32(rgb, rgb, rgb, a);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _gateGlassTex = tex;
         }
 
         static void EnsureHelperSprites()
@@ -985,27 +1367,66 @@ namespace Mori.ForestSlice
                 _softGlowSprite = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 64f);
             }
 
+            if (_hollowRingSprite == null)
+            {
+                // 清晰美漫空心冲击波环（带纤细暗外沿 + 亮环体 + 完全透明内芯，在亮路面上绝不糊成雾团！）
+                const int S = 128;
+                var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                var px = new Color32[S * S];
+                for (int y = 0; y < S; y++)
+                {
+                    float ny = (y - S * 0.5f) / (S * 0.46f);
+                    for (int x = 0; x < S; x++)
+                    {
+                        float nx = (x - S * 0.5f) / (S * 0.46f);
+                        float d = Mathf.Sqrt(nx * nx + ny * ny);
+                        float ring = Mathf.Clamp01(1f - Mathf.Abs(d - 0.80f) / 0.14f);
+                        float crisp = Mathf.Pow(ring, 1.25f);
+                        byte a = (byte)Mathf.RoundToInt(crisp * 245f);
+                        px[y * S + x] = new Color32(255, 255, 255, a);
+                    }
+                }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                _hollowRingSprite = Sprite.Create(tex, new Rect(0, 0, S, S), new Vector2(0.5f, 0.5f), 64f);
+            }
+
             if (_tracerCoreSprite == null)
             {
-                // 高燃竖向尖锥形曳光弹（上尖亮白炽核 + 拖尾渐隐，对标《末日开炮》超亮弹幕质感！）
-                const int W = 32;
-                const int H = 96;
+                // 晴日亮背景双通高反差美漫曳光弹：深赤暗描边轮廓 + 高饱和亮金橙主体 + 炽白弹尖核心，在 L=0.50 晴日蓝灰路面上颗颗清晰！
+                const int W = 40;
+                const int H = 104;
                 var tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
                 var px = new Color32[W * H];
                 for (int y = 0; y < H; y++)
                 {
                     float v = y / (float)(H - 1); // 0=tail, 1=tip
-                    float halfWidth = Mathf.Lerp(0.08f, 0.44f, Mathf.Sin(Mathf.Pow(v, 0.72f) * Mathf.PI));
+                    float halfWidth = Mathf.Lerp(0.10f, 0.46f, Mathf.Sin(Mathf.Pow(v, 0.68f) * Mathf.PI));
                     for (int x = 0; x < W; x++)
                     {
                         float u = Mathf.Abs((x / (float)(W - 1)) * 2f - 1f);
-                        float radial = Mathf.Clamp01(1f - u / Mathf.Max(0.05f, halfWidth));
-                        float alpha = Mathf.Pow(radial, 1.35f) * Mathf.Lerp(0.10f, 1.0f, Mathf.Pow(v, 0.65f));
-                        float whiteCore = Mathf.Pow(radial, 3.2f) * Mathf.Clamp01(v * 1.4f);
-                        byte r = 255;
-                        byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(210f, 255f, whiteCore));
-                        byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(150f, 255f, whiteCore));
-                        px[y * W + x] = new Color32(r, g, b, (byte)Mathf.RoundToInt(Mathf.Clamp01(alpha) * 255f));
+                        float edgeRatio = u / Mathf.Max(0.05f, halfWidth);
+                        if (edgeRatio >= 1.18f)
+                        {
+                            px[y * W + x] = new Color32(0, 0, 0, 0);
+                            continue;
+                        }
+                        float tailFade = Mathf.Lerp(0.14f, 1.0f, Mathf.Pow(v, 0.58f));
+                        if (edgeRatio > 0.78f)
+                        {
+                            // 漫画高反差深赤棕外描边，彻底防止在晴日亮路面上发白失焦！
+                            float oa = Mathf.Clamp01(1f - (edgeRatio - 0.78f) / 0.40f) * tailFade;
+                            px[y * W + x] = new Color32(84, 34, 18, (byte)Mathf.RoundToInt(oa * 235f));
+                        }
+                        else
+                        {
+                            float radial = Mathf.Clamp01(1f - edgeRatio / 0.78f);
+                            float whiteCore = Mathf.Pow(radial, 2.0f) * Mathf.Clamp01(v * 1.35f);
+                            byte r = 255;
+                            byte g = (byte)Mathf.RoundToInt(Mathf.Lerp(196f, 255f, whiteCore));
+                            byte b = (byte)Mathf.RoundToInt(Mathf.Lerp(112f, 255f, whiteCore));
+                            px[y * W + x] = new Color32(r, g, b, (byte)Mathf.RoundToInt(tailFade * 255f));
+                        }
                     }
                 }
                 tex.SetPixels32(px);
@@ -1046,7 +1467,6 @@ namespace Mori.ForestSlice
             for (int i = 0; i < _gates.Count; i++)
             {
                 if (_gates[i].panelMat != null) KillObj(_gates[i].panelMat);
-                if (_gates[i].barMat != null) KillObj(_gates[i].barMat);
             }
             _gates.Clear();
             _crates.Clear();
@@ -1064,12 +1484,21 @@ namespace Mori.ForestSlice
             _lightningBolts.Clear();
             _puffs.Clear();
             _roadsideProps.Clear();
+            _roadDecals.Clear();
             _guardrailPosts.Clear();
             _pois.Clear();
             _bossZombie = null;
 
             if (_roadDeckMat != null) { KillObj(_roadDeckMat); _roadDeckMat = null; }
             if (_roadDeckMesh != null) { KillObj(_roadDeckMesh); _roadDeckMesh = null; }
+            if (_sidewalkMat != null) { KillObj(_sidewalkMat); _sidewalkMat = null; }
+            if (_sidewalkLeftMesh != null) { KillObj(_sidewalkLeftMesh); _sidewalkLeftMesh = null; }
+            if (_sidewalkRightMesh != null) { KillObj(_sidewalkRightMesh); _sidewalkRightMesh = null; }
+            if (_curbMat != null) { KillObj(_curbMat); _curbMat = null; }
+            if (_curbLeftMesh != null) { KillObj(_curbLeftMesh); _curbLeftMesh = null; }
+            if (_curbRightMesh != null) { KillObj(_curbRightMesh); _curbRightMesh = null; }
+            if (_gutterShadowMesh != null) { KillObj(_gutterShadowMesh); _gutterShadowMesh = null; }
+            if (_horizonMistMesh != null) { KillObj(_horizonMistMesh); _horizonMistMesh = null; }
             if (_laneDashMat != null) { KillObj(_laneDashMat); _laneDashMat = null; }
             if (_laneDashMesh != null) { KillObj(_laneDashMesh); _laneDashMesh = null; }
             if (_bossWarnStripMat != null) { KillObj(_bossWarnStripMat); _bossWarnStripMat = null; }

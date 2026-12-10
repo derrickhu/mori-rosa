@@ -214,41 +214,40 @@ namespace Mori.ForestSlice
             bool isFork = false,
             int forkSeg = 0)
         {
+            EnsureGateGlassTexture();
             var root = new GameObject("HighwayGate_" + kind + "_" + _nextGateId);
             root.transform.SetParent(_arenaRoot.transform, false);
 
+            // 1. 两侧水泥墩脚下的晴日冷蓝紫赛璐璐落地影（彻底消除悬浮贴片感！）
+            Color celShadowCol = new Color(0.14f, 0.22f, 0.36f, 0.36f);
+            var shL = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "GateShadowL", 0.36f, 0.16f, celShadowCol, -9480, additive: false);
+            var shR = ForestCityVectorVfx.BuildSoftGlowEllipse(root.transform, "GateShadowR", 0.36f, 0.16f, celShadowCol, -9480, additive: false);
+
+            // 2. 门洞内嵌美漫斜纹反光力场玻璃（精准嵌套在手绘钢架拱门内框，绝不溢出！）
             var panelGo = new GameObject("ForcefieldPanel");
             panelGo.transform.SetParent(root.transform, false);
-            var panelMf = panelGo.AddComponent<MeshFilter>();
-            panelMf.sharedMesh = BuildUnitCenteredQuadMesh();
+            panelGo.AddComponent<MeshFilter>().sharedMesh = BuildUnitCenteredQuadMesh();
             var panelMr = panelGo.AddComponent<MeshRenderer>();
-            var panelMat = new Material(Shader.Find("Sprites/Default")) { name = "GatePanelMat" };
+            var panelMat = new Material(Shader.Find("Sprites/Default"))
+            {
+                name = "GateGlassMat",
+                mainTexture = _gateGlassTex,
+            };
             panelMr.sharedMaterial = panelMat;
 
-            var barGo = new GameObject("TopBeam");
-            barGo.transform.SetParent(root.transform, false);
-            var barMf = barGo.AddComponent<MeshFilter>();
-            barMf.sharedMesh = BuildUnitCenteredQuadMesh();
-            var barMr = barGo.AddComponent<MeshRenderer>();
-            var barMat = new Material(Shader.Find("Sprites/Default")) { name = "GateBarMat" };
-            barMr.sharedMaterial = barMat;
-
-            MeshRenderer MakePost(string n)
-            {
-                var pGo = new GameObject(n);
-                pGo.transform.SetParent(root.transform, false);
-                pGo.AddComponent<MeshFilter>().sharedMesh = BuildDarkSteelQuadMesh();
-                var mr = pGo.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = ForestCityVectorVfx.GetSolidMaterial();
-                return mr;
-            }
+            // 3. 原生手绘美漫粗黑描边钢桁架门框（常规战术门用 city_hw_gate_frame，撤离岔口用带沙袋重型拱门 city_hw_fork_arch！）
+            var frameGo = new GameObject("ComicGantryFrame");
+            frameGo.transform.SetParent(root.transform, false);
+            var frameSr = frameGo.AddComponent<SpriteRenderer>();
+            string frameKey = isFork ? "city_hw_fork_arch" : "city_hw_gate_frame";
+            frameSr.sprite = ForestArt.Get(frameKey, () => ForestArt.Get("city_extract_gate", () => _whiteQuadSprite));
 
             var g = new HighwayGate
             {
                 id = _nextGateId++,
                 kind = kind,
                 laneX = laneX,
-                halfLaneW = 0.45f,
+                halfLaneW = 0.46f,
                 distZ = distZ,
                 value = initialVal,
                 maxValue = maxVal,
@@ -257,19 +256,17 @@ namespace Mori.ForestSlice
                 isFork = isFork,
                 forkSegment = forkSeg,
                 rootTr = root.transform,
+                frameSr = frameSr,
                 panelMr = panelMr,
                 panelMat = panelMat,
-                topBarMr = barMr,
-                barMat = barMat,
-                leftPostMr = MakePost("LeftPost"),
-                rightPostMr = MakePost("RightPost"),
+                shadowLeftMr = shL,
+                shadowRightMr = shR,
             };
             _gates.Add(g);
             SyncGateTransformAndColors(g);
         }
 
         static Mesh _unitQuadMesh;
-        static Mesh _darkSteelQuadMesh;
         static Mesh BuildUnitCenteredQuadMesh()
         {
             if (_unitQuadMesh != null) return _unitQuadMesh;
@@ -288,63 +285,69 @@ namespace Mori.ForestSlice
             return _unitQuadMesh;
         }
 
-        static Mesh BuildDarkSteelQuadMesh()
-        {
-            if (_darkSteelQuadMesh != null) return _darkSteelQuadMesh;
-            _darkSteelQuadMesh = new Mesh { name = "DarkSteelGatePostQuad" };
-            _darkSteelQuadMesh.vertices = new[]
-            {
-                new Vector3(-0.5f, -0.5f, 0f),
-                new Vector3(-0.5f,  0.5f, 0f),
-                new Vector3( 0.5f,  0.5f, 0f),
-                new Vector3( 0.5f, -0.5f, 0f),
-            };
-            _darkSteelQuadMesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
-            Color darkBot = new Color32(22, 28, 38, 255);
-            Color midTop = new Color32(58, 70, 88, 255);
-            _darkSteelQuadMesh.colors = new[] { darkBot, midTop, midTop, darkBot };
-            _darkSteelQuadMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            _darkSteelQuadMesh.RecalculateBounds();
-            return _darkSteelQuadMesh;
-        }
-
         void SyncGateTransformAndColors(HighwayGate g)
         {
             if (g.rootTr == null) return;
             ProjectRoad(g.laneX - g.halfLaneW, g.distZ, out Vector2 leftW, out float sc);
             ProjectRoad(g.laneX + g.halfLaneW, g.distZ, out Vector2 rightW, out _);
             Vector2 center = (leftW + rightW) * 0.5f;
-            float panelW = Mathf.Max(0.45f, rightW.x - leftW.x);
-            float panelH = (g.isFork ? 1.56f : 1.18f) * sc;
+            float laneSpanW = Mathf.Max(0.56f, rightW.x - leftW.x);
+            float gateW = laneSpanW * (g.isFork ? 1.00f : 1.02f);
+
+            // 按实测手绘贴图宽高比严格还原，零拉伸零压扁！
+            float aspect = g.isFork ? 1.395f : 1.283f;
+            float frameH = (gateW / aspect) * (g.isFork ? 1.12f : 1.04f);
+            g.cachedFrameH = frameH;
             float pop = g.hitPopTimer > 0f ? (1f + Mathf.Sin((g.hitPopTimer / 0.16f) * Mathf.PI) * 0.14f) : 1f;
 
-            g.rootTr.localPosition = new Vector3(center.x, center.y + panelH * 0.5f, 0f);
+            // root 锚定在路面接触点（同时按 sprite.bounds.min.y 自适应归零，任何 pivot 下底墩均 100% 稳踩路面！）
+            g.rootTr.localPosition = new Vector3(center.x, center.y, 0f);
             g.rootTr.localScale = new Vector3(pop, pop, 1f);
 
-            int sort = SortOrderForDist(g.distZ, 6);
-            g.panelMr.transform.localPosition = Vector3.zero;
-            g.panelMr.transform.localScale = new Vector3(panelW * 0.94f, panelH, 1f);
+            int sort = SortOrderForDist(g.distZ, 8);
+            float fade = Mathf.Clamp01((MaxRoadDist - 0.5f - g.distZ) / 4.2f);
+            float fogT = Mathf.Clamp01(g.distZ / MaxRoadDist);
+
+            if (g.frameSr != null && g.frameSr.sprite != null)
+            {
+                Bounds nb = g.frameSr.sprite.bounds;
+                float sx = nb.size.x > 0.01f ? gateW / nb.size.x : gateW;
+                float sy = nb.size.y > 0.01f ? frameH / nb.size.y : frameH;
+                g.frameSr.transform.localPosition = new Vector3(0f, -nb.min.y * sy, 0f);
+                g.frameSr.transform.localScale = new Vector3(sx, sy, 1f);
+                g.frameSr.sortingOrder = sort + 2;
+                float flashBoostFrame = g.hitPopTimer > 0f ? 0.25f : (g.flipFlashTimer > 0f ? 0.35f : 0f);
+                Color sunlitFrame = Color.Lerp(Color.white, new Color(0.90f, 0.94f, 0.98f, 1f), fogT * 0.22f);
+                sunlitFrame = Color.Lerp(sunlitFrame, Color.white, flashBoostFrame);
+                sunlitFrame.a = fade;
+                g.frameSr.color = sunlitFrame;
+            }
+
+            // 精准对准实测门洞内框：gate_frame 内宽 62.6% × 内高 68%；fork_arch 内宽 57.6% × 内高 63%
+            float innerW = gateW * (g.isFork ? 0.576f : 0.624f);
+            float innerH = frameH * (g.isFork ? 0.625f : 0.675f);
+            float innerCenterY = frameH * (g.isFork ? 0.355f : 0.370f);
+            g.panelMr.transform.localPosition = new Vector3(0f, innerCenterY, 0f);
+            g.panelMr.transform.localScale = new Vector3(innerW, innerH, 1f);
             g.panelMr.sortingOrder = sort;
 
-            g.topBarMr.transform.localPosition = new Vector3(0f, panelH * 0.50f, 0f);
-            g.topBarMr.transform.localScale = new Vector3(panelW * 1.02f, 0.16f * sc, 1f);
-            g.topBarMr.sortingOrder = sort + 3;
-
-            float postW = 0.13f * sc;
-            g.leftPostMr.transform.localPosition = new Vector3(-panelW * 0.48f, 0f, 0f);
-            g.leftPostMr.transform.localScale = new Vector3(postW, panelH * 1.08f, 1f);
-            g.leftPostMr.sortingOrder = sort + 2;
-
-            g.rightPostMr.transform.localPosition = new Vector3(panelW * 0.48f, 0f, 0f);
-            g.rightPostMr.transform.localScale = new Vector3(postW, panelH * 1.08f, 1f);
-            g.rightPostMr.sortingOrder = sort + 2;
+            if (g.shadowLeftMr != null)
+            {
+                g.shadowLeftMr.transform.localPosition = new Vector3(-gateW * 0.38f, 0.02f * sc, 0f);
+                g.shadowLeftMr.transform.localScale = new Vector3(sc * 1.15f, sc * 1.0f, 1f);
+                g.shadowLeftMr.sortingOrder = -9505;
+            }
+            if (g.shadowRightMr != null)
+            {
+                g.shadowRightMr.transform.localPosition = new Vector3(gateW * 0.38f, 0.02f * sc, 0f);
+                g.shadowRightMr.transform.localScale = new Vector3(sc * 1.15f, sc * 1.0f, 1f);
+                g.shadowRightMr.sortingOrder = -9505;
+            }
 
             GetGateHudCopy(g, out _, out _, out _, out Color accent);
-            float fade = Mathf.Clamp01((MaxRoadDist - 0.5f - g.distZ) / 4.2f);
-            float flashBoost = g.hitPopTimer > 0f ? 0.36f : (g.flipFlashTimer > 0f ? 0.50f : 0f);
+            float flashBoost = g.hitPopTimer > 0f ? 0.34f : (g.flipFlashTimer > 0f ? 0.52f : 0f);
             Color fill = Color.Lerp(accent, Color.white, flashBoost);
-            g.panelMat.color = new Color(fill.r, fill.g, fill.b, (g.isFork ? 0.62f : 0.50f) * fade);
-            g.barMat.color = new Color(fill.r, fill.g, fill.b, 0.96f * fade);
+            g.panelMat.color = new Color(fill.r, fill.g, fill.b, (g.isFork ? 0.72f : 0.64f) * fade);
         }
 
         static void GetGateHudCopy(HighwayGate g, out string header, out string mainVal, out string sub, out Color accent)
@@ -594,7 +597,6 @@ namespace Mori.ForestSlice
         void DestroyGateObj(HighwayGate g)
         {
             if (g.panelMat != null) KillObj(g.panelMat);
-            if (g.barMat != null) KillObj(g.barMat);
             if (g.rootTr != null) KillGo(g.rootTr.gameObject);
         }
 
@@ -619,6 +621,8 @@ namespace Mori.ForestSlice
             go.transform.SetParent(_arenaRoot.transform, false);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = ForestArt.Get(spKey, () => ForestPlaceholderArt.LogPile());
+            var crateShadow = ForestCityVectorVfx.BuildSoftGlowEllipse(go.transform, "CrateShadow", 0.58f, 0.25f, new Color(0.14f, 0.22f, 0.36f, 0.36f), -9502, additive: false);
+            crateShadow.transform.localPosition = new Vector3(0.05f, -0.26f, 0f);
 
             // 紧凑箱顶血条
             var hpRoot = new GameObject("CrateHpBg").transform;
@@ -760,6 +764,8 @@ namespace Mori.ForestSlice
             go.transform.SetParent(_arenaRoot.transform, false);
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = ForestArt.Get("city_barrel_boom", () => ForestPlaceholderArt.Stump(0));
+            var sh = ForestCityVectorVfx.BuildSoftGlowEllipse(go.transform, "BarrelShadow", 0.44f, 0.20f, new Color(0.14f, 0.22f, 0.36f, 0.36f), -9502, additive: false);
+            sh.transform.localPosition = new Vector3(0.04f, -0.24f, 0f);
             _barrels.Add(new HighwayBarrel { tr = go.transform, sr = sr, laneX = laneX, distZ = distZ, hp = 26f });
         }
 
@@ -1388,7 +1394,8 @@ namespace Mori.ForestSlice
 
             var sr = go.AddComponent<SpriteRenderer>();
             sr.sprite = isExplosive ? ForestArt.Get("city_barrel_boom", () => _tracerCoreSprite) : _tracerCoreSprite;
-            sr.sharedMaterial = isExplosive ? GetAlphaSpriteMat() : GetAdditiveSpriteMat();
+            // 晴日亮背景双通渲染：核心使用 AlphaBlend 保留深赤描边与高饱和弹体，外层辅以克制 Additive 辉光！
+            sr.sharedMaterial = GetAlphaSpriteMat();
             sr.color = isExplosive ? Color.white : coreCol;
             sr.sortingOrder = 3260;
 
@@ -1397,11 +1404,11 @@ namespace Mori.ForestSlice
             {
                 var gGo = new GameObject("Glow");
                 gGo.transform.SetParent(go.transform, false);
-                gGo.transform.localScale = new Vector3(1.85f, 1.32f, 1f);
+                gGo.transform.localScale = new Vector3(1.58f, 1.24f, 1f);
                 glowSr = gGo.AddComponent<SpriteRenderer>();
                 glowSr.sprite = _tracerCoreSprite;
                 glowSr.sharedMaterial = GetAdditiveSpriteMat();
-                glowSr.color = glowCol;
+                glowSr.color = new Color(glowCol.r, glowCol.g, glowCol.b, 0.56f);
                 glowSr.sortingOrder = 3255;
             }
 
