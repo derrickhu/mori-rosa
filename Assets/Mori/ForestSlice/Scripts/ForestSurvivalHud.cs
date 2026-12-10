@@ -260,8 +260,10 @@ namespace Mori.ForestSlice
         readonly Button[,] _haSkinBtns = new Button[MaxHeroUiSlots, 3];
         TextMeshProUGUI[,] _haSkinTexts;
 
-        // 1. 山口闯关战前海报 (_stagePosterModal / _wavePrepModal)
+        // 1. 山口闯关全屏美漫战前海报 (_stagePosterModal / _wavePrepModal)
         GameObject _wavePrepModal;
+        Image _spPosterFullBgImg, _spLeadHeroFullImg, _spActProgFillImg;
+        TextMeshProUGUI _spActProgTxt, _spFormationCntTxt;
         TextMeshProUGUI _spStageBadgeTxt, _spStageTitleTxt, _spStageSubTxt;
         Image _spBossIconImg, _spThreatTag1Bg, _spThreatTag2Bg, _spPowerStatePillBg, _spMilestoneBg;
         TextMeshProUGUI _spThreatTag1Txt, _spThreatTag2Txt, _spPowerCompareTxt, _spPowerStateTxt;
@@ -304,10 +306,11 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _tfRosterRoles = new TextMeshProUGUI[MaxHeroUiSlots];
         readonly TextMeshProUGUI[] _tfRosterPowers = new TextMeshProUGUI[MaxHeroUiSlots];
 
-        // 3. 独立战场 HUD (_waveCombatHud — 100% 微信右上角胶囊安全区避让 + 敌我精英头像VS栏)
+        // 3. 独立战场 HUD (_waveCombatHud — 100% 无框融入战场背景 + 微信右上角胶囊避让)
         GameObject _waveCombatHud;
-        TextMeshProUGUI _wcStageTimerTxt, _wcTeamPowerTxt, _wcTeamHpTxt, _wcEnemyTitleTxt, _wcEnemyHpTxt;
+        TextMeshProUGUI _wcStageNumTxt, _wcStageTimerTxt, _wcTeamPowerTxt, _wcTeamHpTxt, _wcEnemyTitleTxt, _wcEnemyHpTxt;
         Image _wcTeamHpFill, _wcEnemyHpFill;
+        readonly GameObject[] _wcHeroUltReadyTagGos = new GameObject[5];
         readonly GameObject[] _wcVsHeroChipGos = new GameObject[5];
         readonly Image[] _wcVsHeroChipFrames = new Image[5];
         readonly Image[] _wcVsHeroChipIcons = new Image[5];
@@ -332,10 +335,10 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _wcHeroActionTxts = new TextMeshProUGUI[5];
         readonly int[] _wcBoundHeroIdxs = new int[5];
 
-        // 4. 挑战胜利 MVP / 战败复盘结算弹窗 (_arenaResultModal)
+        // 4. 挑战胜利 MVP / 战败复盘结算弹窗 (_arenaResultModal — 无框斜切漫画横幅 + 暗透托盘)
         GameObject _arenaResultModal;
-        Image _arSunburst, _arRibbonImg, _arMvpBust, _arAutoChainBtnImg;
-        TextMeshProUGUI _arRibbonTxt, _arStageSubTxt, _arMvpNameTxt, _arMvpDmgTxt, _arRewardSummaryTxt;
+        Image _arSunburst, _arRibbonImg, _arMvpBust, _arMvpFullBodyImg, _arAutoChainBtnImg, _arAutoChainCheckImg;
+        TextMeshProUGUI _arRibbonTxt, _arStageSubTxt, _arMvpNameTxt, _arMvpDmgTxt;
         TextMeshProUGUI _arAutoChainLbl, _arNextStageBtnLbl, _arDefeatAdviceTxt;
         GameObject _arVictoryRoot, _arDefeatRoot;
         bool _wasInArenaBattle;

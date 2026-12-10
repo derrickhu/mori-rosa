@@ -100,6 +100,19 @@ namespace Mori.ForestSlice
         // 青薄荷绿发光四角选中括号框 [ ]（9-slice border: 24，对标道具/切鱼厂选中态）
         public static Sprite SelectionCornerBrackets { get; private set; }
 
+        // ---------------- 战斗体系专属去蓝框化商业美漫原语（对标水世界战前/布阵/战斗/结算四屏！） ----------------
+        public static Sprite BattleGlassPanel { get; private set; }           // 深炭蓝半透悬浮信息卡（战前奖励卡 / 结算奖励托盘）
+        public static Sprite BattleDarkSquareBtn { get; private set; }        // 精致深炭灰半透方钮（阵容 / 2倍速 / 自动 / 默认阵型）
+        public static Sprite BattleCompactHeroCard { get; private set; }      // 暖炭木褐半透底部英雄绝技槽（无缝融进木墙木箱！）
+        public static Sprite BattleGradientStripL { get; private set; }       // 战中顶部左侧半透暗渐变战力条（右实左淡）
+        public static Sprite BattleGradientStripR { get; private set; }       // 战中顶部右侧半透暗渐变战力条（左实右淡）
+        public static Sprite BattlePosterVignette { get; private set; }       // 全屏战前海报底部渐暗保护遮罩（保海报视觉 + 托底部浮卡）
+        public static Sprite FormationTileChalk { get; private set; }         // 战术黑板超通透粉笔砖格（透出底层手绘黑板粉笔涂鸦）
+        public static Sprite FormationTileOutlineYellow { get; private set; } // 战术黑板已上阵英雄极简明黄空心圆角线框
+        public static Sprite BattleDiagonalRibbon { get; private set; }       // 全宽漫画斜切胜利/战败横幅条（带底部微妙漫画网点）
+        public static Sprite BattleCheckBoxOn { get; private set; }           // 结算页精致绿色勾选框（已选）
+        public static Sprite BattleCheckBoxOff { get; private set; }          // 结算页精致深底方勾选框（未选）
+
         static Sprite[] _clippedCardsByRarity;
         static Sprite[] _rarityRibbons;
 
@@ -462,6 +475,27 @@ namespace Mori.ForestSlice
             ArcBarBg = arcBg;
             ArcBarFill = arcFill;
             Sunburst = MakeSunburst(256);
+
+            // 10. 战斗体系专属去蓝框化原语（全面消除四屏荧光青蓝面板违和感，与场景自然融为一体！）
+            BattleGlassPanel = MakeFlatRoundedBox(96, 96, radius: 16f, outlineW: 2.5f,
+                topCol: new Color32(28, 38, 66, 224), botCol: new Color32(18, 26, 46, 236),
+                outlineCol: new Color32(12, 16, 28, 220), border: 24);
+            BattleDarkSquareBtn = MakeFlatRoundedBox(84, 84, radius: 14f, outlineW: 2.5f,
+                topCol: new Color32(46, 56, 84, 226), botCol: new Color32(26, 34, 54, 238),
+                outlineCol: new Color32(14, 18, 30, 240), border: 20);
+            BattleCompactHeroCard = MakeFlatRoundedBox(84, 84, radius: 12f, outlineW: 2.5f,
+                topCol: new Color32(42, 36, 38, 214), botCol: new Color32(24, 20, 24, 232),
+                outlineCol: new Color32(16, 14, 18, 242), border: 18);
+            BattleGradientStripL = MakeHorizontalFadeStrip(128, 36, fadeLeftToRight: true);
+            BattleGradientStripR = MakeHorizontalFadeStrip(128, 36, fadeLeftToRight: false);
+            BattlePosterVignette = MakePosterBottomVignette(64, 256);
+            FormationTileChalk = MakeHollowRoundedBorder(96, 96, radius: 8f, strokeW: 2.2f,
+                strokeCol: new Color32(126, 188, 216, 118), fillCol: new Color32(36, 98, 128, 42), outerInkCol: new Color32(0, 0, 0, 0), border: 18);
+            FormationTileOutlineYellow = MakeHollowRoundedBorder(96, 96, radius: 10f, strokeW: 5.0f,
+                strokeCol: new Color32(255, 226, 72, 255), fillCol: new Color32(255, 226, 72, 14), outerInkCol: new Color32(22, 26, 36, 210), border: 20);
+            BattleDiagonalRibbon = MakeComicVictoryRibbon(256, 96);
+            BattleCheckBoxOff = MakeCheckBoxSprite(48, isChecked: false);
+            BattleCheckBoxOn = MakeCheckBoxSprite(48, isChecked: true);
         }
 
         // ---------------- 切角品质卡与斜切品质绶带查询 ----------------
@@ -2146,6 +2180,178 @@ namespace Mori.ForestSlice
             tex.SetPixels32(px);
             tex.Apply();
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeHorizontalFadeStrip(int w, int h, bool fadeLeftToRight)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[w * h];
+            float rad = 6f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (float)(w - 1);
+                    float grad = fadeLeftToRight ? Mathf.SmoothStep(0.08f, 0.84f, u) : Mathf.SmoothStep(0.84f, 0.08f, u);
+                    float dx = Mathf.Max(0f, Mathf.Max(rad - x, x - (w - 1 - rad)));
+                    float dy = Mathf.Max(0f, Mathf.Max(rad - y, y - (h - 1 - rad)));
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    float mask = Mathf.Clamp01(rad + 0.5f - dist);
+                    byte a = (byte)Mathf.RoundToInt(grad * mask * 220f);
+                    px[y * w + x] = new Color32(16, 22, 36, a);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakePosterBottomVignette(int w, int h)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1); // 0=bottom, 1=top
+                float botShade = Mathf.SmoothStep(0.88f, 0.0f, Mathf.Clamp01(v / 0.44f));
+                float topShade = Mathf.SmoothStep(0.0f, 0.42f, Mathf.Clamp01((v - 0.78f) / 0.22f));
+                byte a = (byte)Mathf.RoundToInt(Mathf.Clamp01(Mathf.Max(botShade, topShade)) * 255f);
+                var col = new Color32(14, 18, 32, a);
+                for (int x = 0; x < w; x++)
+                    px[y * w + x] = col;
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeHollowRoundedBorder(int w, int h, float radius, float strokeW, Color32 strokeCol, Color32 fillCol, Color32 outerInkCol, int border)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[w * h];
+            float halfW = w * 0.5f - 1.5f;
+            float halfH = h * 0.5f - 1.5f;
+            float inkW = outerInkCol.a > 0 ? 1.8f : 0f;
+            for (int y = 0; y < h; y++)
+            {
+                for (int x = 0; x < w; x++)
+                {
+                    float qx = Mathf.Abs(x + 0.5f - w * 0.5f) - (halfW - radius);
+                    float qy = Mathf.Abs(y + 0.5f - h * 0.5f) - (halfH - radius);
+                    float sdf = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
+                              + Mathf.Min(Mathf.Max(qx, qy), 0f) - radius;
+                    if (sdf > 0.7f)
+                    {
+                        px[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+                    float outerAlpha = Mathf.Clamp01(0.7f - sdf);
+                    if (inkW > 0f && sdf > -inkW)
+                    {
+                        Color c = outerInkCol; c.a *= outerAlpha;
+                        px[y * w + x] = c;
+                    }
+                    else if (sdf > -(inkW + strokeW))
+                    {
+                        Color c = strokeCol; c.a *= outerAlpha;
+                        px[y * w + x] = c;
+                    }
+                    else
+                    {
+                        px[y * w + x] = fillCol;
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
+
+        static Sprite MakeComicVictoryRibbon(int w, int h)
+        {
+            // 纯白基色（便于胜利染鲜明玫红 #FA2A55、战败染沉稳冷钢蓝 #445A78）+ 上下 3px 深黑漫画墨线 + 下半区细腻美漫半调网点
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                bool edgeInk = y < 3 || y >= h - 3;
+                bool hiStrip = y >= h - 8 && y < h - 3;
+                for (int x = 0; x < w; x++)
+                {
+                    if (edgeInk)
+                    {
+                        px[y * w + x] = new Color32(28, 18, 28, 235);
+                        continue;
+                    }
+                    float shade = Mathf.Lerp(0.84f, 1.0f, v);
+                    if (hiStrip) shade = 1.0f;
+                    // 底部 36% 柔和美漫网点质感
+                    if (v < 0.36f)
+                    {
+                        float gx = ((x % 10) - 4.5f) / 4.5f;
+                        float gy = ((y % 10) - 4.5f) / 4.5f;
+                        float r = Mathf.Sqrt(gx * gx + gy * gy);
+                        float dotRad = (1f - v / 0.36f) * 0.62f;
+                        if (r < dotRad) shade *= 0.88f;
+                    }
+                    byte c = (byte)Mathf.RoundToInt(Mathf.Clamp01(shade) * 255f);
+                    px[y * w + x] = new Color32(c, c, c, 246);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeCheckBoxSprite(int size, bool isChecked)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var px = new Color32[size * size];
+            float half = size * 0.5f - 2f;
+            float rad = 7f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float qx = Mathf.Abs(x + 0.5f - size * 0.5f) - (half - rad);
+                    float qy = Mathf.Abs(y + 0.5f - size * 0.5f) - (half - rad);
+                    float sdf = Mathf.Sqrt(Mathf.Max(qx, 0f) * Mathf.Max(qx, 0f) + Mathf.Max(qy, 0f) * Mathf.Max(qy, 0f))
+                              + Mathf.Min(Mathf.Max(qx, qy), 0f) - rad;
+                    if (sdf > 0.7f) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
+                    float a = Mathf.Clamp01(0.7f - sdf);
+                    if (sdf > -3.0f)
+                        px[y * size + x] = new Color32(236, 244, 255, (byte)Mathf.RoundToInt(a * 245f));
+                    else
+                        px[y * size + x] = new Color32(22, 30, 48, (byte)Mathf.RoundToInt(a * 215f));
+
+                    if (isChecked)
+                    {
+                        float nx = x / (float)(size - 1);
+                        float ny = y / (float)(size - 1);
+                        // Crisp thick green checkmark spanning from (0.20, 0.48) -> (0.42, 0.24) -> (0.84, 0.78)
+                        float d1 = DistPointToSeg(nx, ny, 0.20f, 0.48f, 0.42f, 0.24f);
+                        float d2 = DistPointToSeg(nx, ny, 0.42f, 0.24f, 0.84f, 0.78f);
+                        float d = Mathf.Min(d1, d2);
+                        if (d < 0.115f)
+                            px[y * size + x] = d < 0.082f ? new Color32(74, 240, 112, 255) : new Color32(18, 46, 26, 240);
+                    }
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static float DistPointToSeg(float px, float py, float ax, float ay, float bx, float by)
+        {
+            float vx = bx - ax, vy = by - ay;
+            float wx = px - ax, wy = py - ay;
+            float lenSq = vx * vx + vy * vy;
+            float t = lenSq > 1e-6f ? Mathf.Clamp01((wx * vx + wy * vy) / lenSq) : 0f;
+            float dx = px - (ax + vx * t);
+            float dy = py - (ay + vy * t);
+            return Mathf.Sqrt(dx * dx + dy * dy);
         }
     }
 }
