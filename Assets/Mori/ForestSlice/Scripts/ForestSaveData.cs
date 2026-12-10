@@ -120,6 +120,12 @@ namespace Mori.ForestSlice
         public int fishManualPityCounter;
         public List<FishCodexSaveEntry> caughtFishEntries = new List<FishCodexSaveEntry>();
 
+        // --- 14. 山林田园：农具等级、奇花异果图鉴与积分里程碑 ---
+        public int farmToolLevel = 1;
+        public int floraCodexClaimedMilestones;
+        public int farmManualPityCounter;
+        public List<FloraCodexSaveEntry> discoveredFloraEntries = new List<FloraCodexSaveEntry>();
+
         /// <summary>将 ForestMap 32×32 开垦状态压成 128B Base64 字符串。</summary>
         public static string EncodeClearedMask(ForestMap map)
         {
@@ -209,6 +215,7 @@ namespace Mori.ForestSlice
         public float duration;
         public bool watered;
         public bool fertilized;
+        public bool pollinated;
     }
 
     [Serializable]
@@ -290,6 +297,14 @@ namespace Mori.ForestSlice
         public string id;
         public int count;
         public int maxWeightKg10; // 精确到 0.1kg 的整数存储，避免浮点序列化精度漂移
+    }
+
+    [Serializable]
+    public sealed class FloraCodexSaveEntry
+    {
+        public string id;
+        public int count;
+        public int maxSize10; // 精确到 0.1 单位的整数存储
     }
 
     public struct OfflineProgressSummary

@@ -350,6 +350,7 @@ namespace Mori.ForestSlice
         public float duration = 7.5f;
         public bool watered;
         public bool fertilized;
+        public bool pollinated;
     }
 
     public enum RanchAnimalKind
@@ -882,7 +883,7 @@ namespace Mori.ForestSlice
         public readonly List<string> CombatSquadIds = new List<string>(); // 最多3人出战（与岗位委任零冲突共享！）
         public readonly List<ResidentDemand> ActiveOrders = new List<ResidentDemand>();
         public readonly List<CaravanOffer> CaravanOffers = new List<CaravanOffer>();
-        public readonly List<FarmPlotSlot> FarmPlots = new List<FarmPlotSlot>(4);
+        public readonly List<FarmPlotSlot> FarmPlots = new List<FarmPlotSlot>(MaxFarmPlots);
         public readonly List<RanchPenSlot> RanchPens = new List<RanchPenSlot>(4);
         public bool AutoReplantFarm = true;
         public bool AutoFeedRanch = true;
@@ -5944,15 +5945,20 @@ namespace Mori.ForestSlice
         void InitFarmAndRanchSlots()
         {
             FarmPlots.Clear();
-            CropSeedKind[] defaults = { CropSeedKind.Veggie, CropSeedKind.Flax, CropSeedKind.Herb, CropSeedKind.Veggie };
-            for (int i = 0; i < 4; i++)
+            CropSeedKind[] defaults =
+            {
+                CropSeedKind.Veggie, CropSeedKind.Flax, CropSeedKind.Herb,
+                CropSeedKind.Veggie, CropSeedKind.Flax, CropSeedKind.Herb,
+                CropSeedKind.Veggie, CropSeedKind.Flax, CropSeedKind.Veggie,
+            };
+            for (int i = 0; i < MaxFarmPlots; i++)
             {
                 FarmPlots.Add(new FarmPlotSlot
                 {
                     index = i,
                     phase = FarmPhase.DryTilled,
-                    seedKind = defaults[i],
-                    lastSeedKind = defaults[i],
+                    seedKind = defaults[i % defaults.Length],
+                    lastSeedKind = defaults[i % defaults.Length],
                 });
             }
 
@@ -5974,9 +5980,9 @@ namespace Mori.ForestSlice
         {
             int lv = GetNodeLevel("farm_a", 0);
             if (lv <= 0) return 0;
-            if (lv == 1) return 2;
-            if (lv == 2) return 3;
-            return 4;
+            if (lv == 1) return 4;
+            if (lv == 2) return 6;
+            return MaxFarmPlots; // Lv.3+ 全开 3×3 = 9 块良田！
         }
 
         public int GetRanchPenCap()
@@ -6144,6 +6150,7 @@ namespace Mori.ForestSlice
             sl.timer = 0f;
             sl.duration = BaseCropDuration(seed);
             sl.fertilized = false;
+            sl.pollinated = false;
             sl.watered = HasAutoIrrigation;
             if (!sl.watered && Get(SurvRes.Water) >= 1)
             {
@@ -6212,75 +6219,13 @@ namespace Mori.ForestSlice
 
         public bool TryHarvestFarmPlot(int plotIdx, out string msg, bool silentToast = false)
         {
+            if (TryHarvestFarmPlotRich(plotIdx, isManual: false, swipeComboCount: 1, out FarmHarvestOutcome o))
+            {
+                msg = o.summaryMsg;
+                return true;
+            }
             msg = null;
-            int cap = GetFarmPlotCap();
-            if (plotIdx < 0 || plotIdx >= cap || plotIdx >= FarmPlots.Count) return false;
-            FarmPlotSlot sl = FarmPlots[plotIdx];
-            if (sl.phase != FarmPhase.Ripe) return false;
-
-            CampNode fn = Find("farm_a");
-            int lv = Mathf.Max(1, fn != null ? fn.level : 1);
-            float mul = (1f + (lv - 1) * 0.22f) * (sl.fertilized ? 1.5f : 1.0f);
-            Vector2 pos = fn != null ? new Vector2(fn.gx, fn.gy) : new Vector2(13.6f, 13.6f);
-
-            switch (sl.seedKind)
-            {
-                case CropSeedKind.Flax:
-                    Add(SurvRes.Cloth, Mathf.RoundToInt(4 * mul), !silentToast);
-                    Add(SurvRes.Veggie, Mathf.RoundToInt(2 * mul), false);
-                    break;
-                case CropSeedKind.Herb:
-                    Add(SurvRes.Herb, Mathf.RoundToInt(4 * mul), !silentToast);
-                    Add(SurvRes.Veggie, Mathf.Max(1, Mathf.RoundToInt(1.5f * mul)), false);
-                    break;
-                case CropSeedKind.Golden:
-                    Add(SurvRes.Veggie, Mathf.RoundToInt(7 * mul), !silentToast);
-                    Add(SurvRes.Herb, Mathf.RoundToInt(5 * mul), !silentToast);
-                    Add(SurvRes.Cloth, Mathf.RoundToInt(4 * mul), false);
-                    Coins += 80;
-                    break;
-                default:
-                    Add(SurvRes.Veggie, Mathf.RoundToInt(5 * mul), !silentToast);
-                    break;
-            }
-
-            // 留种自循环：普通作物 100% 保底返 1 颗同款种，施肥/农牧委任高概率返 2 颗并有概率变异出黄金良种！
-            int returnedSeeds = 0;
-            bool gotMutant = false;
-            if (sl.seedKind != CropSeedKind.Golden)
-            {
-                SurvRes seedRes = SeedResFor(sl.seedKind);
-                float bonusChance = 0.30f + GetPostScoreSum(DelegationPostKind.FarmYield) * 0.008f + (sl.fertilized ? 0.55f : 0f);
-                returnedSeeds = _ecoRng.NextDouble() < bonusChance ? 2 : 1;
-                Add(seedRes, returnedSeeds, false);
-                if (_ecoRng.NextDouble() < (sl.fertilized ? 0.28 : 0.10))
-                {
-                    Add(SurvRes.SeedGolden, 1, !silentToast);
-                    gotMutant = true;
-                }
-            }
-
-            FarmHarvestedTotal++;
-            AddXp(sl.seedKind == CropSeedKind.Golden ? 26 : 14, pos);
-            sl.phase = FarmPhase.DryTilled;
-            sl.timer = 0f;
-            sl.watered = false;
-            sl.fertilized = false;
-
-            // 勾选自动续种且种子充足时，收割瞬间无缝连种！
-            if (AutoReplantFarm && Get(SeedResFor(sl.lastSeedKind)) > 0)
-            {
-                TryPlantFarmPlot(plotIdx, sl.lastSeedKind, allowCoinEmergencyBuy: false, out _);
-            }
-            else
-            {
-                SyncFarmVisualPhase();
-            }
-
-            msg = gotMutant
-                ? $"丰收暴击！额外变异出【变异黄金种×1】！"
-                : $"田垄丰收！返还种子×{Mathf.Max(1, returnedSeeds)}";
-            return true;
+            return false;
         }
 
         public bool HarvestAllRipeFarmPlots(out string msg)

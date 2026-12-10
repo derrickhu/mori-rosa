@@ -1654,24 +1654,8 @@ namespace Mori.ForestSlice
 
         public void OpenFarmDrawer(CropSeedKind? focusSeed = null)
         {
-            CampNode fn = _sim.Find("farm_a");
-            if (fn == null) return;
-            CloseAllModals();
-            if (fn.state != NodeState.Active)
-            {
-                JumpToNodeById(fn.id);
-                return;
-            }
-            if (focusSeed.HasValue) _selectedSeedKind = focusSeed.Value;
-
-            Vector3 iso = ForestSliceView.Iso(fn.gx, fn.gy);
-            _panTarget = new Vector3(iso.x, iso.y - _cam.orthographicSize * 0.36f, -20f);
-            _panChangeOrtho = false;
-            _panning = true;
-
-            _farmDrawer.SetActive(true);
-            RefreshFarmDrawer();
-            ComicModalAnimator.PlayDrawerSlideIn(_farmDrawer, _fmSheetRt, 0f, 440f);
+            // 全新升级：点击农田/任务直达 3×3 实景互动山林田园舞台（支持单指滑扫连播连割 + 奇花图鉴 + 农具强化）
+            EnterFarmGardenMode(focusSeed);
         }
 
         public void OpenRanchDrawer()

@@ -466,6 +466,7 @@ namespace Mori.ForestSlice
             (_audioSettingsModal != null && _audioSettingsModal.activeSelf) ||
             (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf) ||
             _inFishingMode ||
+            _inFarmGardenMode ||
             (_world != null && _world.InWaveDefense) ||
             (_cityArena != null && _cityArena.IsRunning);
 
@@ -505,6 +506,7 @@ namespace Mori.ForestSlice
             BuildWarGarageAndLeaderModal();
             BuildCitySelectAndDriveHud();
             BuildFishingPushInHud();
+            BuildFarmGardenStage();
             BuildComicDialogOverlay();
             BuildItemAndSourcePopups(); // 置于顶层，可直接叠在建造确认卡之上！
             BuildAudioSettingsModal(); // 声音与触感独立设置小窗
@@ -1244,6 +1246,7 @@ namespace Mori.ForestSlice
             CloseHeroAndBagSubPopups();
             CloseOrdersAndCombatSubPopups();
             CloseFishingSubModals();
+            CloseFarmGardenSubModals();
         }
 
         void HandleNodeClicked(CampNode n)
@@ -1865,7 +1868,7 @@ namespace Mori.ForestSlice
             bool hideWorldFx = HasAnyBlockingModalOpen();
             if (_fxOverlayLayer != null && _fxOverlayLayer.gameObject.activeSelf == hideWorldFx)
                 _fxOverlayLayer.gameObject.SetActive(!hideWorldFx);
-            if (_panning && !_inFishingMode && !inArena && (_cityArena == null || !_cityArena.IsRunning))
+            if (_panning && !_inFishingMode && !_inFarmGardenMode && !inArena && (_cityArena == null || !_cityArena.IsRunning))
             {
                 _cam.transform.position = Vector3.Lerp(_cam.transform.position, _panTarget, dt * 7.5f);
                 if (_panChangeOrtho)
@@ -1904,7 +1907,7 @@ namespace Mori.ForestSlice
                 _wasArenaResultShown = false;
                 if (_waveCombatHud != null && _waveCombatHud.activeSelf) _waveCombatHud.SetActive(false);
                 if (_arenaResultModal != null && _arenaResultModal.activeSelf) _arenaResultModal.SetActive(false);
-                if (!_inFishingMode)
+                if (!_inFishingMode && !_inFarmGardenMode)
                 {
                     if (_mainHudLayer != null && !_mainHudLayer.activeSelf) _mainHudLayer.SetActive(true);
                     if (_worldTrackLayer != null && !_worldTrackLayer.activeSelf) _worldTrackLayer.SetActive(true);
@@ -1914,6 +1917,12 @@ namespace Mori.ForestSlice
             if (_inFishingMode)
             {
                 TickFishingMode(dt);
+                TickToastsAndFlyers(dt);
+                return;
+            }
+            if (_inFarmGardenMode)
+            {
+                TickFarmGardenMode(dt);
                 TickToastsAndFlyers(dt);
                 return;
             }

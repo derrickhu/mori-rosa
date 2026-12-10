@@ -116,6 +116,10 @@ namespace Mori.ForestSlice
             FishManualPityCounter = 0;
             CaughtFishRecords.Clear();
             FarmHarvestedTotal = 0;
+            FarmToolLevel = 1;
+            FloraCodexClaimedMilestones = 0;
+            FarmManualPityCounter = 0;
+            DiscoveredFloraRecords.Clear();
             RanchCollectedTotal = 0;
             CompostUsedTotal = 0;
             HeroLevelUpsTotal = 0;
@@ -222,7 +226,24 @@ namespace Mori.ForestSlice
                 fishRodLevel = FishRodLevel,
                 fishCodexClaimedMilestones = FishCodexClaimedMilestones,
                 fishManualPityCounter = FishManualPityCounter,
+
+                farmToolLevel = FarmToolLevel,
+                floraCodexClaimedMilestones = FloraCodexClaimedMilestones,
+                farmManualPityCounter = FarmManualPityCounter,
             };
+
+            foreach (var kv in DiscoveredFloraRecords)
+            {
+                if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null && kv.Value.count > 0)
+                {
+                    d.discoveredFloraEntries.Add(new FloraCodexSaveEntry
+                    {
+                        id = kv.Key,
+                        count = kv.Value.count,
+                        maxSize10 = Mathf.Max(1, Mathf.RoundToInt(kv.Value.maxSizeVal * 10f)),
+                    });
+                }
+            }
 
             foreach (var kv in CaughtFishRecords)
             {
@@ -292,6 +313,7 @@ namespace Mori.ForestSlice
                     duration = f.duration,
                     watered = f.watered,
                     fertilized = f.fertilized,
+                    pollinated = f.pollinated,
                 });
             }
 
@@ -469,6 +491,23 @@ namespace Mori.ForestSlice
                 }
             }
             FarmHarvestedTotal = Mathf.Max(0, d.farmHarvestedTotal);
+            FarmToolLevel = Mathf.Clamp(d.farmToolLevel <= 0 ? 1 : d.farmToolLevel, 1, MaxFarmToolLevel);
+            FloraCodexClaimedMilestones = Mathf.Clamp(d.floraCodexClaimedMilestones, 0, FloraMilestones.Length);
+            FarmManualPityCounter = Mathf.Clamp(d.farmManualPityCounter, 0, FarmManualPityLimit);
+            DiscoveredFloraRecords.Clear();
+            if (d.discoveredFloraEntries != null)
+            {
+                for (int i = 0; i < d.discoveredFloraEntries.Count; i++)
+                {
+                    var fe = d.discoveredFloraEntries[i];
+                    if (fe == null || string.IsNullOrEmpty(fe.id) || fe.count <= 0) continue;
+                    DiscoveredFloraRecords[fe.id] = new FloraRecord
+                    {
+                        count = fe.count,
+                        maxSizeVal = Mathf.Max(0.1f, fe.maxSize10 / 10f),
+                    };
+                }
+            }
             RanchCollectedTotal = Mathf.Max(0, d.ranchCollectedTotal);
             CompostUsedTotal = Mathf.Max(0, d.compostUsedTotal);
             HeroLevelUpsTotal = Mathf.Max(0, d.heroLevelUpsTotal);
@@ -583,6 +622,7 @@ namespace Mori.ForestSlice
                     if (fe.duration > 0.5f) f.duration = fe.duration;
                     f.watered = fe.watered;
                     f.fertilized = fe.fertilized;
+                    f.pollinated = fe.pollinated;
                 }
             }
 
@@ -1010,7 +1050,7 @@ namespace Mori.ForestSlice
                 for (int i = 0; i < FarmPlots.Count; i++)
                 {
                     FarmPlotSlot f = FarmPlots[i];
-                    h = h * 31 + ((int)f.phase * 11 + (int)f.seedKind * 3 + (f.watered ? 1 : 0) + (f.fertilized ? 2 : 0));
+                    h = h * 31 + ((int)f.phase * 11 + (int)f.seedKind * 3 + (f.watered ? 1 : 0) + (f.fertilized ? 2 : 0) + (f.pollinated ? 4 : 0));
                 }
 
                 for (int i = 0; i < RanchPens.Count; i++)
@@ -1050,6 +1090,9 @@ namespace Mori.ForestSlice
                 h = h * 31 + FishRodLevel * 17 + FishCodexClaimedMilestones * 31 + FishManualPityCounter * 7 + CaughtFishRecords.Count * 13;
                 foreach (var kv in CaughtFishRecords)
                     if (kv.Value != null) h = h * 31 + kv.Value.count * 5 + Mathf.RoundToInt(kv.Value.maxWeightKg * 10f);
+                h = h * 31 + FarmToolLevel * 19 + FloraCodexClaimedMilestones * 29 + FarmManualPityCounter * 11 + DiscoveredFloraRecords.Count * 23;
+                foreach (var kv in DiscoveredFloraRecords)
+                    if (kv.Value != null) h = h * 31 + kv.Value.count * 7 + Mathf.RoundToInt(kv.Value.maxSizeVal * 10f);
 
                 return h;
             }

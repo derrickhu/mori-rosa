@@ -163,7 +163,7 @@ namespace Mori.ForestSlice.EditorTools
 
             bool isAnimStrip = key.StartsWith("anim_");
             bool isWwUi = key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_");
-            bool isLargeBg = key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "ww_hero_cabin_bg" || key == "uikit_chalkboard_bg" || key == "city_tactical_map_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag";
+            bool isLargeBg = key.StartsWith("battle_arena_bg") || key == "farm_garden_stage_bg" || key == "city_road_cross_bg" || key == "ww_hero_cabin_bg" || key == "uikit_chalkboard_bg" || key == "city_tactical_map_bg" || key == "uikit_hud_bottom_dock" || key == "uikit_top_cap_aqua" || key == "uikit_header_bag";
             bool useUiMipmaps = key.StartsWith("fullbody_") || key.StartsWith("bust_");
             imp.mipmapEnabled = useUiMipmaps;
             imp.filterMode = useUiMipmaps ? FilterMode.Trilinear : FilterMode.Bilinear;
@@ -205,14 +205,15 @@ namespace Mori.ForestSlice.EditorTools
                 || key.StartsWith("fullbody_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_")
                 || key.StartsWith("city_") || key.StartsWith("bp_") || key == "uikit_chalkboard_bg" || key == "ww_hero_cabin_bg" || key == "uikit_hud_bottom_dock"
                 || key == "uikit_top_cap_aqua" || key == "uikit_header_bag"
-                || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "crisis_horde_bg")
+                || key.StartsWith("battle_arena_bg") || key == "farm_garden_stage_bg" || key == "city_road_cross_bg" || key == "crisis_horde_bg")
                 return false;
 
             if (key.StartsWith("uikit_")) return true;
             if (key.StartsWith("ww_") || key.StartsWith("ico_") || key.StartsWith("dock_")
                 || key.StartsWith("orb_") || key.StartsWith("rec_") || key == "btn_back_red"
                 || key.StartsWith("bust_") || key.StartsWith("mod_") || key.StartsWith("truck_")
-                || key.StartsWith("fish_"))
+                || key.StartsWith("fish_") || key.StartsWith("flora_")
+                || key.StartsWith("farm_plot_") || key.StartsWith("farm_crop_"))
                 return true;
             if (key.StartsWith("vfx_") || key.StartsWith("proj_"))
                 return true;
@@ -233,7 +234,7 @@ namespace Mori.ForestSlice.EditorTools
         static void ApplyWeixinCompression(TextureImporter imp, string key, int maxSize)
         {
             // iOS / Android 微信小游戏 WebGL1 原生硬件支持 ASTC（且 DecompressASTC 桌面兜底开启），彻底解决 iOS 不支持 ETC2 花屏报错！
-            bool highDetail = key == "ground_tile" || key == "water_tile" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key == "trees_atlas" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "city_tactical_map_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("city_crate_") || key.StartsWith("city_prop_") || key.StartsWith("city_decal_") || key.StartsWith("city_poi_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
+            bool highDetail = key == "ground_tile" || key == "water_tile" || key == "city_asphalt_tile" || key == "city_concrete_tile" || key == "trees_atlas" || key == "farm_garden_stage_bg" || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank") || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "city_tactical_map_bg" || key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("city_crate_") || key.StartsWith("city_prop_") || key.StartsWith("city_decal_") || key.StartsWith("city_poi_") || key.Contains("_puppet_atlas") || key.Contains("_8dir_atlas") || key.Contains("_turntable") || key.Contains("_albedo") || key.StartsWith("anim_") || key.StartsWith("fullbody_") || key.StartsWith("bust_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("dock_");
             TextureImporterPlatformSettings ps = imp.GetPlatformTextureSettings("WeixinMiniGame");
             ps.overridden = true;
             ps.maxTextureSize = maxSize;
@@ -246,11 +247,11 @@ namespace Mori.ForestSlice.EditorTools
 
         static Vector2 PivotFor(string key)
         {
-            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("fish_") ||
+            if (key.StartsWith("ww_") || key.StartsWith("uikit_") || key.StartsWith("ui_") || key.StartsWith("ico_") || key.StartsWith("orb_") || key.StartsWith("mod_") || key.StartsWith("truck_") || key.StartsWith("fish_") || key.StartsWith("flora_") ||
                 key.StartsWith("dock_") || key.StartsWith("btn_") ||
                 key.StartsWith("rec_") || key.StartsWith("bust_") || key.StartsWith("fullbody_") || key.StartsWith("fx_") ||
                 key.StartsWith("proj_") || key.StartsWith("loading_") || key.StartsWith("wx_icon_") ||
-                key == "crisis_horde_bg" || key.StartsWith("battle_arena_bg") || key == "city_road_cross_bg" || key == "cargo_stack_unit" || key == "city_gold_airdrop")
+                key == "crisis_horde_bg" || key.StartsWith("battle_arena_bg") || key == "farm_garden_stage_bg" || key == "city_road_cross_bg" || key == "cargo_stack_unit" || key == "city_gold_airdrop")
                 return new Vector2(0.5f, 0.5f);
             if (key.StartsWith("prop_")) return new Vector2(0.5f, 0.12f);
             if (key.StartsWith("farm_") || key.StartsWith("city_") || key.StartsWith("camp_plaza") || key.StartsWith("camp_plank")) return new Vector2(0.5f, 0.5f);
