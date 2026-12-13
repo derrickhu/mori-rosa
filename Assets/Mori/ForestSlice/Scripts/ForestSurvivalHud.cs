@@ -1015,9 +1015,9 @@ namespace Mori.ForestSlice
             _hordeBadgeGo = hordeBg.gameObject;
             _hordeBadgeGo.SetActive(false);
 
-            // --- 左下角清爽深靛漫画任务条（与顶栏同源 2.5px 深墨边，坐落在底栏上方） ---
+            // --- 左下角清爽深靛漫画任务条（与顶栏同源 2.5px 深墨边，稳避底部手绘白纸底栏探出草叶） ---
             _questCardBg = ForestUiWidgets.MakeSlicedImage("FloatingQuestCard", root, ForestComicUiSkin.HudQuestFlat, Color.white,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(44f, 132f + _bottomSafePad), new Vector2(378f, 60f), true);
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(44f, 144f + _bottomSafePad), new Vector2(378f, 60f), true);
             var qBtn = _questCardBg.gameObject.AddComponent<Button>();
             qBtn.targetGraphic = _questCardBg;
             qBtn.onClick.AddListener(OnQuestCardClicked);
@@ -1043,25 +1043,27 @@ namespace Mori.ForestSlice
             _questTitleTxt.fontSizeMin = 16;
             _questTitleTxt.fontSizeMax = 21;
 
-            // --- 底部高分层深靛漫画通栏 Dock（与绿草/河流清晰分离，6 枚亮色简洁图标破框呼吸 + 底部纯白字零重叠！） ---
+            // --- 底部手绘白纸漫画通栏 Dock（保留手绘波浪墨线与左右丛林芽叶温度 + 新版 6 枚简洁粗墨图标破框呼吸 + 底部深墨字零重叠！） ---
             if (_bottomSafePad > 0.5f)
             {
                 RectTransform safeBaseRt = ForestUiWidgets.MakeRect("BottomSafeBase", root,
                     new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, _bottomSafePad + 4f));
                 Image safeBaseImg = safeBaseRt.gameObject.AddComponent<Image>();
-                safeBaseImg.color = new Color32(18, 26, 50, 255);
+                safeBaseImg.color = new Color32(214, 223, 244, 255);
                 safeBaseImg.raycastTarget = true;
             }
+            // 1500x280 手绘白纸底栏在 750 宽画布下 1:1 等比高 140px（纸面 0..96px，波浪手绘墨线在 y=96px，两侧芽叶探出 96..136px）
             RectTransform dockRt = ForestUiWidgets.MakeRect("BottomComicDock", root,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, _bottomSafePad), new Vector2(0f, 112f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, _bottomSafePad), new Vector2(0f, 140f));
             Image dockShelf = dockRt.gameObject.AddComponent<Image>();
             dockShelf.sprite = ForestComicUiSkin.HudBottomDockBar;
-            dockShelf.type = Image.Type.Sliced;
+            dockShelf.type = Image.Type.Simple;
+            dockShelf.preserveAspect = false;
             dockShelf.raycastTarget = false;
 
-            // 底层点击吸收条（覆盖整条 112px 深靛底栏）
+            // 底层点击吸收条（仅覆盖 0..96px 纸面高度，防止透明芽叶区吞掉场景下方点击）
             RectTransform dockBlockRt = ForestUiWidgets.MakeRect("DockHitGuard", dockRt,
-                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 112f));
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 96f));
             Image dockBlockImg = dockBlockRt.gameObject.AddComponent<Image>();
             dockBlockImg.color = new Color(1f, 1f, 1f, 0.002f);
             dockBlockImg.raycastTarget = true;
@@ -1075,7 +1077,7 @@ namespace Mori.ForestSlice
                 bool isEndCap = (i == 0 || i == 5);
                 float slotW = 125f; // 6 x 125 = 750
                 float x = -312.5f + i * slotW;
-                float slotH = 124f;
+                float slotH = 132f;
 
                 RectTransform slotRt = ForestUiWidgets.MakeRect("DockTab_" + i, dockRt,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(x, 0f), new Vector2(slotW, slotH));
@@ -1088,21 +1090,22 @@ namespace Mori.ForestSlice
                 ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
                 _dockBtns[i] = btn;
 
-                // 图文严格分层：图标居中位于 y=72 (底边 y=33..36)，底部标签稳占 y=4..28，绝不压图！
-                float icoSize = isEndCap ? 78f : 72f;
-                float icoCenterY = isEndCap ? 74f : 71f;
+                // 图标自然破出 y=96 手绘波浪墨线，底边稳居 y=35..36，与下方 y=6..30 深墨文字严格零碰撞！
+                float icoSize = isEndCap ? 82f : 76f;
+                float icoCenterY = isEndCap ? 77f : 74f;
                 Sprite dockSp = ForestComicUiSkin.GetUiArt(dockIcons[i], ForestComicUiSkin.GetArt(dockFallbacks[i], ForestComicUiSkin.RedDotBadge));
                 ForestUiWidgets.MakeIcon("Art", slotRt, dockSp, new Vector2(0f, icoCenterY - slotH * 0.5f), new Vector2(icoSize, icoSize));
 
-                TextMeshProUGUI tabLbl = ForestUiWidgets.MakeText("Name", slotRt, dockNames[i], 19, Color.white, TextAnchor.MiddleCenter,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(-4f, 26f), outline: true);
+                // 浅白漫画纸面上采用利落深靛黑字（#1C243C，>12:1 对比度，零脏描边糊字）
+                TextMeshProUGUI tabLbl = ForestUiWidgets.MakeText("Name", slotRt, dockNames[i], 20, new Color32(28, 36, 60, 255), TextAnchor.MiddleCenter,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 6f), new Vector2(-4f, 26f), outline: false);
                 tabLbl.enableWordWrapping = false;
 
-                Image lk = ForestUiWidgets.MakeIcon("Lock", slotRt, ForestComicUiSkin.GetArt("ico_lock"), new Vector2(0f, -20f), new Vector2(28f, 28f));
+                Image lk = ForestUiWidgets.MakeIcon("Lock", slotRt, ForestComicUiSkin.GetArt("ico_lock"), new Vector2(0f, -18f), new Vector2(28f, 28f));
                 _dockLocks[i] = lk;
 
                 Image dot = ForestUiWidgets.MakeIcon("RedDot", slotRt, ForestComicUiSkin.HudBangDiamond,
-                    new Vector2(isEndCap ? 32f : 28f, isEndCap ? 40f : 36f), new Vector2(22f, 22f));
+                    new Vector2(isEndCap ? 34f : 30f, isEndCap ? 40f : 36f), new Vector2(22f, 22f));
                 _dockRedDots[i] = dot.gameObject;
             }
         }

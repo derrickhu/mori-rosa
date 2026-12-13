@@ -426,7 +426,7 @@ namespace Mori.ForestSlice
             HudRewardTagFlat = MakeFlatRoundedBox(64, 32, radius: 8f, outlineW: 2.0f,
                 topCol: new Color32(255, 196, 62, 255), botCol: new Color32(246, 156, 26, 255),
                 outlineCol: new Color32(26, 34, 56, 255), border: 12);
-            HudBottomDockBar = MakeFlatBottomDockStrip(64, 112);
+            HudBottomDockBar = LoadUiKitOr("uikit_hud_bottom_dock", () => MakeFlatBottomDockStrip(64, 96));
 
             // 6. 水世界商业级立体漫画果冻按钮（优先加载手绘 uikit_btn_*）
             BtnBlue = LoadUiKitOr("uikit_btn_blue", () => MakeJellyButton(80, 15f, new Color32(86, 154, 255, 255), new Color32(52, 116, 240, 255), new Color32(28, 72, 168, 255)));
