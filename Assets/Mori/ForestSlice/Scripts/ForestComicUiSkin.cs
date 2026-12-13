@@ -44,8 +44,9 @@ namespace Mori.ForestSlice
         public static Sprite SpeechBubble { get; private set; }     // 头顶冷白底深墨边漫画需求/台词气泡
         public static Sprite HarvestPinGold { get; private set; }   // 水世界级高光泽明黄水滴收获定位针
 
-        // 水世界级主界面手绘漫画轻盈 HUD 原语（手绘有机墨线 + 无框清透半透底条，与场景画风完全统一）
-        public static Sprite HudGlassStrip { get; private set; }    // 无框半透深蓝灰条（货币/人口/士气/仓库）
+        // 水世界级主界面手绘漫画轻盈 HUD 原语（手绘有机墨线 + 清晰分层深靛胶囊/底栏，与场景草木明确分离）
+        public static Sprite HudGlassStrip { get; private set; }    // 清晰漫画描边深靛胶囊（货币/人口/士气/仓库，与草地明确分层）
+        public static Sprite HudRightLabelPill { get; private set; } // 右侧功能图标底部清晰深靛标签胶囊（木栈道上文字依然清晰）
         public static Sprite HudAvatarFlat { get; private set; }    // 手绘美漫墨线方头像框（贴合人像零厚蓝边）
         public static Sprite HudXpTrackFlat { get; private set; }   // 手绘深皇家靛蓝漫画经验槽底轨
         public static Sprite HudXpFillFlat { get; private set; }    // 手绘亮暖橙双色漫画经验填充
@@ -398,32 +399,34 @@ namespace Mori.ForestSlice
             SpeechBubble = MakeSpeechBubbleTex(96, 68);
             HarvestPinGold = MakeTeardropPinTex(128, 156);
 
-            // 5b. 水世界级主界面手绘漫画轻盈 HUD 原语（手绘有机墨线底栏/头像框/星标/红菱叹号 + 无框极淡半透底条）
-            HudGlassStrip = MakeFlatRoundedBox(64, 40, radius: 7f, outlineW: 0f,
-                topCol: new Color32(14, 26, 50, 134), botCol: new Color32(12, 22, 44, 144),
-                outlineCol: new Color32(0, 0, 0, 0), border: 12);
+            // 5b. 清晰分层美漫主界面 HUD 原语（深靛 93% 实底 + 2.5px 粗黑漫画描边 + 顶部细高光，与亮绿草坪/木栈道明确分离）
+            HudGlassStrip = MakeComicHudPill(64, 40, radius: 10f, outlineW: 2.5f,
+                topCol: new Color32(34, 46, 82, 238), botCol: new Color32(21, 30, 56, 245),
+                hiCol: new Color32(78, 102, 158, 185), outlineCol: new Color32(14, 18, 34, 255), border: 14);
+            HudRightLabelPill = MakeComicHudPill(64, 26, radius: 9f, outlineW: 2.0f,
+                topCol: new Color32(28, 38, 68, 236), botCol: new Color32(18, 25, 48, 244),
+                hiCol: new Color32(72, 94, 146, 150), outlineCol: new Color32(12, 16, 30, 255), border: 11);
             HudAvatarFlat = LoadUiKitOr("uikit_hud_avatar_frame", () => MakeFlatRoundedBox(96, 96, radius: 6f, outlineW: 3.4f,
                 topCol: new Color32(0, 0, 0, 0), botCol: new Color32(0, 0, 0, 0),
                 outlineCol: new Color32(20, 26, 52, 255), border: 18));
-            HudXpTrackFlat = LoadUiKitOr("uikit_hud_xp_track", () => MakeFlatRoundedBox(64, 32, radius: 8f, outlineW: 2.4f,
-                topCol: new Color32(18, 26, 108, 240), botCol: new Color32(24, 36, 132, 246),
-                outlineCol: new Color32(18, 22, 54, 255), border: 12));
+            HudXpTrackFlat = MakeComicHudPill(64, 34, radius: 10f, outlineW: 2.5f,
+                topCol: new Color32(26, 38, 92, 244), botCol: new Color32(18, 28, 72, 250),
+                hiCol: new Color32(74, 98, 168, 160), outlineCol: new Color32(14, 18, 36, 255), border: 12);
             HudXpFillFlat = LoadUiKitOr("uikit_hud_xp_fill", () => MakeFlatTwoToneBar(64, 24, radius: 6f,
-                topCol: new Color32(255, 178, 52, 255), botCol: new Color32(242, 108, 22, 255)));
+                topCol: new Color32(255, 194, 58, 255), botCol: new Color32(242, 128, 24, 255)));
             HudXpStar = LoadUiKitOr("uikit_hud_xp_star", () => GetUiArt("ww_xp_star", RedDotBadge));
             HudBangDiamond = LoadUiKitOr("uikit_hud_bang_diamond", () => MakeAlertRedDot(48));
-            HudFloatHalo = MakeSoftCircleHalo(96, new Color32(14, 26, 46, 68));
-            HudQuestFlat = MakeFlatRoundedBox(72, 64, radius: 10f, outlineW: 0f,
-                topCol: new Color32(15, 31, 58, 156), botCol: new Color32(13, 26, 50, 166),
-                outlineCol: new Color32(0, 0, 0, 0), border: 14);
-            // 完成态严禁变沉重绿盒！保持同款清爽无框淡蓝底，由大号写字板红菱「!」+ 绿勾 + 金字「领奖」醒目提示
-            HudQuestFlatDone = MakeFlatRoundedBox(72, 64, radius: 10f, outlineW: 0f,
-                topCol: new Color32(20, 38, 70, 166), botCol: new Color32(16, 31, 60, 174),
-                outlineCol: new Color32(0, 0, 0, 0), border: 14);
+            HudFloatHalo = MakeSoftCircleHalo(96, new Color32(14, 26, 46, 0));
+            HudQuestFlat = MakeComicHudPill(72, 64, radius: 12f, outlineW: 2.5f,
+                topCol: new Color32(30, 42, 76, 232), botCol: new Color32(20, 30, 56, 240),
+                hiCol: new Color32(74, 98, 152, 145), outlineCol: new Color32(14, 18, 34, 255), border: 15);
+            HudQuestFlatDone = MakeComicHudPill(72, 64, radius: 12f, outlineW: 2.5f,
+                topCol: new Color32(36, 56, 98, 238), botCol: new Color32(24, 40, 74, 246),
+                hiCol: new Color32(110, 156, 224, 170), outlineCol: new Color32(14, 18, 34, 255), border: 15);
             HudRewardTagFlat = MakeFlatRoundedBox(64, 32, radius: 8f, outlineW: 2.0f,
                 topCol: new Color32(255, 196, 62, 255), botCol: new Color32(246, 156, 26, 255),
                 outlineCol: new Color32(26, 34, 56, 255), border: 12);
-            HudBottomDockBar = LoadUiKitOr("uikit_hud_bottom_dock", () => MakeFlatBottomDockStrip(64, 96));
+            HudBottomDockBar = MakeFlatBottomDockStrip(64, 112);
 
             // 6. 水世界商业级立体漫画果冻按钮（优先加载手绘 uikit_btn_*）
             BtnBlue = LoadUiKitOr("uikit_btn_blue", () => MakeJellyButton(80, 15f, new Color32(86, 154, 255, 255), new Color32(52, 116, 240, 255), new Color32(28, 72, 168, 255)));
@@ -1958,7 +1961,43 @@ namespace Mori.ForestSlice
             return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
         }
 
-        /// <summary>水世界同款通栏浅灰蓝扁平底栏：轻盈浅纸感冷灰白 + 顶部 3px 爽利深靛漫画线 + 2px 浅白高光线，零厚重铁板感！</summary>
+        /// <summary>高分层漫画墨边 HUD 胶囊（深靛实底 + 顶部细微内亮边 + 统一 2.5px 深墨外轮廓，彻底隔绝底层草木噪点）。</summary>
+        static Sprite MakeComicHudPill(int w, int h, float radius, float outlineW, Color32 topCol, Color32 botCol, Color32 hiCol, Color32 outlineCol, int border)
+        {
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            var px = new Color32[w * h];
+            Vector2 half = new Vector2(w * 0.5f, h * 0.5f);
+            Vector2 box = half - new Vector2(1f, 1f);
+            Color cTop = topCol, cBot = botCol, cHi = hiCol, cOut = outlineCol;
+            for (int y = 0; y < h; y++)
+            {
+                float ty = y / Mathf.Max(1f, h - 1f);
+                Color fill = Color.Lerp(cBot, cTop, ty);
+                float distFromTop = (h - 1) - y;
+                bool isTopBevel = distFromTop >= outlineW && distFromTop < outlineW + 2.0f;
+                for (int x = 0; x < w; x++)
+                {
+                    Vector2 p = new Vector2(x + 0.5f, y + 0.5f) - half;
+                    float d = SdfRoundBox(p, box, radius);
+                    float a = Mathf.Clamp01(0.6f - d);
+                    if (a <= 0f) { px[y * w + x] = new Color32(0, 0, 0, 0); continue; }
+                    float inner = outlineW > 0.05f ? Mathf.Clamp01(-d - outlineW + 0.6f) : 1f;
+                    Color body = isTopBevel ? Color.Lerp(fill, new Color(cHi.r, cHi.g, cHi.b, fill.a), cHi.a * 0.55f) : fill;
+                    Color c = Color.Lerp(cOut, body, inner);
+                    c.a *= a;
+                    px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(border, border, border, border));
+        }
+
+        /// <summary>清晰高分层深靛漫画底栏：深海军蓝底托亮彩色图标与纯白字 + 顶部 3.5px 粗黑漫画墨线 + 2.5px 冰蓝折光亮棱，彻底与绿草/河流场景分离！</summary>
         static Sprite MakeFlatBottomDockStrip(int w, int h)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
@@ -1967,21 +2006,24 @@ namespace Mori.ForestSlice
                 filterMode = FilterMode.Bilinear,
             };
             var px = new Color32[w * h];
-            Color cInk = new Color32(28, 38, 66, 255);
-            Color cHi  = new Color32(246, 249, 255, 255);
-            Color cTop = new Color32(226, 232, 244, 248);
-            Color cBot = new Color32(196, 206, 224, 252);
+            Color cInk = new Color32(15, 20, 38, 255);
+            Color cHi  = new Color32(82, 108, 168, 255);
+            Color cTop = new Color32(38, 52, 92, 255);
+            Color cBot = new Color32(24, 34, 64, 255);
+            Color cFloor = new Color32(18, 26, 50, 255);
             for (int y = 0; y < h; y++)
             {
                 float fromTop = (h - 1) - y;
                 Color row;
-                if (fromTop < 3f)
+                if (fromTop < 3.5f)
                     row = cInk;
-                else if (fromTop < 5f)
+                else if (fromTop < 6.0f)
                     row = cHi;
+                else if (y < 6)
+                    row = cFloor;
                 else
                 {
-                    float t = Mathf.Clamp01((fromTop - 5f) / Mathf.Max(1f, h - 6f));
+                    float t = Mathf.Clamp01((fromTop - 6f) / Mathf.Max(1f, h - 12f));
                     row = Color.Lerp(cTop, cBot, t);
                 }
                 Color32 c32 = row;

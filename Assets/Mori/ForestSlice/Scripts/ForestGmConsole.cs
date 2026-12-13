@@ -358,12 +358,13 @@ namespace Mori.ForestSlice
 
         void BuildFloatingEntryButton()
         {
-            float capsulePad = ForestUiSafeArea.GetCapsuleClearTopPad(_canvasRt);
-            Vector2 entryPos = new Vector2(-18f, -(capsulePad + 472f));
+            float topPad = ForestUiSafeArea.GetTopSafePad(_canvasRt);
+            // 紧贴左上角状态条右侧（士气 + 仓库 + 醒目橙红 GM 钮），高对比不融进蓝帐篷，非授权玩家完全不渲染
+            Vector2 entryPos = new Vector2(292f, -(104f + topPad));
             Image pill = ForestUiWidgets.MakeSlicedImage(
-                "BtnGmEntry", _canvasRt, ForestComicUiSkin.SlimDarkPill, new Color(1f, 0.97f, 0.90f, 0.94f),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                entryPos, new Vector2(114f, 42f), true);
+                "BtnGmEntry", _canvasRt, ForestComicUiSkin.BtnOrange, Color.white,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                entryPos, new Vector2(80f, 30f), true);
 
             _entryBtnGo = pill.gameObject;
 
@@ -372,11 +373,9 @@ namespace Mori.ForestSlice
             btn.onClick.AddListener(OpenPanel);
             ForestUiWidgets.AttachButtonFeedback(btn, GameSfx.UiClick, true);
 
-            Sprite badgeSp = ForestComicUiSkin.GetArt("ico_hammer", ForestComicUiSkin.GetArt("ico_xp_star", ForestComicUiSkin.RedDotBadge));
-            ForestUiWidgets.MakeIcon("Ico", pill.transform, badgeSp, new Vector2(-34f, 0f), new Vector2(24f, 24f));
-            ForestUiWidgets.MakeText("Lbl", pill.transform, "GM", 20, ForestUiWidgets.WarmGold,
+            ForestUiWidgets.MakeText("Lbl", pill.transform, "★ GM", 17, Color.white,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-                new Vector2(14f, 0f), Vector2.zero, outline: true);
+                new Vector2(0f, 0f), Vector2.zero, outline: true);
             if (!IsGmAllowed)
                 _entryBtnGo.SetActive(false);
         }

@@ -107,14 +107,17 @@ namespace Mori.ForestSlice
                 btnF.onClick.AddListener(OpenAudioSettingsModal);
                 ForestUiWidgets.AttachButtonFeedback(btnF, GameSfx.UiClick, true);
 
-                ForestUiWidgets.MakeIcon("Halo", rt, ForestComicUiSkin.HudFloatHalo, new Vector2(0f, 10f), new Vector2(62f, 62f));
-                Image spkF = ForestUiWidgets.MakeIcon("SpkIco", rt, GetSpeakerSprite(ForestAudioManager.IsMuted),
-                    new Vector2(0f, 10f), new Vector2(44f, 44f));
+                Sprite gearSp = ForestComicUiSkin.GetUiArt("ww_hud_settings", GetSpeakerSprite(ForestAudioManager.IsMuted));
+                Image spkF = ForestUiWidgets.MakeIcon("SpkIco", rt, gearSp, new Vector2(0f, 11f), new Vector2(58f, 58f));
+                spkF.color = ForestAudioManager.IsMuted ? new Color32(182, 194, 214, 255) : Color.white;
                 _audioSpeakerBadges.Add(spkF);
 
-                TextMeshProUGUI subF = ForestUiWidgets.MakeText("SpkSub", rt, ForestAudioManager.IsMuted ? "已静音" : "设置",
-                    16, Color.white, TextAnchor.LowerCenter,
-                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(-4f, 0f), outline: true);
+                Image lblPill = ForestUiWidgets.MakeSlicedImage("SpkLblPill", rt, ForestComicUiSkin.HudRightLabelPill, Color.white,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, 0f), new Vector2(76f, 22f), false);
+                TextMeshProUGUI subF = ForestUiWidgets.MakeText("SpkSub", lblPill.transform, ForestAudioManager.IsMuted ? "已静音" : "设置",
+                    14, Color.white, TextAnchor.MiddleCenter,
+                    Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f), new Vector2(-8f, 0f), outline: false);
                 subF.enableWordWrapping = false;
                 _audioSpeakerSubTxts.Add(subF);
                 return rt;
@@ -399,10 +402,16 @@ namespace Mori.ForestSlice
             if (_asVersionFooterTxt != null)
                 _asVersionFooterTxt.text = AppVersionInfo.FormatFooter("末日囤货狂", MoriPublishBridge.PlayerCode);
 
-            Sprite badgeSp = GetSpeakerSprite(allMuted);
+            Sprite speakerSp = GetSpeakerSprite(allMuted);
+            Sprite gearSp = ForestComicUiSkin.GetUiArt("ww_hud_settings", null);
             for (int i = 0; i < _audioSpeakerBadges.Count; i++)
             {
-                if (_audioSpeakerBadges[i] != null) _audioSpeakerBadges[i].sprite = badgeSp;
+                bool isMainSettingsIcon = i < _audioSpeakerSubTxts.Count && _audioSpeakerSubTxts[i] != null && gearSp != null;
+                if (_audioSpeakerBadges[i] != null)
+                {
+                    _audioSpeakerBadges[i].sprite = isMainSettingsIcon ? gearSp : speakerSp;
+                    _audioSpeakerBadges[i].color = isMainSettingsIcon && allMuted ? new Color32(182, 194, 214, 255) : Color.white;
+                }
                 if (i < _audioSpeakerSubTxts.Count && _audioSpeakerSubTxts[i] != null)
                     _audioSpeakerSubTxts[i].text = allMuted ? "已静音" : "设置";
             }
