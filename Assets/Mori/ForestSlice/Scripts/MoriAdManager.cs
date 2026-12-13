@@ -27,7 +27,7 @@ namespace Mori.ForestSlice
     public static class MoriAdManager
     {
         // 微信后台开通流量主后直接在此填入真实 adUnitId（留空时体验版走内部安全模拟发放并记录观影计数）
-        public static string DefaultRewardedAdUnitId = "";
+        public static string DefaultRewardedAdUnitId = "adunit-eea6ec8cfcb7d0e0";
 
         public static void ShowRewarded(
             ForestSurvivalSim sim,
