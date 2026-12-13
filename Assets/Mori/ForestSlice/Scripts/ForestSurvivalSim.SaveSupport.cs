@@ -374,6 +374,7 @@ namespace Mori.ForestSlice
                     siteSalvageCleared = n.siteSalvageCleared,
                     storedRes = (int)n.storedRes,
                     storedAmount = n.storedAmount,
+                    storedAmount2 = n.storedAmount2,
                     prodTimer = n.prodTimer,
                     isUpgradingExisting = n.isUpgradingExisting,
                     buildTimer = n.buildTimer,
@@ -392,6 +393,11 @@ namespace Mori.ForestSlice
                             duration = qi.duration,
                         });
                     }
+                }
+                for (int ro = 0; ro < n.readyOutputs.Count; ro++)
+                {
+                    if (n.readyOutputs[ro].amount > 0)
+                        ne.readyOutputs.Add(new ResSaveEntry { id = (int)n.readyOutputs[ro].res, count = n.readyOutputs[ro].amount });
                 }
                 d.nodes.Add(ne);
             }
@@ -678,6 +684,7 @@ namespace Mori.ForestSlice
                     if (Enum.IsDefined(typeof(SurvRes), ne.storedRes))
                         n.storedRes = (SurvRes)ne.storedRes;
                     n.storedAmount = Mathf.Clamp(ne.storedAmount, 0, n.maxStored);
+                    n.storedAmount2 = Mathf.Clamp(ne.storedAmount2, 0, n.maxStored);
                     n.prodTimer = Mathf.Max(0f, ne.prodTimer);
                     n.isUpgradingExisting = ne.isUpgradingExisting;
                     n.buildTimer = Mathf.Max(0f, ne.buildTimer);
@@ -699,6 +706,16 @@ namespace Mori.ForestSlice
                                 timer = Mathf.Max(0f, qe.timer),
                                 duration = qe.duration > 0.1f ? qe.duration : rec.duration,
                             });
+                        }
+                    }
+                    n.readyOutputs.Clear();
+                    if (ne.readyOutputs != null)
+                    {
+                        for (int ro = 0; ro < ne.readyOutputs.Count; ro++)
+                        {
+                            var re = ne.readyOutputs[ro];
+                            if (re != null && re.count > 0 && Enum.IsDefined(typeof(SurvRes), re.id))
+                                AddWorkshopReadyOutput(n, (SurvRes)re.id, re.count);
                         }
                     }
                 }
@@ -1125,6 +1142,8 @@ namespace Mori.ForestSlice
                             outPer += 1;
                         n.storedRes = n.prodOutRes;
                         n.storedAmount = Mathf.Min(n.maxStored, n.storedAmount + cycles * outPer);
+                        if (n.prodOutCount2 > 0)
+                            n.storedAmount2 = Mathf.Min(n.maxStored, n.storedAmount2 + cycles * n.prodOutCount2);
                     }
                 }
             }
@@ -1134,11 +1153,11 @@ namespace Mori.ForestSlice
 
         void DeliverRecipeOutputOffline(CampNode workshop, WorkshopRecipe r)
         {
-            if (r == null) return;
-            Add(r.outRes, r.outAmt, notifyToast: false);
+            if (workshop == null || r == null) return;
+            AddWorkshopReadyOutput(workshop, r.outRes, r.outAmt);
             if (r.bonusRation > 0)
             {
-                Add(SurvRes.Ration, r.bonusRation, notifyToast: false);
+                AddWorkshopReadyOutput(workshop, SurvRes.Ration, r.bonusRation);
                 RationsCookedTotal += r.bonusRation;
             }
             if (r.outRes == SurvRes.Plank) PlanksCraftedTotal += r.outAmt;
@@ -1150,7 +1169,7 @@ namespace Mori.ForestSlice
             if (r.outRes == SurvRes.FurCoat) FurCoatsCraftedTotal += r.outAmt;
             if (r.outRes == SurvRes.PlateArmor) PlateArmorsCraftedTotal += r.outAmt;
             DailyCraftsDone++;
-            AddXp(10 + r.unlockBuildingLv * 4, new Vector2(workshop.gx, workshop.gy));
+            workshop.readyXpPending += 10 + r.unlockBuildingLv * 4;
         }
 
         /// <summary>零分配快速哈希，用于自动捕获所有游戏状态变化并触发防抖存档。</summary>
@@ -1199,7 +1218,7 @@ namespace Mori.ForestSlice
                 for (int i = 0; i < Nodes.Count; i++)
                 {
                     CampNode n = Nodes[i];
-                    h = h * 31 + ((int)n.state * 17 + n.level * 5 + n.storedAmount + n.queue.Count * 29 + (n.siteUncovered ? 7 : 0) + (n.siteSalvageCleared ? 13 : 0));
+                    h = h * 31 + ((int)n.state * 17 + n.level * 5 + n.storedAmount + n.storedAmount2 * 3 + n.TotalReadyOutputCount * 11 + n.queue.Count * 29 + (n.siteUncovered ? 7 : 0) + (n.siteSalvageCleared ? 13 : 0));
                 }
 
                 for (int i = 0; i < FarmPlots.Count; i++)

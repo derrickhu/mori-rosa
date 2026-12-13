@@ -647,13 +647,28 @@ namespace Mori.ForestSlice
 
         public SurvRes storedRes;
         public int storedAmount;
-        public int maxStored = 16;
+        public int storedAmount2;
+        public int maxStored = 30;
+        public int readyXpPending;
 
         public bool isUpgradingExisting;
         public float buildTimer;
         public float buildDuration = 3.5f;
 
         public readonly List<QueueItem> queue = new List<QueueItem>();
+        public readonly List<CostPair> readyOutputs = new List<CostPair>();
+
+        public int TotalReadyOutputCount
+        {
+            get
+            {
+                int sum = 0;
+                for (int i = 0; i < readyOutputs.Count; i++) sum += readyOutputs[i].amount;
+                return sum;
+            }
+        }
+
+        public int TotalPendingHarvestCount => storedAmount + storedAmount2 + TotalReadyOutputCount;
 
         public FarmPhase farmPhase;
         public float farmTimer;
@@ -958,9 +973,17 @@ namespace Mori.ForestSlice
         float _patrolScrapTimer;
         readonly HashSet<string> _storyFlags = new HashSet<string>();
 
+        public struct HarvestBurstEntry
+        {
+            public SurvRes res;
+            public int amount;
+        }
+
         public event Action<string, Vector2> OnWorldToast;
         public event Action<SurvRes, int> OnResourceGained;
         public event Action<int, Vector2> OnXpBurst;
+        public event Action<Vector2, List<HarvestBurstEntry>> OnManualHarvestCollected;
+        public event Action<string> OnStorageFullHint;
         public event Action<int, string[]> OnCampLevelUp;
         public event Action<CampNode> OnNodeVisualChanged;
         public event Action<CampNode> OnNodeForestUncovered;
@@ -1428,13 +1451,16 @@ namespace Mori.ForestSlice
             return Mathf.RoundToInt(720f * Mathf.Pow(1.158f, level - 5) / 10f) * 10;
         }
 
-        public void AddXp(int amount) => AddXp(amount, new Vector2(16.0f, 19.5f));
+        public void AddXp(int amount) => AddXp(amount, new Vector2(16.0f, 19.5f), false);
 
-        public void AddXp(int amount, Vector2 worldGrid)
+        public void AddXp(int amount, Vector2 worldGrid) => AddXp(amount, worldGrid, false);
+
+        public void AddXp(int amount, Vector2 worldGrid, bool silentFly)
         {
             if (amount <= 0) return;
             CampXp += amount;
-            OnXpBurst?.Invoke(amount, worldGrid);
+            if (!silentFly)
+                OnXpBurst?.Invoke(amount, worldGrid);
 
             while (CampLevel < MaxCampLevel && CampXp >= GetXpNeed(CampLevel))
             {
@@ -1659,11 +1685,7 @@ namespace Mori.ForestSlice
             {
                 int cap = StorageCap;
                 if (next > cap)
-                {
                     next = cap;
-                    if (cur >= cap)
-                        OnWorldToast?.Invoke($"【{ResName(r)}】已达仓库上限({cap})！请升级物资仓库！", new Vector2(19.4f, 19.2f));
-                }
             }
             _res[r] = next;
             if (delta > 0 && notifyToast && next > cur)
@@ -5054,7 +5076,7 @@ namespace Mori.ForestSlice
                 revealChunkX = 7, revealChunkY = 4, buildDuration = 3.5f,
                 buildCoinCost = 60, buildReqPop = 4,
                 buildCosts = new[] { new CostPair(SurvRes.Wood, 10), new CostPair(SurvRes.Plank, 4) },
-                prodInterval = 6.0f, prodOutRes = SurvRes.Water, prodOutCount = 3, maxStored = 12,
+                prodInterval = 6.0f, prodOutRes = SurvRes.Water, prodOutCount = 3, maxStored = 24,
                 requiresSiteSalvage = true, siteUncovered = false, siteSalvageCleared = false,
                 compassDir = "东南", salvageLabel = "古井散落石料", salvageBonusRes = SurvRes.Plank, salvageBonusAmt = 3,
             });
@@ -5112,7 +5134,7 @@ namespace Mori.ForestSlice
                 revealChunkX = 4, revealChunkY = 1, buildDuration = 3.5f,
                 buildCoinCost = 180, buildReqPop = 6,
                 buildCosts = new[] { new CostPair(SurvRes.Plank, 6), new CostPair(SurvRes.Nails, 2) },
-                prodInterval = 7.5f, prodOutRes = SurvRes.Fish, prodOutCount = 2, maxStored = 12,
+                prodInterval = 7.5f, prodOutRes = SurvRes.Fish, prodOutCount = 2, maxStored = 20,
                 requiresSiteSalvage = true, siteUncovered = false, siteSalvageCleared = false,
                 compassDir = "南岸", salvageLabel = "溪岸旧渔具箱", salvageBonusRes = SurvRes.Wood, salvageBonusAmt = 6,
             });
@@ -5141,7 +5163,7 @@ namespace Mori.ForestSlice
                 revealChunkX = 4, revealChunkY = 8, buildDuration = 4.0f,
                 buildCoinCost = 380, buildReqPop = 9,
                 buildCosts = new[] { new CostPair(SurvRes.Plank, 10), new CostPair(SurvRes.Nails, 4) },
-                prodInterval = 9.0f, prodOutRes = SurvRes.Meat, prodOutCount = 2, prodOutRes2 = SurvRes.Pelt, prodOutCount2 = 2, maxStored = 14,
+                prodInterval = 9.0f, prodOutRes = SurvRes.Meat, prodOutCount = 2, prodOutRes2 = SurvRes.Pelt, prodOutCount2 = 2, maxStored = 24,
                 requiresSiteSalvage = true, siteUncovered = false, siteSalvageCleared = false,
                 compassDir = "北侧林岭", salvageLabel = "猎人遗落兽夹箭袋", salvageBonusRes = SurvRes.Pelt, salvageBonusAmt = 3,
             });
@@ -5856,19 +5878,19 @@ namespace Mori.ForestSlice
                 else if (n.kind == NodeKind.RelicWell)
                 {
                     n.prodOutCount = 3 + n.level * 2;
-                    n.maxStored = 10 + n.level * 8;
+                    n.maxStored = 16 + n.level * 12;
                 }
                 else if (n.kind == NodeKind.RiverDock)
                 {
                     n.prodOutCount = 4;
-                    n.maxStored = 20;
+                    n.maxStored = 28;
                     n.activeTitle = "深水渔栈码头";
                 }
                 else if (n.kind == NodeKind.Watchtower)
                 {
                     n.prodOutCount = 4;
                     n.prodOutCount2 = 3;
-                    n.maxStored = 24;
+                    n.maxStored = 36;
                     n.activeTitle = "包铁狙击哨塔";
                 }
                 else if (n.kind == NodeKind.Barricade)
@@ -5976,12 +5998,85 @@ namespace Mori.ForestSlice
             return TryUseSpeedHourglass(out _);
         }
 
+        static void MergeBurstEntry(List<HarvestBurstEntry> list, SurvRes res, int amt)
+        {
+            if (amt <= 0) return;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].res == res)
+                {
+                    var e = list[i];
+                    e.amount += amt;
+                    list[i] = e;
+                    return;
+                }
+            }
+            list.Add(new HarvestBurstEntry { res = res, amount = amt });
+        }
+
+        public void AddWorkshopReadyOutput(CampNode workshop, SurvRes res, int amt)
+        {
+            if (workshop == null || amt <= 0) return;
+            const int WorkshopTrayCap = 60;
+            int room = Mathf.Max(0, WorkshopTrayCap - workshop.TotalReadyOutputCount);
+            if (room <= 0) return;
+            int addAmt = Mathf.Min(amt, room);
+            for (int i = 0; i < workshop.readyOutputs.Count; i++)
+            {
+                if (workshop.readyOutputs[i].res == res)
+                {
+                    var cp = workshop.readyOutputs[i];
+                    cp.amount += addAmt;
+                    workshop.readyOutputs[i] = cp;
+                    return;
+                }
+            }
+            workshop.readyOutputs.Add(new CostPair(res, addAmt));
+        }
+
+        public void AddWatchtowerAutoLoot(int meat, int pelt)
+        {
+            CampNode wt = Find("watchtower");
+            if (wt == null || wt.state != NodeState.Active) return;
+            wt.storedRes = wt.prodOutRes;
+            if (meat > 0 && wt.storedAmount < wt.maxStored)
+                wt.storedAmount = Mathf.Min(wt.maxStored, wt.storedAmount + meat);
+            if (pelt > 0 && wt.prodOutCount2 > 0 && wt.storedAmount2 < wt.maxStored)
+                wt.storedAmount2 = Mathf.Min(wt.maxStored, wt.storedAmount2 + pelt);
+        }
+
+        public bool IsNodeHarvestFullyCapped(CampNode n)
+        {
+            if (n == null || n.TotalPendingHarvestCount <= 0) return false;
+            int cap = StorageCap;
+            for (int i = 0; i < n.readyOutputs.Count; i++)
+            {
+                var cp = n.readyOutputs[i];
+                if (cp.amount <= 0) continue;
+                if (!IsWarehouseCapped(cp.res) || Get(cp.res) < cap) return false;
+            }
+            if (n.storedAmount > 0 && (!IsWarehouseCapped(n.storedRes) || Get(n.storedRes) < cap))
+                return false;
+            if (n.storedAmount2 > 0 && n.prodOutCount2 > 0 && (!IsWarehouseCapped(n.prodOutRes2) || Get(n.prodOutRes2) < cap))
+                return false;
+            return true;
+        }
+
+        public bool IsRanchCollectFullyCapped()
+        {
+            if (CountReadyRanchPens() <= 0) return false;
+            int cap = StorageCap;
+            return Get(SurvRes.Meat) >= cap && Get(SurvRes.Pelt) >= cap && Get(SurvRes.Compost) >= cap;
+        }
+
         void DeliverRecipeOutput(CampNode workshop, WorkshopRecipe r)
         {
-            Add(r.outRes, r.outAmt, true);
+            if (workshop == null || r == null) return;
+            // 成品安静堆叠在工坊待收区，等待玩家主动点击金色收获针一次收取，彻底告别满屏乱飞！
+            AddWorkshopReadyOutput(workshop, r.outRes, r.outAmt);
             if (r.bonusRation > 0)
             {
-                Add(SurvRes.Ration, r.bonusRation, false);
+                AddWorkshopReadyOutput(workshop, SurvRes.Ration, r.bonusRation);
                 RationsCookedTotal += r.bonusRation;
             }
             if (r.outRes == SurvRes.Plank) PlanksCraftedTotal += r.outAmt;
@@ -6000,7 +6095,7 @@ namespace Mori.ForestSlice
                 PlateArmorsCraftedTotal += r.outAmt;
                 SyncUnlockedSkinsToHeroes(workshop);
             }
-            AddXp(10 + r.unlockBuildingLv * 4, new Vector2(workshop.gx, workshop.gy));
+            workshop.readyXpPending += 10 + r.unlockBuildingLv * 4;
             DailyCraftsDone++;
             EvaluateQuestProgress();
             OnRetentionOrGoalsChanged?.Invoke();
@@ -6033,18 +6128,87 @@ namespace Mori.ForestSlice
                 return false;
             }
 
-            if (n.storedAmount > 0)
+            if (n.TotalPendingHarvestCount > 0)
             {
-                int amt = n.storedAmount;
-                SurvRes r = n.storedRes;
-                n.storedAmount = 0;
-                Add(r, amt, true);
-                if (r == SurvRes.Fish) FishCaughtTotal += amt;
-                if (n.prodOutCount2 > 0)
-                    Add(n.prodOutRes2, Mathf.Max(1, amt / 2), true);
-                msg = $"收取 {ResName(r)} +{amt}";
-                EvaluateQuestProgress();
-                return true;
+                var burst = new List<HarvestBurstEntry>(4);
+                SurvRes firstFullRes = n.storedRes;
+                bool sawFull = false;
+
+                // 1) 工坊成品堆叠区：按当前仓容一次性收取，满仓余量安全保留在工坊不丢失
+                for (int i = n.readyOutputs.Count - 1; i >= 0; i--)
+                {
+                    CostPair cp = n.readyOutputs[i];
+                    if (cp.amount <= 0) { n.readyOutputs.RemoveAt(i); continue; }
+                    int take = IsWarehouseCapped(cp.res) ? Mathf.Min(cp.amount, Mathf.Max(0, StorageCap - Get(cp.res))) : cp.amount;
+                    if (take > 0)
+                    {
+                        Add(cp.res, take, notifyToast: false);
+                        MergeBurstEntry(burst, cp.res, take);
+                        cp.amount -= take;
+                        if (cp.amount <= 0) n.readyOutputs.RemoveAt(i);
+                        else n.readyOutputs[i] = cp;
+                    }
+                    else if (!sawFull)
+                    {
+                        sawFull = true;
+                        firstFullRes = cp.res;
+                    }
+                }
+
+                // 2) 采集建筑 / 巡林回收主堆叠区
+                if (n.storedAmount > 0)
+                {
+                    SurvRes r = n.storedRes;
+                    int take = IsWarehouseCapped(r) ? Mathf.Min(n.storedAmount, Mathf.Max(0, StorageCap - Get(r))) : n.storedAmount;
+                    if (take > 0)
+                    {
+                        n.storedAmount -= take;
+                        Add(r, take, notifyToast: false);
+                        if (r == SurvRes.Fish) FishCaughtTotal += take;
+                        MergeBurstEntry(burst, r, take);
+                    }
+                    else if (!sawFull)
+                    {
+                        sawFull = true;
+                        firstFullRes = r;
+                    }
+                }
+
+                // 3) 双产物采集建筑（如捕猎木哨塔副产物兽毛皮）
+                if (n.storedAmount2 > 0 && n.prodOutCount2 > 0)
+                {
+                    SurvRes r2 = n.prodOutRes2;
+                    int take2 = IsWarehouseCapped(r2) ? Mathf.Min(n.storedAmount2, Mathf.Max(0, StorageCap - Get(r2))) : n.storedAmount2;
+                    if (take2 > 0)
+                    {
+                        n.storedAmount2 -= take2;
+                        Add(r2, take2, notifyToast: false);
+                        MergeBurstEntry(burst, r2, take2);
+                    }
+                    else if (!sawFull)
+                    {
+                        sawFull = true;
+                        firstFullRes = r2;
+                    }
+                }
+
+                if (burst.Count > 0)
+                {
+                    if (n.readyXpPending > 0)
+                    {
+                        int xp = n.readyXpPending;
+                        n.readyXpPending = 0;
+                        AddXp(xp, new Vector2(n.gx, n.gy));
+                    }
+                    OnManualHarvestCollected?.Invoke(new Vector2(n.gx, n.gy), burst);
+                    msg = $"收取 {ResName(burst[0].res)} +{burst[0].amount}";
+                    EvaluateQuestProgress();
+                    return true;
+                }
+
+                if (sawFull)
+                    OnStorageFullHint?.Invoke($"{ResName(firstFullRes)}已满仓({StorageCap})，升级物资仓库可扩容");
+                return false;
             }
 
             return false;
@@ -6346,19 +6510,23 @@ namespace Mori.ForestSlice
             int cap = GetFarmPlotCap();
             int count = 0;
             string lastMsg = null;
+            var burst = new List<HarvestBurstEntry>(4);
             for (int i = 0; i < cap && i < FarmPlots.Count; i++)
             {
-                if (FarmPlots[i].phase == FarmPhase.Ripe && TryHarvestFarmPlot(i, out string m))
+                if (FarmPlots[i].phase == FarmPhase.Ripe && TryHarvestFarmPlotRich(i, isManual: true, swipeComboCount: 2, out FarmHarvestOutcome o))
                 {
                     count++;
-                    lastMsg = m;
+                    lastMsg = o.summaryMsg;
+                    MergeBurstEntry(burst, o.mainYieldRes, Mathf.Max(1, o.mainYieldAmount));
                 }
             }
             if (count > 0)
             {
                 CampNode fn = Find("farm_a");
-                msg = count > 1 ? $"一键收割 {count} 垄良田大丰收！" : lastMsg;
-                if (fn != null) OnWorldToast?.Invoke(msg, new Vector2(fn.gx, fn.gy));
+                msg = count > 1 ? $"收获 {count} 垄农田" : lastMsg;
+                Vector2 pos = fn != null ? new Vector2(fn.gx, fn.gy) : new Vector2(12.6f, 13.8f);
+                if (burst.Count > 0)
+                    OnManualHarvestCollected?.Invoke(pos, burst);
                 return true;
             }
             return false;
@@ -6482,12 +6650,23 @@ namespace Mori.ForestSlice
         public bool CollectAllReadyRanchPens(out string msg)
         {
             msg = null;
+            int readyCnt = CountReadyRanchPens();
+            if (readyCnt <= 0) return false;
+            if (IsRanchCollectFullyCapped())
+            {
+                OnStorageFullHint?.Invoke($"鲜肉与兽毛皮已满仓({StorageCap})，升级物资仓库可扩容");
+                return false;
+            }
+
             int cap = GetRanchPenCap();
             int cnt = 0;
             string last = null;
+            int meatBefore = Get(SurvRes.Meat);
+            int peltBefore = Get(SurvRes.Pelt);
+            int compBefore = Get(SurvRes.Compost);
             for (int i = 0; i < cap && i < RanchPens.Count; i++)
             {
-                if (RanchPens[i].readyToCollect && TryCollectRanchPen(i, out string m))
+                if (RanchPens[i].readyToCollect && TryCollectRanchPen(i, out string m, silentToast: true))
                 {
                     cnt++;
                     last = m;
@@ -6496,8 +6675,14 @@ namespace Mori.ForestSlice
             if (cnt > 0)
             {
                 CampNode rn = Find("beast_ranch");
-                msg = cnt > 1 ? $"畜牧栏大丰收！共收 {cnt} 栏鲜肉毛皮与有机堆肥！" : last;
-                if (rn != null) OnWorldToast?.Invoke(msg, new Vector2(rn.gx, rn.gy));
+                msg = cnt > 1 ? $"收获 {cnt} 栏畜牧产物" : last;
+                var burst = new List<HarvestBurstEntry>(3);
+                MergeBurstEntry(burst, SurvRes.Meat, Mathf.Max(0, Get(SurvRes.Meat) - meatBefore));
+                MergeBurstEntry(burst, SurvRes.Pelt, Mathf.Max(0, Get(SurvRes.Pelt) - peltBefore));
+                MergeBurstEntry(burst, SurvRes.Compost, Mathf.Max(0, Get(SurvRes.Compost) - compBefore));
+                Vector2 pos = rn != null ? new Vector2(rn.gx, rn.gy) : new Vector2(7.4f, 13.6f);
+                if (burst.Count > 0)
+                    OnManualHarvestCollected?.Invoke(pos, burst);
                 return true;
             }
             return false;
@@ -6789,7 +6974,7 @@ namespace Mori.ForestSlice
             if (HordeWarningTriggered && !HordeRepelled && HordeTimerSec > 0f)
                 HordeTimerSec = Mathf.Max(0f, HordeTimerSec - dt);
 
-            // 锯木木艺坊建成后 + 普通居民民生劳力加成：定期巡林运回再生原木保底
+            // 锯木木艺坊建成后：定期巡林回运再生原木，安静堆叠在本建筑待玩家一次点击收取
             CampNode sawNode = Find("sawmill");
             if (sawNode != null && sawNode.state == NodeState.Active)
             {
@@ -6797,12 +6982,15 @@ namespace Mori.ForestSlice
                 if (_patrolWoodTimer >= 12f)
                 {
                     _patrolWoodTimer = 0f;
-                    if (Get(SurvRes.Wood) < StorageCap - 4)
-                        Add(SurvRes.Wood, 2 + sawNode.level, notifyToast: false);
+                    if (sawNode.storedAmount < sawNode.maxStored)
+                    {
+                        sawNode.storedRes = SurvRes.Wood;
+                        sawNode.storedAmount = Mathf.Min(sawNode.maxStored, sawNode.storedAmount + 2 + sawNode.level);
+                    }
                 }
             }
 
-            // 废铁锻造坊建成后：学徒定期沿旧山道回收散落锈铁残片，确保纯种田玩家后期不卡废铁！
+            // 废铁锻造坊建成后：学徒定期回收锈铁残片，安静堆叠在本建筑待玩家一次点击收取
             CampNode smithyNode = Find("smithy");
             if (smithyNode != null && smithyNode.state == NodeState.Active)
             {
@@ -6810,8 +6998,11 @@ namespace Mori.ForestSlice
                 if (_patrolScrapTimer >= 20f)
                 {
                     _patrolScrapTimer = 0f;
-                    if (Get(SurvRes.Scrap) < StorageCap / 2)
-                        Add(SurvRes.Scrap, 1 + smithyNode.level, notifyToast: false);
+                    if (smithyNode.storedAmount < smithyNode.maxStored)
+                    {
+                        smithyNode.storedRes = SurvRes.Scrap;
+                        smithyNode.storedAmount = Mathf.Min(smithyNode.maxStored, smithyNode.storedAmount + 1 + smithyNode.level);
+                    }
                 }
             }
 
@@ -6867,10 +7058,7 @@ namespace Mori.ForestSlice
                             if (sl.timer >= sl.duration)
                             {
                                 sl.phase = FarmPhase.Ripe;
-                                if (AutoCollectUnlocked && AutoReplantFarm)
-                                    TryHarvestFarmPlot(p, out _, silentToast: true);
-                                else
-                                    SyncFarmVisualPhase();
+                                SyncFarmVisualPhase();
                             }
                         }
                     }
@@ -6901,16 +7089,14 @@ namespace Mori.ForestSlice
                             {
                                 pen.feeding = false;
                                 pen.readyToCollect = true;
-                                if (AutoCollectUnlocked && AutoFeedRanch && CountReadyRanchPens() > 1)
-                                    TryCollectRanchPen(p, out _, silentToast: true);
                             }
                         }
                     }
                     continue;
                 }
 
-                // 挂机采集建筑（净水石井 / 钓鱼台鱼篓 / 捕猎哨塔）
-                if (n.prodInterval <= 0f || n.storedAmount >= n.maxStored) continue;
+                // 挂机采集建筑（净水石井 / 钓鱼台鱼篓 / 捕猎哨塔）：安静堆叠在本建筑待玩家主动一次收取
+                if (n.prodInterval <= 0f || (n.storedAmount >= n.maxStored && (n.prodOutCount2 <= 0 || n.storedAmount2 >= n.maxStored))) continue;
                 if (n.prodInCount > 0 && Get(n.prodInRes) < n.prodInCount + 4) continue;
 
                 float nodeMul = n.kind == NodeKind.Watchtower
@@ -6926,16 +7112,9 @@ namespace Mori.ForestSlice
                     if ((n.kind == NodeKind.RiverDock || n.kind == NodeKind.Watchtower) && FindHero("linyan")?.assigned == true)
                         outCnt += 1;
 
-                    // 难民人口达标后帮工自动搬运一半进仓，保留少量气泡供手动点按爽感
-                    if (AutoCollectUnlocked && Get(n.prodOutRes) < StorageCap)
-                    {
-                        Add(n.prodOutRes, outCnt, notifyToast: false);
-                        if (n.prodOutCount2 > 0) Add(n.prodOutRes2, n.prodOutCount2, notifyToast: false);
-                    }
-                    else
-                    {
-                        n.storedAmount = Mathf.Min(n.maxStored, n.storedAmount + outCnt);
-                    }
+                    n.storedAmount = Mathf.Min(n.maxStored, n.storedAmount + outCnt);
+                    if (n.prodOutCount2 > 0)
+                        n.storedAmount2 = Mathf.Min(n.maxStored, n.storedAmount2 + n.prodOutCount2);
                 }
             }
 

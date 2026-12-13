@@ -3388,17 +3388,27 @@ namespace Mori.ForestSlice
                 bool archerBuff = Sim.FindHero("linyan")?.assigned == true;
                 int meat = (autoByTower ? 3 : 4) + (archerBuff ? 2 : 0);
                 int pelt = (autoByTower ? 2 : 3) + (archerBuff ? 1 : 0);
-                // 狩猎野鹿/野猪同源双掉【野味鲜肉（进炊事房）】+【野兽毛皮（进裁缝防具坊）】！
-                Sim.Add(SurvRes.Meat, meat, true);
-                Sim.Add(SurvRes.Pelt, pelt, true);
-                Sim.AddXp(12, pos);
+                if (autoByTower)
+                {
+                    // 哨塔自动狩猎的肉皮安静堆叠进哨塔待收区，等待玩家主动点击一次收取，绝不自动乱飞！
+                    Sim.AddWatchtowerAutoLoot(meat, pelt);
+                    Sim.AddXp(12, pos, silentFly: true);
+                }
+                else
+                {
+                    // 玩家主动点击狩猎野鹿/野猪 -> 即时入库
+                    Sim.Add(SurvRes.Meat, meat, true);
+                    Sim.Add(SurvRes.Pelt, pelt, true);
+                    Sim.AddXp(12, pos);
+                }
             }
             else
             {
-                Sim.Add(SurvRes.Scrap, 2, true);
+                bool loudLoot = !autoByTower || a.isHordeRaid;
+                Sim.Add(SurvRes.Scrap, 2, loudLoot);
                 Sim.ScrapSalvagedTotal += 2;
-                if (_rng.NextDouble() < 0.35) Sim.Add(SurvRes.Parts, 1, true);
-                Sim.AddXp(12, pos);
+                if (_rng.NextDouble() < 0.35) Sim.Add(SurvRes.Parts, 1, loudLoot);
+                Sim.AddXp(12, pos, silentFly: !loudLoot);
 
                 if (a.isHordeRaid && _hordeWaveRunning)
                 {

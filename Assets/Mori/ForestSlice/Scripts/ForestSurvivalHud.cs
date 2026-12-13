@@ -26,8 +26,8 @@ namespace Mori.ForestSlice
             public TextMeshProUGUI text;
             public CanvasGroup cg;
             public SurvRes res;
+            public int amount;
             public float age;
-            public bool spawnedFlyer;
         }
 
         sealed class FlyIconItem
@@ -42,9 +42,11 @@ namespace Mori.ForestSlice
         sealed class WorldTextToast
         {
             public RectTransform rt;
+            public CanvasGroup cg;
             public TextMeshProUGUI txt;
             public Vector2 startPos;
             public float age;
+            public string rawMsg;
         }
 
         sealed class TrackBubble
@@ -57,6 +59,7 @@ namespace Mori.ForestSlice
             public TextMeshProUGUI subTxt1;
             public TextMeshProUGUI subTxt2;
             public GameObject pinBadgeGo;
+            public Image pinBadgeBg;
             public TextMeshProUGUI pinBadgeTxt;
             public Button btn;
             public Action onClick;
@@ -170,7 +173,11 @@ namespace Mori.ForestSlice
         Image _wsSelBigIcon, _wsReqIcon1, _wsReqIcon2, _wsReqIcon3;
         TextMeshProUGUI _wsReqTxt1, _wsReqTxt2, _wsReqTxt3;
         Button _wsReqBtn1, _wsReqBtn2, _wsReqBtn3;
-        Button _wsProduceBtn, _wsUpgradeMiniBtn;
+        Button _wsProduceBtn, _wsUpgradeMiniBtn, _wsCollectBtn;
+        TextMeshProUGUI _wsCollectLbl;
+        float _lastStorageFullHintTime = -99f;
+        string _lastToastMsg;
+        float _lastToastTime = -99f;
         readonly Image[] _wsQueueSlotBgs = new Image[5];
         readonly Image[] _wsQueueIcons = new Image[5];
         readonly TextMeshProUGUI[] _wsQueueTimers = new TextMeshProUGUI[5];
@@ -528,6 +535,8 @@ namespace Mori.ForestSlice
             _sim.OnResourceGained += EnqueueCenterPickupToast;
             _sim.OnXpBurst += SpawnXpFlyStar;
             _sim.OnWorldToast += SpawnWorldRisingText;
+            _sim.OnManualHarvestCollected += HandleManualHarvestBurst;
+            _sim.OnStorageFullHint += HandleStorageFullHint;
             _sim.OnCampLevelUp += ShowLevelUpModal;
             _sim.OnHeroUnlocked += ShowHeroSpotlight;
             _sim.OnHordeCrisisTriggered += () => { if (!_sim.HordePosterShown && (_world == null || !_world.InWaveDefense)) OpenCrisisPoster(); };
@@ -631,12 +640,18 @@ namespace Mori.ForestSlice
             var fxCanvas = fxRt.gameObject.AddComponent<Canvas>();
             fxCanvas.overrideSorting = true;
             fxCanvas.sortingOrder = 25480;
+            var fxCg = fxRt.gameObject.AddComponent<CanvasGroup>();
+            fxCg.blocksRaycasts = false;
+            fxCg.interactable = false;
             _fxOverlayLayer = fxRt;
 
             RectTransform bannerRt = ForestUiWidgets.Stretch("BannerOverlaySubCanvas", _canvasRt);
             var bannerCanvas = bannerRt.gameObject.AddComponent<Canvas>();
             bannerCanvas.overrideSorting = true;
             bannerCanvas.sortingOrder = 25490;
+            var bannerCg = bannerRt.gameObject.AddComponent<CanvasGroup>();
+            bannerCg.blocksRaycasts = false;
+            bannerCg.interactable = false;
             _bannerOverlayLayer = bannerRt;
         }
 
@@ -714,7 +729,7 @@ namespace Mori.ForestSlice
             pinBadgeTxt.enableWordWrapping = false;
             pinBadgeBg.gameObject.SetActive(false);
 
-            var tb = new TrackBubble { rt = rt, bg = bg, icon = ico, icon2 = ico2, label = lbl, subTxt1 = sub1, subTxt2 = sub2, pinBadgeGo = pinBadgeBg.gameObject, pinBadgeTxt = pinBadgeTxt };
+            var tb = new TrackBubble { rt = rt, bg = bg, icon = ico, icon2 = ico2, label = lbl, subTxt1 = sub1, subTxt2 = sub2, pinBadgeGo = pinBadgeBg.gameObject, pinBadgeBg = pinBadgeBg, pinBadgeTxt = pinBadgeTxt };
             if (clickable)
             {
                 var btn = rt.gameObject.AddComponent<Button>();
@@ -1320,7 +1335,7 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            if (n.storedAmount > 0)
+            if (n.TotalPendingHarvestCount > 0)
             {
                 if (_sim.TryCollectOrInteractNode(n, out string msg) && !string.IsNullOrEmpty(msg))
                     return;
@@ -1575,8 +1590,8 @@ namespace Mori.ForestSlice
                         focus = _world.Walkers.Count > 0 ? new Vector2(_world.Walkers[0].gx, _world.Walkers[0].gy) : new Vector2(16.0f, 18.5f);
                     }
                     SmoothFocusGrid(focus);
-                    if (tn != null && tn.storedAmount > 0 && _sim.TryCollectOrInteractNode(tn, out string colMsg) && !string.IsNullOrEmpty(colMsg))
-                        SpawnWorldRisingText(colMsg, focus);
+                    if (tn != null && tn.TotalPendingHarvestCount > 0 && _sim.TryCollectOrInteractNode(tn, out _))
+                        break;
                     else
                         SpawnWorldRisingText("请点选视野内的树木、物资堆或目标设施推进主线！", focus);
                     break;
@@ -1807,39 +1822,187 @@ namespace Mori.ForestSlice
             if (_world != null && _world.InWaveDefense) return;
             if (_cityArena != null && _cityArena.IsRunning) return;
             if (HasAnyBlockingModalOpen()) return;
-            for (int i = 0; i < _pickupToasts.Count; i++)
-                if (_pickupToasts[i].res == res && _pickupToasts[i].age < 0.25f) return;
 
+            // 同类物资短时间内合并计数，彻底杜绝满屏乱飞乱堆
+            for (int i = 0; i < _pickupToasts.Count; i++)
+            {
+                if (_pickupToasts[i].res == res)
+                {
+                    _pickupToasts[i].amount += amount;
+                    _pickupToasts[i].age = Mathf.Min(_pickupToasts[i].age, 0.12f);
+                    if (_pickupToasts[i].text != null)
+                        _pickupToasts[i].text.text = $"{ForestSurvivalSim.ResName(res)} +{ _pickupToasts[i].amount }";
+                    return;
+                }
+            }
+
+            // 最多同时保留 2 条纤薄胶囊，超限直接替换最旧一条
+            while (_pickupToasts.Count >= 2)
+            {
+                if (_pickupToasts[0].rt != null) SafeDestroy(_pickupToasts[0].rt.gameObject);
+                _pickupToasts.RemoveAt(0);
+            }
+
+            float baseY = -222f - _topSafePad - _pickupToasts.Count * 38f;
             Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
-            Image bg = ForestUiWidgets.MakeSlicedImage("PickupToast", fxParent, ForestComicUiSkin.DarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 56f + _pickupToasts.Count * 44f), new Vector2(252f, 44f), false);
+            Image bg = ForestUiWidgets.MakeSlicedImage("PickupToast", fxParent, ForestComicUiSkin.HudGlassStrip, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, baseY), new Vector2(206f, 34f), false);
             var cg = bg.gameObject.AddComponent<CanvasGroup>();
             cg.blocksRaycasts = false;
-            Image ico = ForestUiWidgets.MakeIcon("Ico", bg.transform, ForestComicUiSkin.ResIcon(res), new Vector2(-74f, 0f), new Vector2(32f, 32f));
-            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", bg.transform, $"{ForestSurvivalSim.ResName(res)} x{amount}", 20, Color.white, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(24f, 0f), new Vector2(-68f, 0f));
+            cg.interactable = false;
+            Image ico = ForestUiWidgets.MakeIcon("Ico", bg.transform, ForestComicUiSkin.ResIcon(res), new Vector2(-78f, 0f), new Vector2(24f, 24f));
+            ico.raycastTarget = false;
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", bg.transform, $"{ForestSurvivalSim.ResName(res)} +{amount}", 15, new Color32(246, 250, 255, 255), TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(18f, 0f), new Vector2(-46f, 0f), outline: false);
+            txt.enableWordWrapping = false;
+            txt.raycastTarget = false;
 
-            _pickupToasts.Add(new PickupToastItem { rt = bg.rectTransform, icon = ico, text = txt, cg = cg, res = res, age = 0f });
-            ForestAudioManager.PlayCombo(res == SurvRes.Blueprint ? GameSfx.CoinChime : GameSfx.PickupPop, 0.72f, 0.045f, 6, 0.85f, 0.07f);
+            _pickupToasts.Add(new PickupToastItem { rt = bg.rectTransform, icon = ico, text = txt, cg = cg, res = res, amount = amount, age = 0f });
+            ForestAudioManager.PlayCombo(res == SurvRes.Blueprint ? GameSfx.CoinChime : GameSfx.PickupPop, 0.65f, 0.045f, 5, 0.88f, 0.06f);
+        }
+
+        void HandleManualHarvestBurst(Vector2 worldGrid, List<ForestSurvivalSim.HarvestBurstEntry> entries)
+        {
+            if (entries == null || entries.Count == 0) return;
+            if (_inFarmGardenMode || _inFishingMode) return;
+            if (_world != null && _world.InWaveDefense) return;
+            if (_cityArena != null && _cityArena.IsRunning) return;
+
+            Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
+            Vector2 fromCp = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.60f, 0f));
+            fromCp.x = Mathf.Clamp(fromCp.x, -halfSize.x + 64f, halfSize.x - 64f);
+            fromCp.y = Mathf.Clamp(fromCp.y, -halfSize.y + 180f, halfSize.y - 200f);
+
+            int showCnt = Mathf.Min(entries.Count, 4);
+            var sb = new System.Text.StringBuilder(48);
+            for (int i = 0; i < showCnt; i++)
+            {
+                var e = entries[i];
+                float spreadX = (i - (showCnt - 1) * 0.5f) * 28f;
+                SpawnFlyIconToHud(e.res, fromCp + new Vector2(spreadX, 0f));
+                if (i > 0) sb.Append("  ");
+                sb.Append(ForestSurvivalSim.ResName(e.res)).Append(" +").Append(e.amount);
+            }
+
+            // 在被点击建筑正上方飘出清爽轻量收获数字（纯描边字无厚框，0.95秒淡出，严格避开右侧功能按钮列）
+            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
+            Vector2 lblPos = fromCp + new Vector2(0f, 34f);
+            lblPos.x = Mathf.Clamp(lblPos.x, -halfSize.x + 170f, halfSize.x - 215f);
+            RectTransform rt = ForestUiWidgets.MakeRect("HarvestGainPop", fxParent,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), lblPos, new Vector2(320f, 36f));
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Val", rt, sb.ToString(), 20, new Color32(255, 240, 146, 255), TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
+            txt.enableWordWrapping = false;
+            txt.overflowMode = TextOverflowModes.Overflow;
+            txt.raycastTarget = false;
+            _dmgPopups.Add(new DamagePopupItem
+            {
+                rt = rt,
+                txt = txt,
+                startPos = lblPos,
+                age = 0f,
+                peakScale = 1.12f,
+                lifetime = 0.95f,
+                riseSpeed = 44f,
+                driftX = 0f,
+            });
+            ForestAudioManager.Play(GameSfx.PickupPop, 0.80f, 0.05f, 0.05f);
+        }
+
+        void HandleStorageFullHint(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return;
+            if (Time.unscaledTime - _lastStorageFullHintTime < 4.0f) return;
+            _lastStorageFullHintTime = Time.unscaledTime;
+            ForestAudioManager.Play(GameSfx.UiError, 0.65f, 0.03f, 0.12f);
+            ShowCompactTopToast(msg, isWarning: true);
+        }
+
+        static float EstimateToastPixelWidth(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return 200f;
+            float w = 44f;
+            for (int i = 0; i < msg.Length; i++)
+            {
+                char c = msg[i];
+                w += c > 127 ? 16.5f : 9.5f;
+            }
+            return w;
+        }
+
+        static bool IsWarningToastTone(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return false;
+            return msg.Contains("满仓") || msg.Contains("上限") || msg.Contains("不足") ||
+                   msg.Contains("缺少") || msg.Contains("冷却") || msg.Contains("失败") ||
+                   msg.Contains("无法") || msg.Contains("未解锁") || msg.Contains("偷走") ||
+                   msg.Contains("请先");
+        }
+
+        void ShowCompactTopToast(string msg, bool isWarning)
+        {
+            if (string.IsNullOrEmpty(msg)) return;
+            if (_cityArena != null && _cityArena.IsRunning) return;
+
+            float now = Time.unscaledTime;
+            if (msg == _lastToastMsg && now - _lastToastTime < 2.0f && _worldToasts.Count > 0)
+                return;
+            _lastToastMsg = msg;
+            _lastToastTime = now;
+
+            // 单槽丝滑替换：屏幕上永远最多只存在 1 条轻量提示胶囊，绝不堆叠扰民！
+            for (int i = _worldToasts.Count - 1; i >= 0; i--)
+            {
+                if (_worldToasts[i].rt != null) SafeDestroy(_worldToasts[i].rt.gameObject);
+            }
+            _worldToasts.Clear();
+
+            float estW = EstimateToastPixelWidth(msg);
+            float pillW = Mathf.Clamp(estW, 200f, 466f);
+            float pillH = estW > 448f ? 56f : 42f;
+            Vector2 cp = new Vector2(0f, -172f - _topSafePad);
+
+            Transform fxParent = _bannerOverlayLayer != null ? _bannerOverlayLayer : (_fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt);
+            Image pill = ForestUiWidgets.MakeSlicedImage("CompactToast", fxParent, ForestComicUiSkin.HudGlassStrip, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), cp, new Vector2(pillW, pillH), false);
+            pill.raycastTarget = false;
+            var cg = pill.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = false;
+            cg.interactable = false;
+            cg.alpha = 0f;
+
+            // 左侧 4px 轻色条：普通信息暖金、满仓/缺料柔和珊瑚红，与顶栏语言 100% 统一
+            RectTransform barRt = ForestUiWidgets.MakeRect("AccentBar", pill.transform,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(4f, pillH - 16f));
+            var barImg = barRt.gameObject.AddComponent<Image>();
+            barImg.color = isWarning ? new Color32(255, 114, 128, 245) : new Color32(255, 208, 86, 245);
+            barImg.raycastTarget = false;
+
+            Color txtCol = isWarning ? new Color32(255, 232, 234, 255) : new Color32(246, 250, 255, 255);
+            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 16, txtCol, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(3f, 0f), new Vector2(-30f, -8f), outline: false);
+            txt.lineSpacing = 1.08f;
+            txt.raycastTarget = false;
+
+            _worldToasts.Add(new WorldTextToast { rt = pill.rectTransform, cg = cg, txt = txt, startPos = cp, age = 0f, rawMsg = msg });
         }
 
         void SpawnFlyIconToHud(SurvRes res, Vector2 fromCanvas)
         {
             if (_inFarmGardenMode || _inFishingMode) return;
             Vector2 halfSize = ForestUiSafeArea.GetLogicalCanvasSize(_canvasRt) * 0.5f;
-            Vector2 toCanvas = new Vector2(58.5f, -halfSize.y + 64f + _bottomSafePad); // 默认飞向底部第4槽【道具】背包
+            Vector2 toCanvas = new Vector2(-halfSize.x + 212f, halfSize.y - 119f - _topSafePad); // 精准飞入左上【仓XXX/XXX】胶囊
             if (_cityArena != null && _cityArena.IsRunning)
                 toCanvas = new Vector2(0f, halfSize.y - 100f);
             else if (res == SurvRes.Blueprint)
                 toCanvas = new Vector2(-halfSize.x + 362f, halfSize.y - 86f - _topSafePad);
-            else if (!_resDrawerExpanded && _resDrawerToggleRt != null)
-                toCanvas = new Vector2(-halfSize.x + 90f, halfSize.y - 184f - _topSafePad);
-            else if (_resPillRts.TryGetValue(res, out RectTransform pillRt) && pillRt.gameObject.activeSelf)
-                toCanvas = new Vector2(-halfSize.x + 90f, halfSize.y - 232f - _topSafePad + pillRt.anchoredPosition.y);
+            else if (_resDrawerExpanded && _resPillRts.TryGetValue(res, out RectTransform pillRt) && pillRt.gameObject.activeSelf)
+                toCanvas = new Vector2(-halfSize.x + 206f, halfSize.y - 156f - _topSafePad + pillRt.anchoredPosition.y);
 
             Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
-            Image fi = ForestUiWidgets.MakeIcon("FlyRes", fxParent, ForestComicUiSkin.ResIcon(res), fromCanvas, new Vector2(40f, 40f));
-            _flyIcons.Add(new FlyIconItem { rt = fi.rectTransform, img = fi, from = fromCanvas, to = toCanvas, t = 0f, dur = 0.45f, targetRes = res });
+            Image fi = ForestUiWidgets.MakeIcon("FlyRes", fxParent, ForestComicUiSkin.ResIcon(res), fromCanvas, new Vector2(36f, 36f));
+            fi.raycastTarget = false;
+            _flyIcons.Add(new FlyIconItem { rt = fi.rectTransform, img = fi, from = fromCanvas, to = toCanvas, t = 0f, dur = 0.42f, targetRes = res });
         }
 
         void SpawnXpFlyStar(int xp, Vector2 worldGrid)
@@ -1851,10 +2014,11 @@ namespace Mori.ForestSlice
             Vector2 from = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.45f, 0f));
             Vector2 to = new Vector2(-halfSize.x + 132f, halfSize.y - 36f - _topSafePad);
             Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
-            Image star = ForestUiWidgets.MakeIcon("FlyXpStar", fxParent, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.RedDotBadge), from, new Vector2(50f, 50f));
-            ForestUiWidgets.MakeText("XpLbl", star.transform, $"+{xp}XP", 18, ForestComicUiSkin.AccentGold, TextAnchor.LowerCenter,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(96f, 26f));
-            _flyIcons.Add(new FlyIconItem { rt = star.rectTransform, img = star, from = from, to = to, t = 0f, dur = 0.65f, targetRes = SurvRes.Wood });
+            Image star = ForestUiWidgets.MakeIcon("FlyXpStar", fxParent, ForestComicUiSkin.GetUiArt("ww_xp_star", ForestComicUiSkin.RedDotBadge), from, new Vector2(44f, 44f));
+            star.raycastTarget = false;
+            ForestUiWidgets.MakeText("XpLbl", star.transform, $"+{xp}XP", 16, ForestComicUiSkin.AccentGold, TextAnchor.LowerCenter,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(90f, 24f));
+            _flyIcons.Add(new FlyIconItem { rt = star.rectTransform, img = star, from = from, to = to, t = 0f, dur = 0.60f, targetRes = SurvRes.Wood });
         }
 
         void SpawnWorldRisingText(string msg, Vector2 worldGrid)
@@ -1864,35 +2028,14 @@ namespace Mori.ForestSlice
             if (_cityArena != null && _cityArena.IsRunning) return;
             if (_world != null && _world.InWaveDefense) return;
             if (HasAnyBlockingModalOpen()) return;
-            Vector2 cp = WorldToCanvas(ForestSliceView.Iso(worldGrid.x, worldGrid.y) + new Vector3(0f, 0.55f, 0f));
-            // 严格限制在 750 画布可视安全区内（宽 530px 时 x<=±95px 绝不裁切文字！）
-            cp.x = Mathf.Clamp(cp.x, -95f, 95f);
-            cp.y = Mathf.Clamp(cp.y, -320f, 360f);
-
-            float pillH = msg.Length > 24 ? 68f : 50f;
-            Transform fxParent = _fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt;
-            Image pill = ForestUiWidgets.MakeSlicedImage("WorldToast", fxParent, ForestComicUiSkin.SlimDarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(530f, pillH), false);
-            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 18, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-32f, -10f));
-            txt.lineSpacing = 1.12f;
-            _worldToasts.Add(new WorldTextToast { rt = pill.rectTransform, txt = txt, startPos = cp, age = 0f });
+            ShowCompactTopToast(msg, IsWarningToastTone(msg));
         }
 
         void SpawnScreenCenterBanner(string msg)
         {
             if (string.IsNullOrEmpty(msg)) return;
-            // 沦陷都市公路推进战期间屏蔽营地仓库满仓等局外居中大横幅，保持战斗画面纯净聚焦！
             if (_cityArena != null && _cityArena.IsRunning) return;
-            Vector2 cp = new Vector2(0f, 180f);
-            float pillH = msg.Length > 25 ? 68f : 52f;
-            Transform fxParent = _bannerOverlayLayer != null ? _bannerOverlayLayer : (_fxOverlayLayer != null ? _fxOverlayLayer : _canvasRt);
-            Image pill = ForestUiWidgets.MakeSlicedImage("CenterToast", fxParent, ForestComicUiSkin.SlimDarkPill, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), cp, new Vector2(556f, pillH), false);
-            TextMeshProUGUI txt = ForestUiWidgets.MakeText("Txt", pill.transform, msg, 18, ForestUiWidgets.WarmGold, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-32f, -10f));
-            txt.lineSpacing = 1.12f;
-            _worldToasts.Add(new WorldTextToast { rt = pill.rectTransform, txt = txt, startPos = cp, age = 0f });
+            ShowCompactTopToast(msg, IsWarningToastTone(msg));
         }
 
         readonly int[] _dmgBucketSlots = new int[28];
@@ -2180,10 +2323,13 @@ namespace Mori.ForestSlice
                 _cacheStock = curStock;
                 _cacheCap = _sim.StorageCap;
                 string arrow = _resDrawerExpanded ? "▼" : "▶";
+                bool full = _cacheCap > 0 && _cacheStock >= _cacheCap;
                 _storageCapTxt.text = $"仓{_cacheStock}/{_cacheCap} {arrow}";
+                _storageCapTxt.color = full
+                    ? new Color32(255, 168, 176, 255)
+                    : new Color32(236, 244, 255, 255);
                 if (_storageAccentBar != null)
                 {
-                    bool full = _cacheCap > 0 && _cacheStock >= _cacheCap;
                     _storageAccentBar.color = full
                         ? new Color32(244, 72, 92, 240)
                         : new Color32(94, 198, 255, 235);
@@ -2506,7 +2652,11 @@ namespace Mori.ForestSlice
                         {
                             TryBindHarvestPin(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.42f, 0f), i * 1.1f,
                                 ForestComicUiSkin.ResIcon(SurvRes.Veggie), $"×{ripe}",
-                                () => _sim.HarvestAllRipeFarmPlots(out _), zoomScale);
+                                () =>
+                                {
+                                    if (_sim.HarvestAllRipeFarmPlots(out _))
+                                        ForestAudioManager.Play(GameSfx.FarmHarvest, 0.85f, 0.05f, 0.06f);
+                                }, zoomScale, isFull: false);
                         }
                         else if (empty > 0)
                         {
@@ -2521,9 +2671,14 @@ namespace Mori.ForestSlice
                         int idl = _sim.CountIdleRanchPens();
                         if (rdy > 0)
                         {
+                            bool ranchFull = _sim.IsRanchCollectFullyCapped();
                             TryBindHarvestPin(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.72f, 0f), i * 1.1f,
-                                ForestComicUiSkin.ResIcon(SurvRes.Pelt), $"×{rdy}",
-                                () => _sim.CollectAllReadyRanchPens(out _), zoomScale);
+                                ForestComicUiSkin.ResIcon(SurvRes.Pelt), ranchFull ? "满" : $"×{rdy}",
+                                () =>
+                                {
+                                    if (_sim.CollectAllReadyRanchPens(out _))
+                                        ForestAudioManager.Play(GameSfx.FarmHarvest, 0.85f, 0.05f, 0.06f);
+                                }, zoomScale, isFull: ranchFull);
                         }
                         else if (idl > 0)
                         {
@@ -2532,10 +2687,14 @@ namespace Mori.ForestSlice
                                 OpenRanchDrawer, zoomScale);
                         }
                     }
-                    else if (n.storedAmount > 0)
+                    else if (n.TotalPendingHarvestCount > 0)
                     {
+                        SurvRes pinRes = n.readyOutputs.Count > 0 ? n.readyOutputs[0].res : n.storedRes;
+                        int pinCnt = n.TotalPendingHarvestCount;
+                        bool nodeFull = _sim.IsNodeHarvestFullyCapped(n);
                         TryBindHarvestPin(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.76f, 0f), i * 1.1f,
-                            ForestComicUiSkin.ResIcon(n.storedRes), $"+{n.storedAmount}", () => HandleNodeClicked(cap), zoomScale);
+                            ForestComicUiSkin.ResIcon(pinRes), nodeFull ? "满" : $"+{pinCnt}",
+                            () => _sim.TryCollectOrInteractNode(cap, out _), zoomScale, isFull: nodeFull);
                     }
                 }
             }
@@ -2738,7 +2897,7 @@ namespace Mori.ForestSlice
         }
 
         /// <summary>水世界级明黄高光泽水滴收获定位针：带柔和浮沉呼吸与清晰图标+右下数量胶囊，0.5 秒锁死全场可收获焦点！</summary>
-        bool TryBindHarvestPin(ref int used, Vector3 worldPos, float phase, Sprite ico, string badgeText, Action onClick, float scale = 1f)
+        bool TryBindHarvestPin(ref int used, Vector3 worldPos, float phase, Sprite ico, string badgeText, Action onClick, float scale = 1f, bool isFull = false)
         {
             if (used >= _worldBubbles.Count) return false;
             float bob = Mathf.Sin(Time.time * 4.2f + phase) * 5.2f;
@@ -2789,6 +2948,8 @@ namespace Mori.ForestSlice
                 if (hasBadge)
                 {
                     tb.pinBadgeTxt.text = badgeText;
+                    if (tb.pinBadgeBg != null)
+                        tb.pinBadgeBg.color = isFull ? new Color32(198, 52, 68, 245) : new Color32(24, 34, 62, 245);
                     var brt = (RectTransform)tb.pinBadgeGo.transform;
                     brt.sizeDelta = new Vector2(Mathf.Clamp(16f + badgeText.Length * 11f, 38f, 64f), 24f);
                 }
@@ -3245,14 +3406,12 @@ namespace Mori.ForestSlice
             {
                 PickupToastItem pt = _pickupToasts[i];
                 pt.age += dt;
-                pt.rt.anchoredPosition = new Vector2(0f, 56f + i * 40f + pt.age * 24f);
-                if (pt.age > 0.42f && !pt.spawnedFlyer)
-                {
-                    pt.spawnedFlyer = true;
-                    SpawnFlyIconToHud(pt.res, pt.rt.anchoredPosition + new Vector2(-62f, 0f));
-                }
-                pt.cg.alpha = 1f - Mathf.Clamp01((pt.age - 0.85f) / 0.35f);
-                if (pt.age >= 1.2f)
+                float targetY = -222f - _topSafePad - i * 38f + Mathf.Min(10f, pt.age * 8f);
+                pt.rt.anchoredPosition = new Vector2(0f, targetY);
+                float fadeIn = Mathf.Clamp01(pt.age / 0.12f);
+                float fadeOut = 1f - Mathf.Clamp01((pt.age - 1.15f) / 0.30f);
+                pt.cg.alpha = Mathf.Min(fadeIn, fadeOut);
+                if (pt.age >= 1.45f)
                 {
                     SafeDestroy(pt.rt.gameObject);
                     _pickupToasts.RemoveAt(i);
@@ -3265,9 +3424,9 @@ namespace Mori.ForestSlice
                 f.t += dt;
                 float u = Mathf.Clamp01(f.t / f.dur);
                 float ease = u * u * (3f - 2f * u);
-                Vector2 pos = Vector2.Lerp(f.from, f.to, ease) + new Vector2(0f, Mathf.Sin(u * Mathf.PI) * 65f);
+                Vector2 pos = Vector2.Lerp(f.from, f.to, ease) + new Vector2(0f, Mathf.Sin(u * Mathf.PI) * 58f);
                 f.rt.anchoredPosition = pos;
-                f.rt.localScale = Vector3.one * Mathf.Lerp(1.1f, 0.72f, u);
+                f.rt.localScale = Vector3.one * Mathf.Lerp(1.06f, 0.70f, u);
                 if (u >= 1f)
                 {
                     if (_resPulseTimers.ContainsKey(f.targetRes))
@@ -3281,12 +3440,14 @@ namespace Mori.ForestSlice
             {
                 WorldTextToast wt = _worldToasts[i];
                 wt.age += dt;
-                wt.rt.anchoredPosition = wt.startPos + new Vector2(0f, wt.age * 46f);
-                var cg = wt.rt.GetComponent<Image>();
-                float a = 1f - Mathf.Clamp01((wt.age - 1.2f) / 0.45f);
-                if (cg != null) cg.color = new Color(1f, 1f, 1f, a);
-                wt.txt.color = new Color(1f, 0.86f, 0.38f, a);
-                if (wt.age >= 1.65f)
+                float fadeIn = Mathf.Clamp01(wt.age / 0.12f);
+                float fadeOut = 1f - Mathf.Clamp01((wt.age - 2.00f) / 0.35f);
+                float a = Mathf.Min(fadeIn, fadeOut);
+                float popScale = wt.age < 0.12f ? Mathf.Lerp(0.94f, 1f, fadeIn) : 1f;
+                wt.rt.localScale = Vector3.one * popScale;
+                wt.rt.anchoredPosition = wt.startPos + new Vector2(0f, Mathf.Clamp01(wt.age / 2.35f) * 8f);
+                if (wt.cg != null) wt.cg.alpha = a;
+                if (wt.age >= 2.35f)
                 {
                     SafeDestroy(wt.rt.gameObject);
                     _worldToasts.RemoveAt(i);

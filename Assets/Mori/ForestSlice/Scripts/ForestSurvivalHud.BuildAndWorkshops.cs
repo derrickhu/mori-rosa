@@ -689,6 +689,16 @@ namespace Mori.ForestSlice
             _wsProduceBtn = ForestUiWidgets.MakeJellyButton("BtnProduce", sheet.transform, ForestComicUiSkin.BtnBlue, "生 产", 27,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 14f + _bottomSafePad), new Vector2(264f, 74f), OnWorkshopProduceClicked, out _wsBtnLbl);
 
+            // 右下角一键收取工坊已完工产出按钮（仅当本工坊有待收成品时显现）
+            _wsCollectBtn = ForestUiWidgets.MakeJellyButton("BtnWsCollect", sheet.transform, ForestComicUiSkin.BtnGreen, "收取 +0", 21,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-22f, 17f + _bottomSafePad), new Vector2(162f, 68f), () =>
+                {
+                    if (_activeWorkshop == null) return;
+                    if (_sim.TryCollectOrInteractNode(_activeWorkshop, out _))
+                        RefreshWorkshopDrawer();
+                }, out _wsCollectLbl);
+            _wsCollectBtn.gameObject.SetActive(false);
+
             _workshopDrawer.SetActive(false);
         }
 
@@ -2599,6 +2609,18 @@ namespace Mori.ForestSlice
                     _wsProduceBtn.GetComponent<Image>().sprite = canProd ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
                     _wsBtnLbl.fontSize = 25;
                     _wsBtnLbl.text = "生 产";
+                }
+            }
+
+            if (_wsCollectBtn != null && _wsCollectLbl != null)
+            {
+                int pending = _activeWorkshop.TotalPendingHarvestCount;
+                _wsCollectBtn.gameObject.SetActive(pending > 0);
+                if (pending > 0)
+                {
+                    bool isFull = _sim.IsNodeHarvestFullyCapped(_activeWorkshop);
+                    _wsCollectBtn.GetComponent<Image>().sprite = isFull ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGreen;
+                    _wsCollectLbl.text = isFull ? "仓库已满" : $"收取 +{pending}";
                 }
             }
         }

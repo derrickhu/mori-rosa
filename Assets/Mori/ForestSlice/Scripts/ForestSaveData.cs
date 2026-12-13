@@ -245,12 +245,14 @@ namespace Mori.ForestSlice
         public bool siteSalvageCleared;
         public int storedRes;
         public int storedAmount;
+        public int storedAmount2;
         public float prodTimer;
         public bool isUpgradingExisting;
         public float buildTimer;
         public float buildDuration;
         public string activeTitle;
         public List<QueueItemSaveEntry> queue = new List<QueueItemSaveEntry>();
+        public List<ResSaveEntry> readyOutputs = new List<ResSaveEntry>();
     }
 
     [Serializable]
