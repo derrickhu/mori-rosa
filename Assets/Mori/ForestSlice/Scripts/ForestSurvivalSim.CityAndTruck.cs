@@ -368,7 +368,7 @@ namespace Mori.ForestSlice
 
     public sealed partial class ForestSurvivalSim
     {
-        public const int MaxTruckSlotLv = 5;
+        public const int MaxTruckSlotLv = 6;
         public const int MaxLeaderGearTier = 4;
         public const int MaxLeaderTalentLv = 10;
 
@@ -499,8 +499,63 @@ namespace Mori.ForestSlice
 
         public bool IsCityZoneUnlocked(int zoneIdx)
         {
-            if (zoneIdx <= 0) return true;
+            if (zoneIdx <= 0) return TruckRepaired;
+            if (!RoadOpened) return false;
             return MaxClearedCityZone >= zoneIdx - 1;
+        }
+
+        public bool IsCityThreatTierUnlocked(int zoneIdx, int threatTier)
+        {
+            if (threatTier <= 0) return IsCityZoneUnlocked(zoneIdx);
+            if (zoneIdx < 0 || zoneIdx >= CityZoneThreatCleared.Length) return false;
+            return IsCityZoneUnlocked(zoneIdx) && CityZoneThreatCleared[zoneIdx] >= threatTier;
+        }
+
+        public bool CanStartCityRun(int zoneIdx, int threatTier, out string reason)
+        {
+            EnsureDailyReset();
+            if (zoneIdx < 0 || zoneIdx >= CitySites.Length) { reason = "无效城区"; return false; }
+            CitySiteDef s = CitySites[zoneIdx];
+            if (!IsCityZoneUnlocked(zoneIdx))
+            {
+                reason = zoneIdx <= 0 ? "请先修复【末日武装皮卡】" : (!RoadOpened ? "请先打通【盘山公路关卡】解锁深度城区" : $"需先击杀上一城区尸王解锁【{s.name}】");
+                return false;
+            }
+            if (ShelterLevel < s.requireShelterLv)
+            {
+                reason = $"需将营地避难所升至 Lv.{s.requireShelterLv} 方可进入【{s.name}】";
+                return false;
+            }
+            if (!IsCityThreatTierUnlocked(zoneIdx, threatTier))
+            {
+                string prevNm = threatTier == 1 ? "普通" : "精英";
+                reason = $"需先击杀本区【{prevNm}】尸王解锁【{CityThreatTierNames[Mathf.Clamp(threatTier, 0, 2)]}】难度！";
+                return false;
+            }
+            if (DieselFuel < 1)
+            {
+                int remMin = Mathf.CeilToInt((DieselFuelRegenIntervalSec - DieselFuelRegenSec) / 60f);
+                reason = $"战车燃油不足 (0/{MaxDieselFuel}，{remMin}分后恢复1格，或看视频立补+2)！";
+                return false;
+            }
+            if (Get(SurvRes.Ration) < s.rationCost)
+            {
+                reason = $"营地口粮不足 ({Get(SurvRes.Ration)}/{s.rationCost})，请前往炊事房烹制口粮！";
+                return false;
+            }
+            reason = null;
+            return true;
+        }
+
+        public bool TryConsumeCityRunEntryCost(int zoneIdx, int threatTier, out string reason)
+        {
+            if (!CanStartCityRun(zoneIdx, threatTier, out reason)) return false;
+            CitySiteDef s = CitySites[zoneIdx];
+            DieselFuel = Mathf.Max(0, DieselFuel - 1);
+            Add(SurvRes.Ration, -s.rationCost, false);
+            SelectedCityThreatTier = Mathf.Clamp(threatTier, 0, 2);
+            OnRetentionOrGoalsChanged?.Invoke();
+            return true;
         }
 
         // =====================================================================
@@ -711,8 +766,8 @@ namespace Mori.ForestSlice
         int GetWarTruckBonusCargo()
         {
             int cmLv = TruckChassisLvs[(int)TruckChassisSlot.CargoMagnet];
-            int[] table = { 0, 0, 35, 75, 125, 185 };
-            int chassisCargo = table[Mathf.Clamp(cmLv, 1, 5)];
+            int[] table = { 0, 0, 35, 75, 125, 185, 255 };
+            int chassisCargo = table[Mathf.Clamp(cmLv, 1, MaxTruckSlotLv)];
             int talentCargo = LeaderTalentLvs[2] * 12;
             return chassisCargo + talentCargo;
         }
@@ -720,8 +775,8 @@ namespace Mori.ForestSlice
         int GetWarTruckBonusHp()
         {
             int armLv = TruckChassisLvs[(int)TruckChassisSlot.BodyArmor];
-            int[] table = { 0, 0, 190, 430, 740, 1120 };
-            int chassisHp = table[Mathf.Clamp(armLv, 1, 5)];
+            int[] table = { 0, 0, 190, 430, 740, 1120, 1580 };
+            int chassisHp = table[Mathf.Clamp(armLv, 1, MaxTruckSlotLv)];
             int hazTier = LeaderGearTiers[(int)LeaderGearSlot.HazmatArmor];
             int[] gearHp = { 0, 120, 250, 410, 600 };
             int bootTier = LeaderGearTiers[(int)LeaderGearSlot.OffroadBoots];
@@ -740,14 +795,14 @@ namespace Mori.ForestSlice
             }
         }
 
-        public int TruckBreakableBarricadeTier => Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, 5);
+        public int TruckBreakableBarricadeTier => Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, MaxTruckSlotLv);
 
         public float TruckRamBaseDamage
         {
             get
             {
-                int lv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, 5);
-                float[] baseDmg = { 0f, 48f, 86f, 138f, 205f, 290f };
+                int lv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, MaxTruckSlotLv);
+                float[] baseDmg = { 0f, 48f, 86f, 138f, 205f, 290f, 395f };
                 float mul = 1f + LeaderTalentLvs[0] * 0.08f;
                 HeroSpec co = GetActiveCoDriverHero();
                 if (co != null && co.faction == HeroFaction.IronGuard)
@@ -760,9 +815,9 @@ namespace Mori.ForestSlice
         {
             get
             {
-                int ramLv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, 5);
+                int ramLv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.FrontRam], 1, MaxTruckSlotLv);
                 int bootTier = LeaderGearTiers[(int)LeaderGearSlot.OffroadBoots];
-                return Mathf.Clamp((ramLv - 1) * 0.14f + bootTier * 0.06f, 0f, 0.72f);
+                return Mathf.Clamp((ramLv - 1) * 0.13f + bootTier * 0.06f, 0f, 0.72f);
             }
         }
 
@@ -770,9 +825,9 @@ namespace Mori.ForestSlice
         {
             get
             {
-                int engLv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.TurboEngine], 1, 5);
+                int engLv = Mathf.Clamp(TruckChassisLvs[(int)TruckChassisSlot.TurboEngine], 1, MaxTruckSlotLv);
                 int bootTier = LeaderGearTiers[(int)LeaderGearSlot.OffroadBoots];
-                return 4.9f + (engLv - 1) * 0.45f + bootTier * 0.18f;
+                return 4.9f + (engLv - 1) * 0.42f + bootTier * 0.18f;
             }
         }
 
@@ -957,8 +1012,12 @@ namespace Mori.ForestSlice
             Coins -= coinCost;
             Pay(costs);
             TruckChassisLvs[idx]++;
+            TruckModsTotal++;
+            DailyUpgradesDone++;
             msg = $"【{GetChassisSlotName(s)}】升至 Lv.{TruckChassisLvs[idx]}！战车评分为 {WarTruckTotalPowerScore}";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -1020,8 +1079,12 @@ namespace Mori.ForestSlice
             Pay(costs);
             TruckTurretLvs[idx]++;
             EquippedTurret = t;
+            TruckModsTotal++;
+            DailyUpgradesDone++;
             msg = $"【{GetTurretName(t)}】{(lv == 0 ? "成功研发并挂载" : $"升至 Lv.{TruckTurretLvs[idx]}")}！";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -1075,8 +1138,12 @@ namespace Mori.ForestSlice
             Pay(costs);
             TruckSideWeaponLvs[idx]++;
             EquippedSideWeapon = w;
+            TruckModsTotal++;
+            DailyUpgradesDone++;
             msg = $"【{GetSideWeaponName(w)}】{(lv == 0 ? "成功挂载至车身两侧" : $"升至 Lv.{TruckSideWeaponLvs[idx]}")}！";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -1098,8 +1165,12 @@ namespace Mori.ForestSlice
             Pay(costs);
             TruckRearMineLv++;
             EquippedRearGadget = TruckRearGadgetType.ProximityMine;
+            TruckModsTotal++;
+            DailyUpgradesDone++;
             msg = $"【车尾感应阔剑雷】{(TruckRearMineLv == 1 ? "已激活自动布雷" : $"升至 Lv.{TruckRearMineLv}")}！";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -1229,8 +1300,12 @@ namespace Mori.ForestSlice
                 OnLeaderOutfitChanged?.Invoke();
             }
 
+            LeaderGearForgedTotal++;
+            DailyUpgradesDone++;
             msg = $"车长穿戴【{GetLeaderGearName(s, newTier)}】！外观同步进阶 · 毒雾抗性 {LeaderHazardResistPct}%";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -1267,8 +1342,11 @@ namespace Mori.ForestSlice
             Coins -= coins;
             Add(SurvRes.MutantChip, -chips);
             LeaderTalentLvs[branch]++;
+            DailyUpgradesDone++;
             msg = $"【{GetLeaderTalentName(branch)}】提升至 Lv.{LeaderTalentLvs[branch]}！";
+            EvaluateQuestProgress();
             OnWarTruckOrLeaderChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 

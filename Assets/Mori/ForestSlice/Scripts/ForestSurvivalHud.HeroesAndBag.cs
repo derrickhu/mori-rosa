@@ -259,6 +259,8 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _wwHdBadgeRowDescs = new TextMeshProUGUI[6];
         readonly Image[] _wwHdBadgeRowBtnImgs = new Image[6];
         readonly TextMeshProUGUI[] _wwHdBadgeRowBtnLbls = new TextMeshProUGUI[6];
+        readonly Image[] _wwHdBadgeEnhBtnImgs = new Image[6];
+        readonly TextMeshProUGUI[] _wwHdBadgeEnhBtnLbls = new TextMeshProUGUI[6];
 
         // Sub-tab 3: 装备（4部位工坊战备 2×2 打造升阶网格：武器/护甲/战靴/战术镜）
         readonly Image[] _wwHdGearSlotCards = new Image[4];
@@ -1381,21 +1383,21 @@ namespace Mori.ForestSlice
             _wwHdSkillBriefDescTxt.lineSpacing = 1.14f;
 
             Image roleSpecCard = MakeImg("RoleSpecCard", page, ForestComicUiSkin.WwZebraRow, Color.white,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -464f), new Vector2(-16f, 76f), false);
-            _wwHdRoleSpecCardTxt = MakeCleanDarkText("RoleSpecTxt", roleSpecCard.transform, "", 15, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -448f), new Vector2(-16f, 60f), false);
+            _wwHdRoleSpecCardTxt = MakeCleanDarkText("RoleSpecTxt", roleSpecCard.transform, "", 14, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            _wwHdRoleSpecCardTxt.rectTransform.offsetMin = new Vector2(16f, 6f);
-            _wwHdRoleSpecCardTxt.rectTransform.offsetMax = new Vector2(-16f, -6f);
+            _wwHdRoleSpecCardTxt.rectTransform.offsetMin = new Vector2(16f, 4f);
+            _wwHdRoleSpecCardTxt.rectTransform.offsetMax = new Vector2(-16f, -4f);
             _wwHdRoleSpecCardTxt.richText = true;
             _wwHdRoleSpecCardTxt.enableWordWrapping = true;
             _wwHdRoleSpecCardTxt.enableAutoSizing = true;
-            _wwHdRoleSpecCardTxt.fontSizeMin = 13;
-            _wwHdRoleSpecCardTxt.fontSizeMax = 15;
-            _wwHdRoleSpecCardTxt.lineSpacing = 1.18f;
+            _wwHdRoleSpecCardTxt.fontSizeMin = 12;
+            _wwHdRoleSpecCardTxt.fontSizeMax = 14;
+            _wwHdRoleSpecCardTxt.lineSpacing = 1.12f;
 
-            // 底部饱满主升级按钮（支持按住连升 holdRepeat + ConsumeHoldRepeatSuppressClick 防松手多升 1 次）
-            _wwHdLvUpMainBtn = MakeBtn("BtnDetailLevelUp", page, ForestComicUiSkin.BtnBlue, "升级 · 50", 24,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(256f, 82f),
+            // 底部饱满主升级按钮（宽 356px 容纳经验+铜币+英雄勋章突破三元消耗，零溢出零压盖）
+            _wwHdLvUpMainBtn = MakeBtn("BtnDetailLevelUp", page, ForestComicUiSkin.BtnBlue, "升级 · 50", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 8f), new Vector2(356f, 74f),
                 () =>
                 {
                     if (_wwHdLvUpFeedback != null && _wwHdLvUpFeedback.ConsumeHoldRepeatSuppressClick())
@@ -1412,11 +1414,15 @@ namespace Mori.ForestSlice
                 _wwHdLvUpFeedback.onHoldRepeatAction = OnDetailLevelUpClicked;
             }
             _wwHdLvUpCostIco = ForestUiWidgets.MakeIcon("ExpIco", _wwHdLvUpMainBtn.transform,
-                GetEconResIcon(SurvRes.HeroExp), new Vector2(-92f, 0f), new Vector2(36f, 36f));
-            _wwHdLvUpMainBtnLbl.rectTransform.anchoredPosition = new Vector2(16f, 0f);
+                GetEconResIcon(SurvRes.HeroExp), new Vector2(-140f, 0f), new Vector2(36f, 36f));
+            _wwHdLvUpMainBtnLbl.rectTransform.offsetMin = new Vector2(54f, 6f);
+            _wwHdLvUpMainBtnLbl.rectTransform.offsetMax = new Vector2(-18f, -6f);
+            _wwHdLvUpMainBtnLbl.enableAutoSizing = true;
+            _wwHdLvUpMainBtnLbl.fontSizeMin = 13;
+            _wwHdLvUpMainBtnLbl.fontSizeMax = 19;
 
             Image lvDot = ForestUiWidgets.MakeIcon("LvRedDot", _wwHdLvUpMainBtn.transform, ForestComicUiSkin.RedDotBadge,
-                new Vector2(120f, 32f), new Vector2(28f, 28f));
+                new Vector2(166f, 28f), new Vector2(28f, 28f));
             MakeText("Bang", lvDot.transform, "!", 18, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
             _wwHdLvUpRedDot = lvDot.gameObject;
@@ -1750,16 +1756,21 @@ namespace Mori.ForestSlice
                     ForestComicUiSkin.InkDark, TextAnchor.UpperLeft,
                     new Vector2(0f, 1f), new Vector2(0.65f, 1f), new Vector2(0f, 1f), new Vector2(92f, -12f), new Vector2(0f, 26f));
 
-                _wwHdBadgeRowCounts[i] = MakeCleanDarkText("Cnt", row.transform, "空闲 0 / 拥有 0", 14,
+                _wwHdBadgeRowCounts[i] = MakeCleanDarkText("Cnt", row.transform, "空闲 0 / 拥有 0", 13,
                     ForestComicUiSkin.AccentPurple, TextAnchor.UpperRight,
-                    new Vector2(0.45f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-142f, -14f), new Vector2(0f, 24f));
+                    new Vector2(0.36f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-232f, -14f), new Vector2(0f, 24f));
 
-                _wwHdBadgeRowDescs[i] = MakeCleanDarkText("Desc", row.transform, ForestSurvivalSim.GetBadgeDesc(bId), 14,
+                _wwHdBadgeRowDescs[i] = MakeCleanDarkText("Desc", row.transform, ForestSurvivalSim.GetBadgeDesc(bId), 13,
                     ForestComicUiSkin.InkMuted, TextAnchor.LowerLeft,
-                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(92f, 10f), new Vector2(-228f, 38f));
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(92f, 10f), new Vector2(-318f, 38f));
 
-                Button actBtn = MakeBtn("BtnBadgeAct_" + i, row.transform, ForestComicUiSkin.BtnBlue, "装 配", 18,
-                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(118f, 52f),
+                Button enhBtn = MakeBtn("BtnBadgeEnh_" + i, row.transform, ForestComicUiSkin.BtnOrange, "精炼", 15,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-124f, 0f), new Vector2(100f, 52f),
+                    () => OnBadgeEnhanceClicked(bId), out _wwHdBadgeEnhBtnLbls[i]);
+                _wwHdBadgeEnhBtnImgs[i] = enhBtn.GetComponent<Image>();
+
+                Button actBtn = MakeBtn("BtnBadgeAct_" + i, row.transform, ForestComicUiSkin.BtnBlue, "装 配", 16,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(104f, 52f),
                     () => OnBadgeRowActionClicked(bId), out _wwHdBadgeRowBtnLbls[i]);
                 _wwHdBadgeRowBtnImgs[i] = actBtn.GetComponent<Image>();
             }
@@ -2164,7 +2175,12 @@ namespace Mori.ForestSlice
                 return h.shards >= 10;
 
             int expNeed = _sim.GetHeroLevelUpExpCost(h.level);
-            if (h.level < _sim.MaxHeroLevelCap && _sim.Get(SurvRes.HeroExp) >= expNeed)
+            int coinNeed = ForestSurvivalSim.GetHeroLevelUpCoinCost(h.level);
+            int medalNeed = ForestSurvivalSim.GetHeroBreakthroughMedalCost(h.level);
+            if (h.level < _sim.MaxHeroLevelCap &&
+                _sim.Get(SurvRes.HeroExp) >= expNeed &&
+                _sim.Coins >= coinNeed &&
+                _sim.Get(SurvRes.HeroMedal) >= medalNeed)
                 return true;
 
             if (h.star < 5)
@@ -2670,15 +2686,27 @@ namespace Mori.ForestSlice
 
             if (h.level >= _sim.MaxHeroLevelCap)
             {
-                SpawnScreenCenterBanner($"已达当前英雄等级上限 Lv.{_sim.MaxHeroLevelCap}！回营地提升玩家领主等级（每+1级上限+5）！");
+                SpawnScreenCenterBanner($"已达当前英雄等级上限 Lv.{_sim.MaxHeroLevelCap}！回营地提升玩家领主等级（每+1级上限+3，满级Lv.90）！");
                 return;
             }
 
             int expNeed = _sim.GetHeroLevelUpExpCost(h.level);
+            int coinNeed = ForestSurvivalSim.GetHeroLevelUpCoinCost(h.level);
+            int medalNeed = ForestSurvivalSim.GetHeroBreakthroughMedalCost(h.level);
             if (_sim.Get(SurvRes.HeroExp) < expNeed)
             {
                 SpawnScreenCenterBanner("英雄经验不足！前往【山口哨卡闯关】或领取【巡逻挂机箱】获取海量英雄经验！");
                 OpenStagePosterModal();
+                return;
+            }
+            if (_sim.Coins < coinNeed)
+            {
+                SpawnScreenCenterBanner($"营地铜币不足（需 {coinNeed}）！完成居民订单、行商交割或巡逻收益可赚取铜币！");
+                return;
+            }
+            if (medalNeed > 0 && _sim.Get(SurvRes.HeroMedal) < medalNeed)
+            {
+                SpawnScreenCenterBanner($"进阶突破需英雄勋章 ×{medalNeed}（现有 {_sim.Get(SurvRes.HeroMedal)}）！可通过首领闯关、丧尸城与每日活跃获取！");
                 return;
             }
 
@@ -2806,6 +2834,21 @@ namespace Mori.ForestSlice
             }
             _wwHdSelectedBadgeSlot = slotIdx;
             RefreshHeroDetailModal();
+        }
+
+        void OnBadgeEnhanceClicked(TacticalBadgeId badge)
+        {
+            if (_sim.TryEnhanceTacticalBadge(badge, out string msg))
+            {
+                ForestAudioManager.Play(GameSfx.UpgradeBurst, 0.90f, 0.04f, 0.10f);
+                RefreshHeroDetailModal();
+            }
+            else
+            {
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+            }
+            if (!string.IsNullOrEmpty(msg))
+                SpawnScreenCenterBanner(msg);
         }
 
         void OnBadgeRowActionClicked(TacticalBadgeId badge)
@@ -3133,7 +3176,10 @@ namespace Mori.ForestSlice
 
             // 底部 4 子页签红点计算
             int expCost = _sim.GetHeroLevelUpExpCost(h.level);
-            bool canLvUp = h.unlocked && h.level < _sim.MaxHeroLevelCap && ownExp >= expCost;
+            int coinCostLv = ForestSurvivalSim.GetHeroLevelUpCoinCost(h.level);
+            int medalCostLv = ForestSurvivalSim.GetHeroBreakthroughMedalCost(h.level);
+            bool canLvUp = h.unlocked && h.level < _sim.MaxHeroLevelCap &&
+                           ownExp >= expCost && _sim.Coins >= coinCostLv && _sim.Get(SurvRes.HeroMedal) >= medalCostLv;
             bool canSkillUp = false;
             if (h.unlocked)
             {
@@ -3216,11 +3262,16 @@ namespace Mori.ForestSlice
             }
             else
             {
-                _wwHdLvUpMainBtnImg.sprite = ownExp >= expCost ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
-                _wwHdLvUpCostIco.sprite = GetEconResIcon(SurvRes.HeroExp);
-                _wwHdLvUpMainBtnLbl.fontSize = 18;
-                _wwHdLvUpMainBtnLbl.text = $"升 级\n英雄经验 {FormatEconCount(expCost)}";
-                _wwHdLvUpRedDot.SetActive(ownExp >= expCost);
+                bool isBreakthrough = medalCostLv > 0;
+                _wwHdLvUpMainBtnImg.sprite = canLvUp
+                    ? (isBreakthrough ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnBlue)
+                    : ForestComicUiSkin.BtnGrey;
+                _wwHdLvUpCostIco.sprite = isBreakthrough ? GetEconResIcon(SurvRes.HeroMedal) : GetEconResIcon(SurvRes.HeroExp);
+                _wwHdLvUpMainBtnLbl.fontSize = isBreakthrough ? 15 : 16;
+                _wwHdLvUpMainBtnLbl.text = isBreakthrough
+                    ? $"勋章突破\n经验{FormatEconCount(expCost)} 币{coinCostLv} 勋×{medalCostLv}"
+                    : $"升 级\n经验{FormatEconCount(expCost)} · 币{coinCostLv}";
+                _wwHdLvUpRedDot.SetActive(canLvUp);
             }
 
             // ---------------- Sub-tab 1: [升星] (5星×5星瓣) ----------------
@@ -3378,10 +3429,33 @@ namespace Mori.ForestSlice
                 int freeB = _sim.GetFreeBadgeCount(bId);
                 int rar = ForestSurvivalSim.GetBadgeRarity0To5(bId);
 
+                int enhLv = _sim.GetBadgeEnhanceLevel(bId);
+                _wwHdBadgeRowNames[i].text = enhLv > 0 ? $"{ForestSurvivalSim.GetBadgeName(bId)} +{enhLv}" : ForestSurvivalSim.GetBadgeName(bId);
                 _wwHdBadgeRowCards[i].sprite = ownB > 0 ? ForestComicUiSkin.GetClippedCard(rar) : ForestComicUiSkin.ClippedCardGrey;
                 _wwHdBadgeRowIcons[i].sprite = GetEconArt(ForestSurvivalSim.GetBadgeIconKey(bId));
                 _wwHdBadgeRowIcons[i].color = ownB > 0 ? Color.white : new Color(0.55f, 0.58f, 0.68f, 0.82f);
-                _wwHdBadgeRowCounts[i].text = $"空闲 {freeB} / 拥有 {ownB}";
+                _wwHdBadgeRowCounts[i].text = $"空闲 {freeB}/{ownB} · 勋{_sim.Get(SurvRes.HeroMedal)}";
+
+                if (_wwHdBadgeEnhBtnImgs[i] != null && _wwHdBadgeEnhBtnLbls[i] != null)
+                {
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.BadgeEnhance))
+                    {
+                        _wwHdBadgeEnhBtnImgs[i].sprite = ForestComicUiSkin.BtnGrey;
+                        _wwHdBadgeEnhBtnLbls[i].text = "Lv6精炼";
+                    }
+                    else if (enhLv >= ForestSurvivalSim.MaxBadgeEnhanceLv)
+                    {
+                        _wwHdBadgeEnhBtnImgs[i].sprite = ForestComicUiSkin.BtnGrey;
+                        _wwHdBadgeEnhBtnLbls[i].text = "已满精";
+                    }
+                    else
+                    {
+                        _sim.GetBadgeEnhanceCost(bId, out int mCost, out int cCost);
+                        bool canEnh = ownB > 0 && _sim.Get(SurvRes.HeroMedal) >= mCost && _sim.Coins >= cCost;
+                        _wwHdBadgeEnhBtnImgs[i].sprite = canEnh ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                        _wwHdBadgeEnhBtnLbls[i].text = $"精炼\n勋{mCost}";
+                    }
+                }
 
                 bool equippedOnCur = false;
                 for (int s = 0; s < 3; s++)

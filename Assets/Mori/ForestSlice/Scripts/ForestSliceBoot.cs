@@ -408,12 +408,15 @@ namespace Mori.ForestSlice
                 _sim.TriggerIntroDialog();
                 _saveMgr?.SaveNow(immediateCloudFlush: false, reason: "intro-shown");
             }
-            else if (_pendingOfflineSummary.HasNotableProgress)
+            else if (_sim.HasPendingOfflineModal || _pendingOfflineSummary.HasNotableProgress)
             {
-                string msg = _pendingOfflineSummary.BuildSummaryToast();
+                if (!_sim.HasPendingOfflineModal)
+                {
+                    _sim.PendingOfflineSummary = _pendingOfflineSummary;
+                    _sim.HasPendingOfflineModal = true;
+                }
                 _pendingOfflineSummary = default;
-                if (!string.IsNullOrEmpty(msg))
-                    _hud.ShowCenterToast(msg);
+                _hud.OpenOfflineSummaryModal();
             }
         }
 

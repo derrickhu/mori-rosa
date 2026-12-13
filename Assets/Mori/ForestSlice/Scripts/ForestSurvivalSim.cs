@@ -351,6 +351,7 @@ namespace Mori.ForestSlice
         public bool watered;
         public bool fertilized;
         public bool pollinated;
+        public bool tendedThisCycle;
     }
 
     public enum RanchAnimalKind
@@ -700,7 +701,7 @@ namespace Mori.ForestSlice
 
         public const int MinPlayableChunk = 1;
         public const int MaxPlayableChunk = 9;
-        public const int MaxCampLevel = 15;
+        public const int MaxCampLevel = 30;
         public const int StagesPerAct = 30;
         public const int MaxBattleStages = 90;
 
@@ -1162,28 +1163,41 @@ namespace Mori.ForestSlice
         public string ActiveLeaderBustKey => PuppetRegistry.ResolveBustKey("ache", ActiveLeaderLoadout.headTier);
         public string ActiveLeaderFullBodyKey => PuppetRegistry.ResolveFullBodyKey("ache", ActiveLeaderLoadout.bodyTier);
 
-        public void EquipLeaderSuit(OutfitTier tier, bool manual = true)
+        public bool EquipLeaderSuit(OutfitTier tier, bool manual = true)
         {
+            if (manual && !IsLeaderOutfitTierUnlocked(tier))
+                return false;
             ActiveLeaderLoadout = PuppetPartLoadout.Uniform(tier);
             if (manual) LeaderOutfitManuallyCustomized = true;
             OnLeaderOutfitChanged?.Invoke();
             OnWarTruckOrLeaderChanged?.Invoke();
+            return true;
         }
 
-        public void SetLeaderSlotTier(PuppetEquipSlot slot, OutfitTier tier, bool manual = true)
+        public bool SetLeaderSlotTier(PuppetEquipSlot slot, OutfitTier tier, bool manual = true)
         {
+            if (manual && !IsLeaderOutfitTierUnlocked(tier))
+                return false;
             ActiveLeaderLoadout.SetSlot(slot, tier);
             if (manual) LeaderOutfitManuallyCustomized = true;
             OnLeaderOutfitChanged?.Invoke();
             OnWarTruckOrLeaderChanged?.Invoke();
+            return true;
         }
 
         public OutfitTier CycleLeaderSlotTier(PuppetEquipSlot slot)
         {
             OutfitTier cur = ActiveLeaderLoadout.GetSlot(slot);
-            OutfitTier next = (OutfitTier)(((int)cur + 1) % 3);
-            SetLeaderSlotTier(slot, next, manual: true);
-            return next;
+            for (int step = 1; step <= 3; step++)
+            {
+                OutfitTier cand = (OutfitTier)(((int)cur + step) % 3);
+                if (IsLeaderOutfitTierUnlocked(cand))
+                {
+                    SetLeaderSlotTier(slot, cand, manual: true);
+                    return cand;
+                }
+            }
+            return cur;
         }
 
         public static string GetLeaderOutfitSlotTitle(PuppetEquipSlot slot)
@@ -1238,7 +1252,8 @@ namespace Mori.ForestSlice
         public bool RadioRepaired => IsActiveOrUpgrading("radio_post");
         public bool TruckRepaired => IsActiveOrUpgrading("relic_truck");
         public bool RoadOpened => IsActiveOrUpgrading("relic_road_gate");
-        public bool CanLaunchCityRun => TruckRepaired && RoadOpened;
+        // 核心卖点提前：修好武装皮卡（CampLv.3）即可首闯 Zone 0 外环公路；公路关卡（CampLv.6）解锁 Zone 1–4 深度封锁区！
+        public bool CanLaunchCityRun => TruckRepaired;
         public bool HasWatchtower => IsActiveOrUpgrading("watchtower");
         public bool HasBarricade => IsActiveOrUpgrading("barricade");
         public bool HasDock => IsActiveOrUpgrading("river_dock");
@@ -1276,7 +1291,8 @@ namespace Mori.ForestSlice
                 int genLv = GetNodeLevel("relic_generator", 0);
                 float m = genLv >= 3 ? 1.65f : (genLv == 2 ? 1.45f : (genLv == 1 ? 1.25f : 1.0f));
                 float postScore = GetPostScoreSum(DelegationPostKind.WorkshopSpeed);
-                return m * CampMoraleMultiplier * (1f + postScore * 0.014f);
+                float overclock = WorkshopOverclockSec > 0f ? 2.0f : 1.0f;
+                return m * CampMoraleMultiplier * (1f + postScore * 0.014f) * overclock;
             }
         }
 
@@ -1341,9 +1357,9 @@ namespace Mori.ForestSlice
 
         public static int GetWorkshopSlotCap(CampNode workshop)
         {
-            if (workshop == null) return 3;
+            if (workshop == null) return 4;
             int lv = Mathf.Max(1, workshop.level);
-            return Mathf.Clamp(2 + lv, 3, 5); // Lv.1=3格, Lv.2=4格, Lv.3+=5格！
+            return Mathf.Clamp(2 + lv * 2, 4, 10); // Lv.1=4格, Lv.2=6格, Lv.3=8格, Lv.4=10格！
         }
 
         public ForestSurvivalSim()
@@ -1399,12 +1415,17 @@ namespace Mori.ForestSlice
             EnsureCombatSquad();
             EnsureActiveOrders();
             RefreshCaravanOffers();
+            EnsureDailyReset();
         }
 
         public static int GetXpNeed(int level)
         {
-            int[] table = { 0, 70, 130, 200, 290, 400, 530, 680, 850, 1050, 1280, 1540, 1820, 2120, 2450 };
-            return level > 0 && level < table.Length ? table[level] : 2800;
+            if (level <= 1) return 80;
+            if (level == 2) return 170;
+            if (level == 3) return 300;
+            if (level == 4) return 480;
+            if (level == 5) return 720;
+            return Mathf.RoundToInt(720f * Mathf.Pow(1.158f, level - 5) / 10f) * 10;
         }
 
         public void AddXp(int amount) => AddXp(amount, new Vector2(16.0f, 19.5f));
@@ -1817,8 +1838,11 @@ namespace Mori.ForestSlice
                 }
             }
             target.assignedHeroIds[slotIdx] = heroId;
+            if (!string.IsNullOrEmpty(heroId))
+                DelegatesAssignedTotal++;
             SyncHeroAssignedFlags();
             OnDelegationChanged?.Invoke();
+            EvaluateQuestProgress();
             return true;
         }
 
@@ -1876,10 +1900,10 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 《疯狂水世界》级英雄独立经济 · 5×5星瓣 · 四技能 · 徽章 · 4槽工坊装备 · 阵营光环
         // =====================================================================
-        public int MaxHeroLevelCap => Mathf.Max(5, CampLevel * 5);
+        public int MaxHeroLevelCap => Mathf.Min(90, Mathf.Max(5, CampLevel * 3));
 
         public int GetHeroLevelUpExpCost(int currentLevel)
-            => Mathf.RoundToInt(50f * Mathf.Pow(Mathf.Max(1, currentLevel), 1.45f));
+            => Mathf.RoundToInt(55f * Mathf.Pow(Mathf.Max(1, currentLevel), 1.48f));
 
         // 保留旧版静态查询签名以保证工程零编译断链
         public static int GetHeroLevelUpCoins(int curLv) => 60 + curLv * 45;
@@ -1913,17 +1937,39 @@ namespace Mori.ForestSlice
             int expOwn = Get(SurvRes.HeroExp);
             if (expOwn < expNeed)
             {
-                msg = $"英雄经验不足 ({expOwn}/{expNeed})，请前往【山口闯关】或领取【巡逻补给箱】！";
+                msg = $"英雄经验不足 ({expOwn}/{expNeed})，请前往【迎击防线】或领取【巡逻补给箱】！";
+                return false;
+            }
+            int coinNeed = GetHeroLevelUpCoinCost(h.level);
+            if (Coins < coinNeed)
+            {
+                msg = $"营地铜币不足 ({Coins}/{coinNeed})，请交付居民订单或行商贸易！";
+                return false;
+            }
+            int medalNeed = GetHeroBreakthroughMedalCost(h.level);
+            if (medalNeed > 0 && Get(SurvRes.HeroMedal) < medalNeed)
+            {
+                msg = $"Lv.{h.level} 突破需【英雄勋章×{medalNeed}】（当前 {Get(SurvRes.HeroMedal)}），可通过迎击首通/都市尸王/每日100活跃获取！";
                 return false;
             }
 
             Add(SurvRes.HeroExp, -expNeed);
+            Coins -= coinNeed;
+            if (medalNeed > 0)
+            {
+                Add(SurvRes.HeroMedal, -medalNeed, false);
+                HeroMedalBreakthroughsTotal++;
+            }
             h.spentHeroExp += expNeed;
             h.level++;
             HeroLevelUpsTotal++;
+            DailyUpgradesDone++;
             OnDelegationChanged?.Invoke();
             EvaluateQuestProgress();
-            msg = $"{h.name} 升至 Lv.{h.level}！六维战力与委任效率同步提升！";
+            OnRetentionOrGoalsChanged?.Invoke();
+            msg = medalNeed > 0
+                ? $"★ {h.name} 消耗英雄勋章突破至 Lv.{h.level}！战力大幅跃升！"
+                : $"{h.name} 升至 Lv.{h.level}！六维战力与委任效率同步提升！";
             return true;
         }
 
@@ -3038,7 +3084,12 @@ namespace Mori.ForestSlice
                 }
             }
 
-            // 5. 上阵阵营光环 + 阵位加成
+            // 5. 上阵阵营光环 + 阵位加成 + 车队营地光环 + 徽章全局精炼 + 战败破壁增益
+            float campHalo = GetTruckCampHaloPct() + GetBadgeGlobalEnhancePct() + (DefeatBreakthroughBuffSec > 0f ? 0.20f : 0f);
+            hpPct += campHalo;
+            atkPct += campHalo;
+            spPct += campHalo;
+
             if (includeSquadSynergy)
             {
                 GetFactionAuraState(out _, out _, out float facBonus, out _, out _, out _);
@@ -3232,7 +3283,7 @@ namespace Mori.ForestSlice
         public int GetMaxDeployHeroCount()
         {
             if (_gmUnlockFullSquad) return 5;
-            return CampLevel < 4 ? 2 : (CampLevel < 8 ? 3 : (CampLevel < 12 ? 4 : 5));
+            return CampLevel < 4 ? 2 : (CampLevel < 8 ? 3 : (CampLevel < 13 ? 4 : 5));
         }
 
         public int GetDeployedHeroCount()
@@ -3962,18 +4013,16 @@ namespace Mori.ForestSlice
             int recPower;
             switch (s)
             {
-                case 1: recPower = 1320; break;
-                case 2: recPower = 1650; break;
-                case 3: recPower = 2120; break;
-                case 4: recPower = 2680; break;
-                case 5: recPower = 3350; break;
+                case 1: recPower = 1200; break;
+                case 2: recPower = 1580; break;
+                case 3: recPower = 2050; break;
+                case 4: recPower = 2650; break;
+                case 5: recPower = 3400; break;
                 default:
                 {
-                    // 1..90 关平滑成长曲线（1..40 保持原有手感，41..90 随三幕高阶养成平滑递进）
-                    float raw = s <= 40
-                        ? (3350f + (s - 5) * 620f + Mathf.Pow(s - 5, 1.72f) * 62f)
-                        : (53000f + (s - 40) * 2450f + Mathf.Pow(s - 40, 1.55f) * 140f);
-                    if (isBoss) raw *= 1.08f;
+                    // 1..90 关 30 天三画像对齐曲线（第 30 关 ~42k / 第 60 关 ~122k / 第 90 关 ~258k，配合车队光环与徽章精炼留足策略空间）
+                    float raw = 3400f + (s - 5) * 800f + Mathf.Pow(s - 5, 1.60f) * 172f;
+                    if (isBoss) raw *= 1.07f;
                     recPower = Mathf.RoundToInt(raw / 10f) * 10;
                     break;
                 }
@@ -4155,6 +4204,8 @@ namespace Mori.ForestSlice
             HordeRepelled = true;
             HordePosterShown = false;
             HordeTimerSec = 1799f;
+            DailyBattleDone++;
+            OnRetentionOrGoalsChanged?.Invoke();
 
             AddXp(spec.rewardXp, new Vector2(15.2f, 11.4f));
 
@@ -4207,6 +4258,7 @@ namespace Mori.ForestSlice
 
         public bool TrySweepClearedWave(out string msg)
         {
+            EnsureDailyReset();
             if (HordeWaveCleared <= 0)
             {
                 msg = "请先亲自迎击通关第 1 关后再开启巡山扫荡！";
@@ -4217,16 +4269,33 @@ namespace Mori.ForestSlice
                 msg = $"巡山小队整备冷却中（{Mathf.CeilToInt(SweepCooldownSec)}秒）";
                 return false;
             }
+            bool useFree = DailyFreeSweepsUsed < DailyFreeSweepLimit;
+            if (!useFree)
+            {
+                if (Get(SurvRes.Ration) < 4)
+                {
+                    msg = $"今日免费扫荡已满 ({DailyFreeSweepLimit}/{DailyFreeSweepLimit})，额外扫荡需消耗口粮×4（当前 {Get(SurvRes.Ration)}）";
+                    return false;
+                }
+                Add(SurvRes.Ration, -4, false);
+            }
+            else
+            {
+                DailyFreeSweepsUsed++;
+            }
             SweepCooldownSec = 25f;
             BattleStageSpec sp = GetBattleStageSpec(HordeWaveCleared);
             int heroExp = Mathf.Max(240, Mathf.RoundToInt(sp.rewardHeroExp * 0.75f));
-            int coins = 110 + HordeWaveCleared * 35;
+            int coins = 90 + HordeWaveCleared * 24;
             int books = Mathf.Max(2, sp.rewardSkillBooks / 2);
             Coins += coins;
             Add(SurvRes.HeroExp, heroExp, notifyToast: true);
             Add(SurvRes.SkillBook, books, notifyToast: true);
             AddXp(18, new Vector2(14.6f, 11.8f));
-            msg = $"巡山扫荡第 {HordeWaveCleared} 关成功！英雄经验+{heroExp} · 技能书+{books} · 铜币+{coins}";
+            DailyBattleDone++;
+            OnRetentionOrGoalsChanged?.Invoke();
+            string tag = useFree ? $"免费({DailyFreeSweepsUsed}/{DailyFreeSweepLimit})" : "耗口粮×4";
+            msg = $"巡山扫荡第 {HordeWaveCleared} 关[{tag}]：经验+{heroExp} · 技能书+{books} · 铜币+{coins}";
             return true;
         }
 
@@ -4235,14 +4304,14 @@ namespace Mori.ForestSlice
         {
             minutesAccum = Mathf.Clamp(Mathf.FloorToInt(PatrolAccumSec / 60f), 0, 720);
             int s = Mathf.Max(1, HordeWaveCleared);
-            heroExp = minutesAccum * (18 + 12 * s);
-            coins = minutesAccum * (8 + 5 * s);
-            skillBooks = minutesAccum >= 15
-                ? (minutesAccum / 15) * (1 + s / 10)
+            heroExp = Mathf.RoundToInt(minutesAccum * (15f + 10.2f * s));
+            coins = Mathf.RoundToInt(minutesAccum * (2.2f + 0.85f * s));
+            skillBooks = minutesAccum >= 20
+                ? Mathf.Max(1, Mathf.FloorToInt((minutesAccum / 20f) * (1f + s / 12f)))
                 : (minutesAccum >= 5 ? 1 : 0);
         }
 
-        public bool TryClaimPatrolChest(out int heroExp, out int coins, out int skillBooks, out string summary)
+        public bool TryClaimPatrolChest(out int heroExp, out int coins, out int skillBooks, out string summary, bool doubleReward = false)
         {
             GetPatrolPendingRewards(out heroExp, out coins, out skillBooks, out int mins);
             if (mins < 1 || heroExp <= 0)
@@ -4253,14 +4322,25 @@ namespace Mori.ForestSlice
                 summary = "哨卡巡逻累积尚不足 1 分钟，稍后再来领取吧！";
                 return false;
             }
+            if (doubleReward)
+            {
+                heroExp *= 2;
+                coins *= 2;
+                skillBooks *= 2;
+            }
 
             PatrolAccumSec = Mathf.Max(0f, PatrolAccumSec - mins * 60f);
             Add(SurvRes.HeroExp, heroExp, notifyToast: true);
             Coins += coins;
             if (skillBooks > 0)
                 Add(SurvRes.SkillBook, skillBooks, notifyToast: true);
+            DailyPatrolClaimed++;
+            PatrolClaimedTotal++;
+            EvaluateQuestProgress();
+            OnRetentionOrGoalsChanged?.Invoke();
 
-            summary = $"领取哨卡巡逻 {mins} 分钟收益：英雄经验+{heroExp} · 铜币+{coins}"
+            string dblTag = doubleReward ? "【2×翻倍】" : "";
+            summary = $"领取哨卡巡逻 {mins} 分钟收益{dblTag}：英雄经验+{heroExp} · 铜币+{coins}"
                     + (skillBooks > 0 ? $" · 技能书+{skillBooks}" : "");
             return true;
         }
@@ -4313,6 +4393,8 @@ namespace Mori.ForestSlice
             }
 
             Add(SurvRes.RecruitTicket, -cnt);
+            DailyRadioOrTradeDone++;
+            OnRetentionOrGoalsChanged?.Invoke();
             var newlyUnlockedHeroes = new List<HeroSpec>();
 
             for (int i = 0; i < cnt; i++)
@@ -4723,21 +4805,21 @@ namespace Mori.ForestSlice
                 {
                     id = "plank", name = "厚木板", iconKey = "ico_plank", unlockBuildingLv = 1, unlockCampLv = 1,
                     sourceHint = "砍伐林缘树木获取原木",
-                    inRes1 = SurvRes.Wood, inAmt1 = 2, outRes = SurvRes.Plank, outAmt = 2, duration = 3.2f,
+                    inRes1 = SurvRes.Wood, inAmt1 = 2, outRes = SurvRes.Plank, outAmt = 2, duration = 15f,
                 },
                 new WorkshopRecipe
                 {
                     id = "wood_bed", name = "防潮木床铺", iconKey = "ico_woodbed", unlockBuildingLv = 2, unlockCampLv = 5,
                     sourceHint = "需锯木坊 Lv.2 + 厚木板 + 选种农田收获的【粗麻布】",
                     inRes1 = SurvRes.Plank, inAmt1 = 2, inRes2 = SurvRes.Cloth, inAmt2 = 1,
-                    outRes = SurvRes.WoodBed, outAmt = 1, duration = 5.0f,
+                    outRes = SurvRes.WoodBed, outAmt = 1, duration = 60f,
                 },
                 new WorkshopRecipe
                 {
                     id = "iron_beam", name = "包铁承重梁", iconKey = "rec_beam", unlockBuildingLv = 3, unlockCampLv = 7,
                     sourceHint = "需锯木坊 Lv.3 + 厚木板 + 废铁锻造坊的【铁钉铆件】",
                     inRes1 = SurvRes.Plank, inAmt1 = 2, inRes2 = SurvRes.Nails, inAmt2 = 2,
-                    outRes = SurvRes.IronBeam, outAmt = 1, duration = 6.5f,
+                    outRes = SurvRes.IronBeam, outAmt = 1, duration = 180f,
                 },
             };
         }
@@ -4750,21 +4832,21 @@ namespace Mori.ForestSlice
                 {
                     id = "nails", name = "铁钉铆件", iconKey = "ico_nails", unlockBuildingLv = 1, unlockCampLv = 3,
                     sourceHint = "拆解山道锈铁残骸或赴丧尸城汽修街搜刮【废铁】",
-                    inRes1 = SurvRes.Scrap, inAmt1 = 2, outRes = SurvRes.Nails, outAmt = 2, duration = 4.0f,
+                    inRes1 = SurvRes.Scrap, inAmt1 = 2, outRes = SurvRes.Nails, outAmt = 2, duration = 18f,
                 },
                 new WorkshopRecipe
                 {
                     id = "iron_ingot", name = "锻打铁锭", iconKey = "ico_ingot", unlockBuildingLv = 2, unlockCampLv = 8,
                     sourceHint = "需锻造坊 Lv.2 + 废铁 + 原木作炭火",
                     inRes1 = SurvRes.Scrap, inAmt1 = 3, inRes2 = SurvRes.Wood, inAmt2 = 1,
-                    outRes = SurvRes.IronIngot, outAmt = 1, duration = 6.0f,
+                    outRes = SurvRes.IronIngot, outAmt = 1, duration = 75f,
                 },
                 new WorkshopRecipe
                 {
                     id = "metal_pipe", name = "导流金属管", iconKey = "ico_pipe", unlockBuildingLv = 3, unlockCampLv = 11,
                     sourceHint = "需锻造坊 Lv.3 + 锻打铁锭 + 铁钉铆件",
                     inRes1 = SurvRes.IronIngot, inAmt1 = 1, inRes2 = SurvRes.Nails, inAmt2 = 1,
-                    outRes = SurvRes.MetalPipe, outAmt = 1, duration = 7.5f,
+                    outRes = SurvRes.MetalPipe, outAmt = 1, duration = 210f,
                 },
             };
         }
@@ -4777,28 +4859,28 @@ namespace Mori.ForestSlice
                 {
                     id = "linen_shirt", name = "耐磨麻布衣", iconKey = "ico_shirt", unlockBuildingLv = 1, unlockCampLv = 3,
                     sourceHint = "收割【生态选种农田】亚麻获取粗麻布，满足居民穿戴订单！",
-                    inRes1 = SurvRes.Cloth, inAmt1 = 2, outRes = SurvRes.LinenShirt, outAmt = 1, duration = 4.2f,
+                    inRes1 = SurvRes.Cloth, inAmt1 = 2, outRes = SurvRes.LinenShirt, outAmt = 1, duration = 20f,
                 },
                 new WorkshopRecipe
                 {
                     id = "leather_boots", name = "防荆棘猎皮靴", iconKey = "ico_boots", unlockBuildingLv = 2, unlockCampLv = 6,
                     sourceHint = "需裁缝坊 Lv.2 + 山林畜牧栏/捕猎哨塔获取的【兽毛皮】",
                     inRes1 = SurvRes.Pelt, inAmt1 = 2, inRes2 = SurvRes.Cloth, inAmt2 = 1,
-                    outRes = SurvRes.LeatherBoots, outAmt = 1, duration = 5.5f,
+                    outRes = SurvRes.LeatherBoots, outAmt = 1, duration = 75f,
                 },
                 new WorkshopRecipe
                 {
                     id = "fur_coat", name = "加绒御寒皮衣", iconKey = "ico_coat", unlockBuildingLv = 3, unlockCampLv = 9,
                     sourceHint = "需裁缝坊 Lv.3；首次缝制即解锁全队【2阶加固皮衣换装】！",
                     inRes1 = SurvRes.Pelt, inAmt1 = 2, inRes2 = SurvRes.LinenShirt, inAmt2 = 1, inRes3 = SurvRes.Nails, inAmt3 = 1,
-                    outRes = SurvRes.FurCoat, outAmt = 1, duration = 7.5f,
+                    outRes = SurvRes.FurCoat, outAmt = 1, duration = 240f,
                 },
                 new WorkshopRecipe
                 {
                     id = "plate_armor", name = "废土钢板护甲", iconKey = "ico_armor", unlockBuildingLv = 4, unlockCampLv = 14,
                     sourceHint = "需裁缝坊 Lv.4；首次打造即解锁全队【3阶重装铁甲换装】！",
                     inRes1 = SurvRes.FurCoat, inAmt1 = 1, inRes2 = SurvRes.IronIngot, inAmt2 = 2,
-                    outRes = SurvRes.PlateArmor, outAmt = 1, duration = 9.5f,
+                    outRes = SurvRes.PlateArmor, outAmt = 1, duration = 600f,
                 },
             };
         }
@@ -4811,28 +4893,28 @@ namespace Mori.ForestSlice
                 {
                     id = "roast_veggie", name = "炭烤山果串", iconKey = "ico_veggie", unlockBuildingLv = 1, unlockCampLv = 1,
                     sourceHint = "采摘林边野生浆果丛或收割选种农田获取【鲜蔬】",
-                    inRes1 = SurvRes.Veggie, inAmt1 = 2, outRes = SurvRes.RoastVeggie, outAmt = 1, bonusRation = 2, duration = 3.0f,
+                    inRes1 = SurvRes.Veggie, inAmt1 = 2, outRes = SurvRes.RoastVeggie, outAmt = 1, bonusRation = 2, duration = 15f,
                 },
                 new WorkshopRecipe
                 {
                     id = "veggie_soup", name = "山泉鲜蔬汤", iconKey = "rec_stew", unlockBuildingLv = 1, unlockCampLv = 2,
                     sourceHint = "需鲜蔬×2 + 东南【净水石井】汲取的净水×1",
                     inRes1 = SurvRes.Veggie, inAmt1 = 2, inRes2 = SurvRes.Water, inAmt2 = 1,
-                    outRes = SurvRes.VeggieSoup, outAmt = 1, bonusRation = 4, duration = 4.2f,
+                    outRes = SurvRes.VeggieSoup, outAmt = 1, bonusRation = 4, duration = 45f,
                 },
                 new WorkshopRecipe
                 {
                     id = "grill_fish", name = "香烤山溪鱼", iconKey = "rec_roast_fish", unlockBuildingLv = 2, unlockCampLv = 4,
                     sourceHint = "需炊事房 Lv.2 + 南岸【河畔钓鱼台】垂钓的鲜鱼×2",
                     inRes1 = SurvRes.Fish, inAmt1 = 2, inRes2 = SurvRes.Wood, inAmt2 = 1,
-                    outRes = SurvRes.GrillFish, outAmt = 1, bonusRation = 6, duration = 5.0f,
+                    outRes = SurvRes.GrillFish, outAmt = 1, bonusRation = 6, duration = 60f,
                 },
                 new WorkshopRecipe
                 {
                     id = "smoked_meat", name = "松木秘制熏肉", iconKey = "ico_ration", unlockBuildingLv = 3, unlockCampLv = 8,
                     sourceHint = "需炊事房 Lv.3 + 山林畜牧栏/捕猎哨塔获取的【鲜肉】×2",
                     inRes1 = SurvRes.Meat, inAmt1 = 2, inRes2 = SurvRes.Wood, inAmt2 = 1,
-                    outRes = SurvRes.SmokedMeat, outAmt = 1, bonusRation = 10, duration = 6.5f,
+                    outRes = SurvRes.SmokedMeat, outAmt = 1, bonusRation = 10, duration = 180f,
                 },
             };
         }
@@ -4846,21 +4928,21 @@ namespace Mori.ForestSlice
                     id = "poultice", name = "止血草药敷包", iconKey = "ico_poultice", unlockBuildingLv = 1, unlockCampLv = 7,
                     sourceHint = "在【生态选种农田】播下草药种收获【山草药】+【粗麻布】",
                     inRes1 = SurvRes.Herb, inAmt1 = 2, inRes2 = SurvRes.Cloth, inAmt2 = 1,
-                    outRes = SurvRes.HerbPoultice, outAmt = 1, duration = 4.8f,
+                    outRes = SurvRes.HerbPoultice, outAmt = 1, duration = 75f,
                 },
                 new WorkshopRecipe
                 {
                     id = "warm_tea", name = "驱寒草本热饮", iconKey = "ico_tea", unlockBuildingLv = 2, unlockCampLv = 10,
                     sourceHint = "需草药坊 Lv.2 + 山草药×2 + 净水×2",
                     inRes1 = SurvRes.Herb, inAmt1 = 2, inRes2 = SurvRes.Water, inAmt2 = 2,
-                    outRes = SurvRes.WarmTea, outAmt = 1, duration = 6.0f,
+                    outRes = SurvRes.WarmTea, outAmt = 1, duration = 180f,
                 },
                 new WorkshopRecipe
                 {
                     id = "medkit", name = "抗尸毒急救箱", iconKey = "ico_medkit", unlockBuildingLv = 3, unlockCampLv = 13,
                     sourceHint = "需草药坊 Lv.3 + 止血药包 + 医疗电子件 + 锻打铁锭",
                     inRes1 = SurvRes.HerbPoultice, inAmt1 = 1, inRes2 = SurvRes.Parts, inAmt2 = 1, inRes3 = SurvRes.IronIngot, inAmt3 = 1,
-                    outRes = SurvRes.MedKit, outAmt = 1, duration = 8.5f,
+                    outRes = SurvRes.MedKit, outAmt = 1, duration = 480f,
                 },
             };
         }
@@ -5105,27 +5187,27 @@ namespace Mori.ForestSlice
 
             Nodes.Add(new CampNode
             {
-                id = "relic_truck", kind = NodeKind.RelicTruck, state = NodeState.HiddenInForest, level = 0, maxLevel = 2, unlockPlayerLv = 8,
+                id = "relic_truck", kind = NodeKind.RelicTruck, state = NodeState.HiddenInForest, level = 0, maxLevel = 2, unlockPlayerLv = 3,
                 hintLabel = "报废破皮卡", ruinTitle = "末日武装皮卡", activeTitle = "末日武装皮卡",
-                desc = "焊上包铁撞角并修好引擎，即可开车下山进【丧尸城 4 大街区】大宗搜刮【工程手稿】、废铁与医疗件！",
-                benefitLabel = "单趟进城搜刮载重上限", benefitFrom = 0, benefitTo = 60, benefitRes = SurvRes.Blueprint,
+                desc = "焊上包铁撞角并修好引擎，即可立刻发车首闯【沦陷都市外环公路】，大宗搜刮蓝图、废铁与芯片！",
+                benefitLabel = "单趟进城搜刮载重上限", benefitFrom = 0, benefitTo = 95, benefitRes = SurvRes.Blueprint,
                 gx = 10.2f, gy = 26.8f, occupyX = 9, occupyY = 26, occupyW = 2, occupyH = 2,
-                revealChunkX = 3, revealChunkY = 8, buildDuration = 4.5f,
-                buildCoinCost = 580, buildReqPop = 12,
-                buildCosts = new[] { new CostPair(SurvRes.Plank, 10), new CostPair(SurvRes.Nails, 6), new CostPair(SurvRes.Scrap, 8) },
+                revealChunkX = 3, revealChunkY = 8, buildDuration = 35f,
+                buildCoinCost = 220, buildReqPop = 6,
+                buildCosts = new[] { new CostPair(SurvRes.Plank, 8), new CostPair(SurvRes.Scrap, 6) },
                 requiresSiteSalvage = true, siteUncovered = false, siteSalvageCleared = false,
                 compassDir = "北坡山道", salvageLabel = "越野车备胎工具箱", salvageBonusRes = SurvRes.Scrap, salvageBonusAmt = 6,
             });
 
             Nodes.Add(new CampNode
             {
-                id = "relic_road_gate", kind = NodeKind.RelicRoadGate, state = NodeState.HiddenInForest, level = 0, maxLevel = 1, unlockPlayerLv = 8,
+                id = "relic_road_gate", kind = NodeKind.RelicRoadGate, state = NodeState.HiddenInForest, level = 0, maxLevel = 1, unlockPlayerLv = 6,
                 hintLabel = "丧尸城山道", ruinTitle = "盘山公路关卡", activeTitle = "盘山公路关卡",
-                desc = "深山通往沦陷市区的唯一公路闸口。清理路障后武装皮卡即可随时发车下山搜刮！",
-                benefitLabel = "开放丧尸城搜刮街区", benefitFrom = 0, benefitTo = 4, benefitRes = SurvRes.Blueprint,
+                desc = "深山通往沦陷市中心封锁线的重型公路闸口。打通后解锁【商业街/汽修区/疫病区/军方总库】深度城区！",
+                benefitLabel = "开放深度封锁城区", benefitFrom = 1, benefitTo = 5, benefitRes = SurvRes.Blueprint,
                 gx = 19.2f, gy = 26.4f, occupyX = 18, occupyY = 25, occupyW = 2, occupyH = 2,
-                revealChunkX = 6, revealChunkY = 8, buildDuration = 3.5f,
-                buildCoinCost = 320, buildReqPop = 11,
+                revealChunkX = 6, revealChunkY = 8, buildDuration = 120f,
+                buildCoinCost = 320, buildReqPop = 9,
                 buildCosts = new[] { new CostPair(SurvRes.Plank, 8), new CostPair(SurvRes.Nails, 4) },
                 requiresSiteSalvage = true, siteUncovered = false, siteSalvageCleared = false,
                 compassDir = "东北山口", salvageLabel = "公路岗亭撬棍物资", salvageBonusRes = SurvRes.Nails, salvageBonusAmt = 3,
@@ -5709,23 +5791,43 @@ namespace Mori.ForestSlice
                 return false;
             }
 
+            if (CountConstructingNodes() >= MaxSimultaneousBuilders)
+            {
+                msg = $"施工队列已满 ({CountConstructingNodes()}/{MaxSimultaneousBuilders})，可等当前工程完工或开启【第 2 施工队列】！";
+                return false;
+            }
             Coins -= coinCost;
             Pay(costs);
             n.isUpgradingExisting = (n.state == NodeState.Active);
+            int targetLv = n.isUpgradingExisting ? (n.level + 1) : 1;
             n.state = NodeState.Constructing;
             n.buildTimer = 0f;
-            n.buildDuration = Mathf.Max(2.0f, n.buildDuration * BuildTimeMultiplier);
+            float baseDur = GetBaseBuildDurationSec(n.id, targetLv);
+            n.buildDuration = Mathf.Max(3.0f, baseDur * BuildTimeMultiplier);
             msg = "开始施工！";
             OnNodeVisualChanged?.Invoke(n);
             return true;
         }
 
-        public void SpeedUpNodeBuild(CampNode n)
+        public bool TryFreeFinishNodeBuild(CampNode n, out string msg)
         {
-            if (n == null || n.state != NodeState.Constructing) return;
+            if (n == null || n.state != NodeState.Constructing) { msg = "当前不在施工中"; return false; }
+            if (!CanFreeFinishBuild(n))
+            {
+                int rem = Mathf.CeilToInt(Mathf.Max(0f, n.buildDuration - n.buildTimer));
+                msg = $"剩余 {rem} 秒（≤{Mathf.RoundToInt(FreeBuildFinishThresholdSec)} 秒可免费秒完），可用加速沙漏或看视频减 15 分钟";
+                return false;
+            }
             n.buildTimer = n.buildDuration;
             n.state = NodeState.ReadyToHammer;
             OnNodeVisualChanged?.Invoke(n);
+            msg = $"【{n.activeTitle}】免费收尾完成，快去敲锤落成！";
+            return true;
+        }
+
+        public void SpeedUpNodeBuild(CampNode n)
+        {
+            TryFreeFinishNodeBuild(n, out _);
         }
 
         public bool CompleteHammerNode(CampNode n)
@@ -5850,21 +5952,28 @@ namespace Mori.ForestSlice
             if (r.inAmt1 > 0) Add(r.inRes1, -r.inAmt1);
             if (r.inAmt2 > 0) Add(r.inRes2, -r.inAmt2);
             if (r.inAmt3 > 0) Add(r.inRes3, -r.inAmt3);
-            float dur = Mathf.Max(1.4f, r.duration / ProdSpeedMultiplier);
+            float minFloor = GetRecipeMinDurationFloor(r);
+            float dur = Mathf.Max(minFloor, r.duration / ProdSpeedMultiplier);
             if (workshop.kind == NodeKind.Kitchen && FindHero("laochentou")?.assigned == true)
-                dur *= 0.80f;
+                dur = Mathf.Max(minFloor, dur * 0.85f);
             workshop.queue.Add(new QueueItem { recipe = r, timer = 0f, duration = dur });
             msg = $"已排产：{r.name}";
             return true;
         }
 
+        /// <summary>取消免费无限秒完：仅剩余 ≤5 秒可免费收尾；超出需消耗 1 枚加速沙漏（跳过 5 分钟）。</summary>
         public bool SpeedUpWorkshopFirstSlot(CampNode workshop)
         {
             if (workshop == null || workshop.queue.Count == 0) return false;
             QueueItem q = workshop.queue[0];
-            workshop.queue.RemoveAt(0);
-            DeliverRecipeOutput(workshop, q.recipe);
-            return true;
+            float rem = Mathf.Max(0f, q.duration - q.timer);
+            if (rem <= 5f)
+            {
+                workshop.queue.RemoveAt(0);
+                DeliverRecipeOutput(workshop, q.recipe);
+                return true;
+            }
+            return TryUseSpeedHourglass(out _);
         }
 
         void DeliverRecipeOutput(CampNode workshop, WorkshopRecipe r)
@@ -5892,7 +6001,9 @@ namespace Mori.ForestSlice
                 SyncUnlockedSkinsToHeroes(workshop);
             }
             AddXp(10 + r.unlockBuildingLv * 4, new Vector2(workshop.gx, workshop.gy));
+            DailyCraftsDone++;
             EvaluateQuestProgress();
+            OnRetentionOrGoalsChanged?.Invoke();
         }
 
         public bool TryCollectOrInteractNode(CampNode n, out string msg)
@@ -6067,10 +6178,10 @@ namespace Mori.ForestSlice
         {
             switch (k)
             {
-                case CropSeedKind.Flax: return 8.5f;
-                case CropSeedKind.Herb: return 9.5f;
-                case CropSeedKind.Golden: return 10.5f;
-                default: return 7.0f;
+                case CropSeedKind.Flax: return 75f;
+                case CropSeedKind.Herb: return 120f;
+                case CropSeedKind.Golden: return 300f;
+                default: return 45f;
             }
         }
 
@@ -6151,6 +6262,7 @@ namespace Mori.ForestSlice
             sl.duration = BaseCropDuration(seed);
             sl.fertilized = false;
             sl.pollinated = false;
+            sl.tendedThisCycle = false;
             sl.watered = HasAutoIrrigation;
             if (!sl.watered && Get(SurvRes.Water) >= 1)
             {
@@ -6333,7 +6445,7 @@ namespace Mori.ForestSlice
             pen.feeding = true;
             pen.readyToCollect = false;
             pen.timer = 0f;
-            pen.duration = animal == RanchAnimalKind.AntlerDeer ? 11.0f : (animal == RanchAnimalKind.WildBoar ? 9.5f : 8.0f);
+            pen.duration = animal == RanchAnimalKind.AntlerDeer ? 240f : (animal == RanchAnimalKind.WildBoar ? 120f : 60f);
             msg = $"已向第 {penIdx + 1} 栏【{RanchAnimalName(animal)}】投喂鲜蔬与山泉！";
             return true;
         }
@@ -6549,28 +6661,37 @@ namespace Mori.ForestSlice
                 Add(SurvRes.Blueprint, d.blueprintBonus, notifyToast: true);
 
             OrdersCompletedTotal++;
+            DailyOrdersDone++;
             if (d.category == OrderCategory.Medical)
                 MedicalOrdersCompletedTotal++;
 
             SatisfiedToday++;
             if (SatisfiedToday >= SatisfiedGoal)
             {
+                EnsureDailyReset();
                 SatisfiedToday = 0;
-                int chestCoins = Mathf.RoundToInt(260 * popProsperity);
+                int chestCoins = Mathf.RoundToInt(240 * popProsperity);
                 Coins += chestCoins;
                 Add(SurvRes.Blueprint, 2, notifyToast: true);
-                Add(SurvRes.RecruitTicket, 1, notifyToast: true);
+                bool giveTicket = DailyOrderBagsWithTicket < DailyOrderTicketBagLimit;
+                if (giveTicket)
+                {
+                    DailyOrderBagsWithTicket++;
+                    Add(SurvRes.RecruitTicket, 1, notifyToast: true);
+                }
                 Add(SurvRes.ChoiceResBox, 1, notifyToast: false);
                 Add(SurvRes.HeroExp, 200 + CampLevel * 40, notifyToast: false);
                 if (CampLevel >= 3) Add(SurvRes.Scrap, 6, notifyToast: false);
                 if (CampLevel >= 6) Add(SurvRes.Parts, 1, notifyToast: true);
-                OnWorldToast?.Invoke($"达成 5 单居民礼袋！铜币+{chestCoins} · 招募卡+1 · 自选箱+1 · 手稿+2！", survivorGrid);
+                string tickStr = giveTicket ? $" · 招募卡+1(今日{DailyOrderBagsWithTicket}/{DailyOrderTicketBagLimit})" : "";
+                OnWorldToast?.Invoke($"达成 5 单居民礼袋！铜币+{chestCoins}{tickStr} · 自选箱+1 · 手稿+2！", survivorGrid);
             }
 
             thanks = d.thanksLine;
             AddXp(finalXp, survivorGrid);
             ActiveOrders[slotIndex] = GenerateOneOrder(slotIndex);
             EvaluateQuestProgress();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -6627,10 +6748,12 @@ namespace Mori.ForestSlice
             Add(o.giveRes, -o.giveAmt);
             o.traded = true;
             CaravanTradesTotal++;
+            DailyRadioOrTradeDone++;
             Coins += o.coinGain;
             if (o.blueprintGain > 0) Add(SurvRes.Blueprint, o.blueprintGain, notifyToast: true);
             AddXp(55, new Vector2(22.6f, 21.2f));
             EvaluateQuestProgress();
+            OnRetentionOrGoalsChanged?.Invoke();
             msg = $"行商交割成功！铜币+{o.coinGain}" + (o.blueprintGain > 0 ? $" · 工程手稿+{o.blueprintGain}" : "");
             return true;
         }
@@ -6640,6 +6763,8 @@ namespace Mori.ForestSlice
         // =====================================================================
         public void Tick(float dt)
         {
+            EnsureDailyReset();
+            TickCommercialPacingTimers(dt, out _, out _);
             float mul = ProdSpeedMultiplier;
             float gatherMul = PopulationGatherMultiplier;
 
@@ -6833,6 +6958,8 @@ namespace Mori.ForestSlice
             OpenFishing = 8,
             OpenCaravan = 9,
             OpenCityRun = 10,
+            OpenBattle = 11,
+            OpenWarGarage = 12,
         }
 
         public struct QuestInfo
@@ -6881,6 +7008,11 @@ namespace Mori.ForestSlice
         }
 
         public QuestInfo GetCurrentQuest()
+        {
+            return GetCurrentQuestV2();
+        }
+
+        QuestInfo GetLegacyQuest_Unused()
         {
             QuestInfo q;
             switch (QuestIndex)
@@ -7250,6 +7382,11 @@ namespace Mori.ForestSlice
         }
 
         public bool ClaimCurrentQuestReward(out string rewardMsg)
+        {
+            return ClaimCurrentQuestRewardV2(out rewardMsg);
+        }
+
+        bool ClaimLegacyQuestReward_Unused(out string rewardMsg)
         {
             QuestInfo q = GetCurrentQuest();
             if (!q.done) { rewardMsg = null; return false; }

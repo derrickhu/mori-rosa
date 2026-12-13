@@ -607,9 +607,18 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 进城开跑 & 返营清理
         // =====================================================================
+        public int CurrentThreatTier { get; private set; }
+        public int SessionOverflowCoins { get; private set; }
+        public bool UsedHighwayReviveThisRun { get; private set; }
+        float _cargoFullToastCd;
+
         public void StartRun(CitySiteDef site)
         {
             CurrentSite = site ?? _sim.CitySites[0];
+            CurrentThreatTier = Mathf.Clamp(_sim.SelectedCityThreatTier, 0, 2);
+            SessionOverflowCoins = 0;
+            UsedHighwayReviveThisRun = false;
+            _cargoFullToastCd = 0f;
             IsRunning = true;
             IsSettling = false;
             IsPausedForOverclock = false;
@@ -706,7 +715,7 @@ namespace Mori.ForestSlice
                 RunMods,
                 Buffs,
                 killStreakScavengePct: KillStreakScavengeBonusPct,
-                inActivePoi: false,
+                inActivePoi: true, // 公路持续交火：让铁卫团副驾防御被动全程有效！
                 inOilSlick: InOilSlickNow,
                 zoneIndex: CurrentSite != null ? CurrentSite.zoneIndex : 0,
                 clearedPoiCount: ClearedPoiCount,
@@ -1093,14 +1102,23 @@ namespace Mori.ForestSlice
 
             foreach (var kv in SessionGains)
                 _sim.Add(kv.Key, kv.Value, notifyToast: true);
+            if (SessionOverflowCoins > 0)
+                _sim.Coins += SessionOverflowCoins;
             _sim.CityRunsCompleted++;
-            _sim.AddXp(LastExtractSuccess ? (36 + ClearedPoiCount * 16) : (IsWreckedFailure ? 8 : 16), new Vector2(13.4f, 19.3f));
+            _sim.DailyCityRunsDone++;
+            int baseXp = LastExtractSuccess ? (36 + ClearedPoiCount * 16) : (IsWreckedFailure ? 8 : 16);
+            _sim.AddXp(Mathf.RoundToInt(baseXp * ForestSurvivalSim.CityThreatLootMuls[CurrentThreatTier]), new Vector2(13.4f, 19.3f));
 
-            if (LastExtractSuccess && !IsWreckedFailure && CurrentSite != null && (ClearedPoiCount >= 1 || CurrentSegment >= 2))
+            // 必须击杀区域尸王（ClearedPoiCount >= 3）才解锁下一城区与更高难度阶；1/2 段安全撤离仅保全物资！
+            if (LastExtractSuccess && !IsWreckedFailure && CurrentSite != null && ClearedPoiCount >= 3)
             {
                 if (CurrentSite.zoneIndex > _sim.MaxClearedCityZone)
                     _sim.MaxClearedCityZone = CurrentSite.zoneIndex;
+                int z = CurrentSite.zoneIndex;
+                if (z >= 0 && z < _sim.CityZoneThreatCleared.Length)
+                    _sim.CityZoneThreatCleared[z] = Mathf.Max(_sim.CityZoneThreatCleared[z], CurrentThreatTier + 1);
             }
+            _sim.NotifyCityRunCompleted();
 
             ClearArenaObjects();
             if (_arenaRoot != null) _arenaRoot.SetActive(false);
@@ -1111,6 +1129,22 @@ namespace Mori.ForestSlice
             }
             if (_world != null && _world.SliceRootGo != null)
                 _world.SliceRootGo.SetActive(true);
+        }
+
+        public bool TryReviveOnHighway()
+        {
+            if (!IsRunning || !IsWreckedFailure || UsedHighwayReviveThisRun) return false;
+            UsedHighwayReviveThisRun = true;
+            IsSettling = false;
+            IsWreckedFailure = false;
+            _wreckCinematicTimer = 0f;
+            TruckHp = MaxTruckHp;
+            ShieldImmuneTimer = 3.5f;
+            _toonTruckRig?.SetWreckedCharred(false);
+            _toonTruckRig?.TriggerPowerUpPulse(new Color(0.28f, 1f, 0.56f, 1f), 0.28f, 0.50f);
+            DamageZombiesInRoadArea(0f, 3.0f, 1.5f, 8.0f, 9999f, isCrit: true);
+            OnCityToast?.Invoke("★ 战车紧急修复复活！装甲回满并震飞周围尸群！");
+            return true;
         }
 
         public bool IsNearExtractionGate() => IsForkActive || _victoryExitTimer > 0f;

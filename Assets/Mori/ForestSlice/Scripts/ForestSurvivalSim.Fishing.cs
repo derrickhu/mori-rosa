@@ -226,12 +226,42 @@ namespace Mori.ForestSlice
             Coins -= cost;
             string oldTier = GetFishRodTierTitle(FishRodLevel);
             FishRodLevel++;
+            FishRodUpgradesTotal++;
+            DailyUpgradesDone++;
             string newTier = GetFishRodTierTitle(FishRodLevel);
             msg = oldTier != newTier
                 ? $"鱼竿进阶至 Lv.{FishRodLevel}【{newTier}】！"
                 : $"鱼竿强化成功！Lv.{FishRodLevel}";
+            EvaluateQuestProgress();
+            OnFishingStateChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
+            return true;
+        }
+
+        public bool TryConsumeFishBaitForCast(out string msg)
+        {
+            EnsureDailyReset();
+            if (FishBait < 1)
+            {
+                int remMin = Mathf.CeilToInt((FishBaitRegenIntervalSec - FishBaitRegenSec) / 60f);
+                msg = $"万能鱼饵不足 (0/{MaxFishBait}，{remMin}分后恢复1枚，或用鲜蔬制饵/看视频补+10)！";
+                return false;
+            }
+            FishBait--;
+            msg = null;
             OnFishingStateChanged?.Invoke();
             return true;
+        }
+
+        public bool TryRefundBaitOnEscape()
+        {
+            if (UnityEngine.Random.value < 0.50f && FishBait < MaxFishBait)
+            {
+                FishBait++;
+                OnFishingStateChanged?.Invoke();
+                return true;
+            }
+            return false;
         }
 
         // ---------------- 钓鱼图鉴积分与里程碑补给箱 ----------------
@@ -427,7 +457,7 @@ namespace Mori.ForestSlice
                     ? Mathf.RoundToInt(baseYield * (critMultPct / 100f))
                     : baseYield;
                 outcome.bonusCoins = sp.bonusCoins + (outcome.isNewDiscovery ? sp.bonusCoins / 2 : 0);
-                outcome.xpGained = sp.rarity == FishRarity.Legendary ? 65 : (sp.rarity == FishRarity.Epic ? 42 : 28);
+                outcome.xpGained = sp.rarity == FishRarity.Legendary ? 30 : (sp.rarity == FishRarity.Epic ? 18 : 10);
             }
             else
             {
@@ -437,14 +467,17 @@ namespace Mori.ForestSlice
                     ? Mathf.RoundToInt(baseYield * (critMultPct / 100f))
                     : baseYield;
                 outcome.bonusCoins = isCrit ? 12 : 4;
-                outcome.xpGained = 16;
+                outcome.xpGained = 4;
             }
 
             Add(SurvRes.Fish, outcome.totalFishYield, notifyToast: !outcome.isSpecial);
             Coins += outcome.bonusCoins;
             FishCaughtTotal++;
+            DailyGatherActionsDone++;
             AddXp(outcome.xpGained, new Vector2(12.4f, 4.3f));
+            EvaluateQuestProgress();
             OnFishingStateChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return outcome;
         }
     }

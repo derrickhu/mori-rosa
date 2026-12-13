@@ -28,7 +28,7 @@ namespace Mori.ForestSlice
         Vector3 _savedPreFishCamPos;
         float _savedPreFishOrtho;
 
-        TextMeshProUGUI _fishTopCountTxt, _fishTopRodTxt, _fishModeHintTxt;
+        TextMeshProUGUI _fishTopCountTxt, _fishTopRodTxt, _fishModeHintTxt, _fishBaitPillTxt;
         TextMeshProUGUI _fishBtnMainLbl, _fishAlertTxt, _fishFloatBannerTxt;
         Image _fishBtnRingImg, _fishBtnIcon, _fishTensionFill, _fishAlertBg;
         GameObject _fishTensionRoot, _fishAlertRoot, _fishFloatBannerRoot;
@@ -108,6 +108,16 @@ namespace Mori.ForestSlice
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, topY - 56f), new Vector2(318f, 32f), false);
             _fishModeHintTxt = ForestUiWidgets.MakeText("HintTxt", hintPill.transform, "手动垂钓 · 大鱼概率翻倍 · 可钓传说鱼", 15, new Color32(232, 250, 255, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-12f, 0f), outline: false);
+
+            // 左上第 3 行：万能鱼饵轻体力条 + 【鱼市/补饵】直达按钮
+            Image baitPill = ForestUiWidgets.MakeSlicedImage("FishBaitPill", _fishingHud.transform, ForestComicUiSkin.DarkPill, new Color32(24, 38, 56, 232),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(18f, topY - 96f), new Vector2(174f, 40f), false);
+            _fishBaitPillTxt = ForestUiWidgets.MakeText("BaitTxt", baitPill.transform, "鱼饵: 15/20", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, 0f), outline: true);
+
+            ForestUiWidgets.MakeJellyButton("BtnFishMarket", _fishingHud.transform, ForestComicUiSkin.BtnGreen, "鱼市 / 补饵", 16,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(202f, topY - 96f), new Vector2(134f, 40f),
+                OpenFishMarketModal, out _);
 
             // 咬钩实时警示胶囊（位于大圆钮上方，按稀有度变色）
             _fishAlertBg = ForestUiWidgets.MakeSlicedImage("FishAlertPill", _fishingHud.transform, ForestComicUiSkin.SlimDarkPill, new Color32(36, 134, 214, 245),
@@ -858,6 +868,16 @@ namespace Mori.ForestSlice
 
             if (_fishPhase == 0)
             {
+                if (!_sim.TryConsumeFishBaitForCast(out string baitErr))
+                {
+                    bool wasAuto = _fishAuto;
+                    if (_fishAuto) _fishAuto = false;
+                    ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                    ShowFishFloatBanner(baitErr, new Color32(255, 148, 128, 255), 2.0f);
+                    SyncFishingUiState();
+                    if (!wasAuto) OpenFishMarketModal();
+                    return;
+                }
                 _fishPhase = 1;
                 _fishPerfectHook = false;
                 _fishBiteElapsed = 0f;
@@ -937,6 +957,11 @@ namespace Mori.ForestSlice
             if (_fishingHud == null) return;
             _fishTopCountTxt.text = $"鲜鱼: {_sim.Get(SurvRes.Fish)}";
             _fishTopRodTxt.text = $"Lv.{_sim.FishRodLevel} {ForestSurvivalSim.GetFishRodTierTitle(_sim.FishRodLevel)}";
+            if (_fishBaitPillTxt != null)
+            {
+                _fishBaitPillTxt.text = $"鱼饵: {_sim.FishBait}/{ForestSurvivalSim.MaxFishBait}";
+                _fishBaitPillTxt.color = _sim.FishBait <= 2 ? (Color)new Color32(255, 120, 110, 255) : (Color)ForestComicUiSkin.AccentGold;
+            }
             _fishModeHintTxt.text = _fishAuto
                 ? "自动挂机中 · 稳产鲜鱼（切手动可钓史诗/传说）"
                 : $"手动垂钓 · 大鱼率翻倍 · 图鉴 {_sim.GetDiscoveredFishCount()}/{ForestSurvivalSim.FishCatalog.Length}";
@@ -1072,7 +1097,7 @@ namespace Mori.ForestSlice
             {
                 _fishBiteElapsed += dt;
                 float decay = 0.14f * Mathf.Max(1f, _currentFishHook.struggleSpeed);
-                _fishTension = Mathf.Max(0.10f, _fishTension - dt * decay);
+                _fishTension = Mathf.Max(0f, _fishTension - dt * decay);
                 if (_fishAuto)
                 {
                     _fishTension += dt * 0.66f;
@@ -1081,6 +1106,18 @@ namespace Mori.ForestSlice
                 }
                 else
                 {
+                    if (_fishTension <= 0.001f)
+                    {
+                        _fishPhase = 0;
+                        _fishTension = 0f;
+                        _fishPerfectHook = false;
+                        _world.SetFishBitingState(false, 0f);
+                        _sim.TryRefundBaitOnEscape();
+                        ForestAudioManager.Play(GameSfx.UiError, 0.82f, 0.04f, 0.12f);
+                        ShowFishFloatBanner("鱼儿甩钩跑走了！（已返还 1 枚鱼饵）", new Color32(255, 168, 132, 255), 1.8f);
+                        SyncFishingUiState();
+                        return;
+                    }
                     _world.UpdateFishReelTension(_fishTension);
                 }
 

@@ -234,6 +234,11 @@ namespace Mori.ForestSlice
     {
         // --- 5大递进城区选择弹窗字段 ---
         TextMeshProUGUI _csTopPowerSummaryTxt;
+        TextMeshProUGUI _csFuelTxt, _csFuelAdBtnLbl;
+        Image _csFuelAdBtnImg;
+        readonly Image[] _csThreatBtnImgs = new Image[3];
+        readonly TextMeshProUGUI[] _csThreatBtnLbls = new TextMeshProUGUI[3];
+        GameObject _lsAdReviveBtnGo;
         readonly Image[] _csZoneCards = new Image[5];
         readonly TextMeshProUGUI[] _csZoneReqTxts = new TextMeshProUGUI[5];
         readonly Button[] _csSiteBtns = new Button[5];
@@ -1306,6 +1311,14 @@ namespace Mori.ForestSlice
                 ForestUiWidgets.AttachButtonFeedback(sBtn, GameSfx.EquipWear, haptic: true);
                 sBtn.onClick.AddListener(() =>
                 {
+                    if (!_sim.IsLeaderOutfitTierUnlocked(tier))
+                    {
+                        ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                        SpawnScreenCenterBanner(tier == OutfitTier.Reinforced
+                            ? "累计打造或升阶 2 阶车长装备即可解锁【羊羔绒装】！"
+                            : "累计打造或升阶 8 阶车长装备即可解锁【囤货王甲】！");
+                        return;
+                    }
                     _sim.EquipLeaderSuit(tier, manual: true);
                     TriggerLeaderVisualUpgradeFx();
                     RefreshWarGarageModal();
@@ -2185,10 +2198,21 @@ namespace Mori.ForestSlice
                 {
                     for (int st = 0; st < 3; st++)
                     {
-                        bool activeSuit = lo.IsUniform && (int)lo.bodyTier == st;
+                        OutfitTier tier = (OutfitTier)st;
+                        bool unlockedSuit = _sim.IsLeaderOutfitTierUnlocked(tier);
+                        bool activeSuit = unlockedSuit && lo.IsUniform && (int)lo.bodyTier == st;
                         _wgSuitCardSels[st].SetActive(activeSuit);
-                        _wgSuitCardTags[st].text = activeSuit ? "★穿戴中" : "点击换装";
-                        _wgSuitCardTags[st].color = activeSuit ? ForestComicUiSkin.AccentGreen : ForestComicUiSkin.InkMuted;
+                        _wgSuitCardFrames[st].color = unlockedSuit ? Color.white : new Color(0.80f, 0.82f, 0.88f, 0.88f);
+                        if (!unlockedSuit)
+                        {
+                            _wgSuitCardTags[st].text = tier == OutfitTier.Reinforced ? "打造2阶解锁" : "打造8阶解锁";
+                            _wgSuitCardTags[st].color = ForestComicUiSkin.AccentRed;
+                        }
+                        else
+                        {
+                            _wgSuitCardTags[st].text = activeSuit ? "★穿戴中" : "点击换装";
+                            _wgSuitCardTags[st].color = activeSuit ? ForestComicUiSkin.AccentGreen : ForestComicUiSkin.InkMuted;
+                        }
                     }
                     for (int sl = 0; sl < 4; sl++)
                     {
@@ -2297,16 +2321,48 @@ namespace Mori.ForestSlice
             ForestUiWidgets.MakeJellyButton("Close", card.transform, ForestComicUiSkin.BtnRed, "×", 25,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, -14f), new Vector2(46f, 46f), CloseAllModals, out _);
 
-            // 顶部快捷打开【改装车间 / 车长整备】横幅按钮
-            ForestUiWidgets.MakeJellyButton("BtnOpenGarage", card.transform, ForestComicUiSkin.BtnGreen, "战车改装 / 车长与副驾整备", 18,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(460f, 48f),
+            // 顶部：战车车库快捷钮 + 战车燃油轻体力条 + 视频补油
+            ForestUiWidgets.MakeJellyButton("BtnOpenGarage", card.transform, ForestComicUiSkin.BtnGreen, "战车改装 / 整备", 17,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(-180f, -104f), new Vector2(252f, 44f),
                 () => OpenWarGarageModal(0), out _);
 
+            Image fuelPill = ForestUiWidgets.MakeSlicedImage("FuelPill", card.transform, ForestComicUiSkin.DarkPill, new Color32(28, 38, 62, 236),
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(64f, -104f), new Vector2(204f, 44f), false);
+            _csFuelTxt = ForestUiWidgets.MakeText("FuelTxt", fuelPill.transform, "燃油 6/6", 17, ForestComicUiSkin.AccentGold, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-10f, 0f), outline: true);
+
+            Button fuelAdBtn = ForestUiWidgets.MakeJellyButton("BtnAdFuel", card.transform, ForestComicUiSkin.BtnOrange, "视频+2油", 16,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(236f, -104f), new Vector2(126f, 44f),
+                () =>
+                {
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.CityFuelRefill, "丧尸城-补战车燃油",
+                        () => { SpawnScreenCenterBanner(_sim.ApplyAdCityFuelRefill()); RefreshCityDistrictSelector(); },
+                        err => SpawnScreenCenterBanner(err));
+                }, out _csFuelAdBtnLbl);
+            _csFuelAdBtnImg = fuelAdBtn.GetComponent<Image>();
+
+            // 三阶威胁难度切换条（普通 1× / 精英 1.55× / 极危 2.25×）
+            string[] tierTitles = { "普通 (1.0×掉宝)", "精英 (1.55×掉宝)", "极危 (2.25×掉宝)" };
+            for (int tt = 0; tt < 3; tt++)
+            {
+                int tierCopy = tt;
+                float tx = -204f + tt * 204f;
+                Button tBtn = ForestUiWidgets.MakeJellyButton("BtnTier_" + tt, card.transform,
+                    tt == 0 ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey, tierTitles[tt], 16,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(tx, -156f), new Vector2(194f, 40f),
+                    () =>
+                    {
+                        _sim.SelectedCityThreatTier = tierCopy;
+                        RefreshCityDistrictSelector();
+                    }, out _csThreatBtnLbls[tt]);
+                _csThreatBtnImgs[tt] = tBtn.GetComponent<Image>();
+            }
+
             Image paper = ForestUiWidgets.MakeSlicedImage("Paper", card.transform, ForestComicUiSkin.WwLightSheet, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -58f), new Vector2(624f, 768f), false);
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -80f), new Vector2(624f, 720f), false);
 
             RectTransform zoneScroll = MakeVerticalScrollArea("ZoneScroll", paper.transform,
-                Vector2.zero, new Vector2(604f, 744f), 5 * 150f + 16f);
+                Vector2.zero, new Vector2(604f, 698f), 5 * 150f + 16f);
 
             for (int i = 0; i < 5; i++)
             {
@@ -2943,6 +2999,26 @@ namespace Mori.ForestSlice
                 _lsCardTxts[i] = ForestUiWidgets.MakeText("Cnt", box.transform, "+12", 15, Color.white, TextAnchor.LowerCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, 8f), new Vector2(-6f, -6f), outline: true);
             }
+
+            Button reviveBtn = ForestUiWidgets.MakeJellyButton("BtnHighwayReviveAd", _lootSettleModal.transform,
+                ForestComicUiSkin.BtnGreen, "视频紧急修车复活（保 100% 蓝图芯片）", 19,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 224f), new Vector2(488f, 68f),
+                () =>
+                {
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.CityHighwayRevive, "丧尸城-战车原地复活",
+                        () =>
+                        {
+                            if (_cityArena != null && _cityArena.TryReviveOnHighway())
+                            {
+                                _lootSettleModal.SetActive(false);
+                                ForestAudioManager.Play(GameSfx.HeroReveal, 0.90f, 0.03f, 0.12f);
+                                SpawnScreenCenterBanner("紧急抢修完成！战车满甲复活，冲向撤离点！");
+                            }
+                        },
+                        err => SpawnScreenCenterBanner(err));
+                }, out _);
+            _lsAdReviveBtnGo = reviveBtn.gameObject;
+            _lsAdReviveBtnGo.SetActive(false);
 
             _lsSubHintTxt = ForestUiWidgets.MakeText("Hint", _lootSettleModal.transform, "点击空白区域满载回营", 18, ForestComicUiSkin.InkHeaderLight, TextAnchor.MiddleCenter,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 138f), new Vector2(600f, 64f));
@@ -3878,22 +3954,50 @@ namespace Mori.ForestSlice
             CloseAllModals();
             if (!_sim.CanLaunchCityRun)
             {
-                string tid = !_sim.TruckRepaired ? "relic_truck" : "relic_road_gate";
-                JumpToNodeById(tid);
+                JumpToNodeById("relic_truck");
                 return;
             }
+            RefreshCityDistrictSelector();
+            _citySelectModal.SetActive(true);
+        }
+
+        void RefreshCityDistrictSelector()
+        {
+            if (_citySelectModal == null) return;
+            _sim.EnsureDailyReset();
 
             HeroSpec co = _sim.GetActiveCoDriverHero();
+            int haloPct = Mathf.RoundToInt(_sim.GetTruckCampHaloPct() * 100f);
             _csTopPowerSummaryTxt.text =
-                $"战车评分 {_sim.WarTruckTotalPowerScore} · 破障铲 Lv.{_sim.TruckBreakableBarricadeTier} · 车长毒抗 {_sim.LeaderHazardResistPct}%\n" +
-                $"随车副驾：{(co != null ? $"{co.name} ({ForestSurvivalSim.GetFactionCoDriverTitle(co.faction)})" : "未指派")} · 战术芯片 {_sim.Get(SurvRes.MutantChip)}";
+                $"战车评分 {_sim.WarTruckTotalPowerScore} (营地光环+{haloPct}%) · 破障Lv.{_sim.TruckBreakableBarricadeTier} · 毒抗{_sim.LeaderHazardResistPct}%\n" +
+                $"副驾：{(co != null ? co.name : "未指派")} · 口粮 {_sim.Get(SurvRes.Ration)} · 芯片 {_sim.Get(SurvRes.MutantChip)}";
+
+            if (_csFuelTxt != null)
+                _csFuelTxt.text = $"战车燃油 {_sim.DieselFuel}/{ForestSurvivalSim.MaxDieselFuel}";
+            if (_csFuelAdBtnImg != null && _csFuelAdBtnLbl != null)
+            {
+                bool canFuelAd = _sim.CanWatchAd(MoriAdPlacement.CityFuelRefill, out _);
+                _csFuelAdBtnImg.sprite = canFuelAd ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                _csFuelAdBtnLbl.text = canFuelAd ? "视频+2油" : "已满次";
+            }
+
+            int selTier = Mathf.Clamp(_sim.SelectedCityThreatTier, 0, 2);
+            string[] tierTitles = { "普通 (1.0×掉宝)", "精英 (1.55×掉宝)", "极危 (2.25×掉宝)" };
+            for (int tt = 0; tt < 3; tt++)
+            {
+                if (_csThreatBtnImgs[tt] != null)
+                    _csThreatBtnImgs[tt].sprite = tt == selTier ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                if (_csThreatBtnLbls[tt] != null)
+                    _csThreatBtnLbls[tt].text = tt == selTier ? $"★{tierTitles[tt]}" : tierTitles[tt];
+            }
 
             for (int i = 0; i < 5; i++)
             {
                 CitySiteDef s = _sim.CitySites[i];
                 bool zoneUnlocked = _sim.IsCityZoneUnlocked(i);
+                bool tierUnlocked = _sim.IsCityThreatTierUnlocked(i, selTier);
                 bool shelterOk = _sim.ShelterLevel >= s.requireShelterLv;
-                bool canLaunch = zoneUnlocked && shelterOk;
+                bool canNow = _sim.CanStartCityRun(i, selTier, out _);
 
                 bool gearWarn = (_sim.TruckBreakableBarricadeTier < s.reqRamLv) || (_sim.LeaderHazardResistPct < s.reqHazardResistPct);
                 _csZoneReqTxts[i].color = gearWarn ? new Color32(214, 92, 42, 255) : (Color)ForestComicUiSkin.AccentGreen;
@@ -3901,38 +4005,38 @@ namespace Mori.ForestSlice
                 if (!zoneUnlocked)
                 {
                     _csSiteBtns[i].GetComponent<Image>().sprite = ForestComicUiSkin.BtnGrey;
-                    _csSiteBtnLbls[i].text = $"通关Zone{i}开";
+                    _csSiteBtnLbls[i].text = (i > 0 && !_sim.RoadOpened) ? "需开出山路障" : $"通关Z{i}首领开";
                 }
                 else if (!shelterOk)
                 {
                     _csSiteBtns[i].GetComponent<Image>().sprite = ForestComicUiSkin.BtnGrey;
                     _csSiteBtnLbls[i].text = $"需议事厅Lv.{s.requireShelterLv}";
                 }
+                else if (!tierUnlocked)
+                {
+                    _csSiteBtns[i].GetComponent<Image>().sprite = ForestComicUiSkin.BtnGrey;
+                    _csSiteBtnLbls[i].text = selTier == 1 ? "先通本区普通" : "先通本区精英";
+                }
                 else
                 {
-                    _csSiteBtns[i].GetComponent<Image>().sprite = ForestComicUiSkin.BtnOrange;
-                    _csSiteBtnLbls[i].text = $"发车(粮×{s.rationCost})";
+                    _csSiteBtns[i].GetComponent<Image>().sprite = canNow ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                    _csSiteBtnLbls[i].text = $"油1 粮{s.rationCost}";
                 }
             }
-            _citySelectModal.SetActive(true);
         }
 
         public void LaunchCityRunForSite(int siteIdx)
         {
             int idx = Mathf.Clamp(siteIdx, 0, _sim.CitySites.Length - 1);
             CitySiteDef s = _sim.CitySites[idx];
-            if (!_sim.IsCityZoneUnlocked(idx))
+            int tier = Mathf.Clamp(_sim.SelectedCityThreatTier, 0, 2);
+            if (!_sim.TryConsumeCityRunEntryCost(idx, tier, out string denyReason))
             {
-                SpawnScreenCenterBanner($"请先在【Zone {idx} · {_sim.CitySites[idx - 1].name}】成功搜刮撤离以解锁本城区！");
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                SpawnScreenCenterBanner(denyReason);
+                RefreshCityDistrictSelector();
                 return;
             }
-            if (_sim.ShelterLevel < s.requireShelterLv)
-            {
-                SpawnScreenCenterBanner($"需【避难所议事厅】升至 Lv.{s.requireShelterLv} 才可进入该高危区");
-                return;
-            }
-            if (_sim.Get(SurvRes.Ration) >= s.rationCost)
-                _sim.Add(SurvRes.Ration, -s.rationCost);
 
             if ((_world != null && _world.Arena != null && _world.Arena.IsBattleActive)
                 || (_waveCombatHud != null && _waveCombatHud.activeSelf)
@@ -4710,6 +4814,9 @@ namespace Mori.ForestSlice
                 _lsCardIcons[i].sprite = GetEconResIcon(pairs[i].Key);
                 _lsCardTxts[i].text = $"{ForestSurvivalSim.ResName(pairs[i].Key)} +{pairs[i].Value}";
             }
+            if (_lsAdReviveBtnGo != null)
+                _lsAdReviveBtnGo.SetActive(wrecked && !_cityArena.UsedHighwayReviveThisRun);
+
             _lootSettleModal.transform.SetAsLastSibling();
             _lootSettleModal.SetActive(true);
         }

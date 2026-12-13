@@ -1500,7 +1500,7 @@ namespace Mori.ForestSlice
                 return;
             }
 
-            // 5. 生长中田块 -> 选堆肥则撒肥催熟；否则随时点/滑即可浇水照料（每次 +22% 进度 + 蓝水花飞溅，3~4 下亲眼催熟！）
+            // 5. 生长中田块 -> 选堆肥则撒肥催熟；否则随时点/滑即可浇水照料（本轮免费提速 1 次）
             if (sl.phase == FarmPhase.Growing)
             {
                 if (_activeFarmTool == FarmGardenTool.Compost && _sim.Get(SurvRes.Compost) > 0 && !sl.fertilized)
@@ -1539,6 +1539,11 @@ namespace Mori.ForestSlice
                             becameWet ? "山泉浸润 +22%" : "浇水催长 +22%", new Color32(142, 236, 255, 255), 0.88f);
                     }
                     SyncFarmGardenUi();
+                }
+                else if (isDirectTap)
+                {
+                    SpawnFarmFloatPop(cell.localCenter + new Vector2(0f, 38f),
+                        "本轮已免费浇水 · 施用堆肥可再催熟", new Color32(255, 226, 152, 255), 1.05f);
                 }
             }
         }
@@ -1836,7 +1841,7 @@ namespace Mori.ForestSlice
                 {
                     _beePlotIndex = -1;
                     _beeImg.gameObject.SetActive(false);
-                    _beeSpawnCooldown = 4.5f;
+                    _beeSpawnCooldown = 18.0f;
                 }
                 else
                 {
@@ -1850,7 +1855,7 @@ namespace Mori.ForestSlice
                 _beeSpawnCooldown -= dt;
                 if (_beeSpawnCooldown <= 0f)
                 {
-                    _beeSpawnCooldown = 5.5f;
+                    _beeSpawnCooldown = 18.0f;
                     var cands = new List<int>(9);
                     for (int i = 0; i < cap && i < _sim.FarmPlots.Count; i++)
                         if (_sim.FarmPlots[i].phase != FarmPhase.DryTilled && !_sim.FarmPlots[i].pollinated)

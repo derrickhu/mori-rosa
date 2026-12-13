@@ -126,6 +126,55 @@ namespace Mori.ForestSlice
         public int farmManualPityCounter;
         public List<FloraCodexSaveEntry> discoveredFloraEntries = new List<FloraCodexSaveEntry>();
 
+        // --- 15. 商业化节奏、轻体力、每日活跃、7 日目标、勋章精炼与都市难度阶 (v1.0.23+) ---
+        public int pacingSchemaVersion; // 0 = 老存档需平滑迁移, 2 = v1.0.23+ 新节奏体系
+        public int lastDailyResetYmd;
+        public int accountCreatedYmd;
+        public int loginDayCount = 1;
+
+        public int dieselFuel = 6;
+        public float dieselFuelRegenSec;
+        public int fishBait = 15;
+        public float fishBaitRegenSec;
+
+        public int dailyCaravanTicketsBought;
+        public int dailyCaravanBooksBought;
+        public int dailyOrderBagsWithTicket;
+        public int dailyFreeSweepsUsed;
+        public int[] dailyFishMarketBuys = new int[3];
+
+        public int dailyOrdersDone;
+        public int dailyCraftsDone;
+        public int dailyCityRunsDone;
+        public int dailyBattleDone;
+        public int dailyUpgradesDone;
+        public int dailyGatherActionsDone;
+        public int dailyPatrolClaimed;
+        public int dailyRadioOrTradeDone;
+        public int dailyAdsWatched;
+        public int dailyTaskClaimedMask;
+        public int dailyChestClaimedMask;
+        public int dailyAdMilestoneMask;
+        public int[] dailyAdUsedByPlacement = new int[9];
+
+        public float secondBuilderSec;
+        public float workshopOverclockSec;
+        public float defeatBreakthroughBuffSec;
+
+        public int sevenDayClaimedMask;
+        public int[] badgeEnhanceLvs = new int[6];
+        public int[] cityZoneThreatCleared = new int[5];
+        public int selectedCityThreatTier;
+
+        public int heroMedalBreakthroughsTotal;
+        public int badgeEnhancesTotal;
+        public int truckModsTotal;
+        public int leaderGearForgedTotal;
+        public int farmToolUpgradesTotal;
+        public int fishRodUpgradesTotal;
+        public int delegatesAssignedTotal;
+        public int patrolClaimedTotal;
+
         /// <summary>将 ForestMap 32×32 开垦状态压成 128B Base64 字符串。</summary>
         public static string EncodeClearedMask(ForestMap map)
         {
@@ -216,6 +265,7 @@ namespace Mori.ForestSlice
         public bool watered;
         public bool fertilized;
         public bool pollinated;
+        public bool tendedThisCycle;
     }
 
     [Serializable]
@@ -315,6 +365,12 @@ namespace Mori.ForestSlice
         public int farmPlotsRipened;
         public int ranchPensReady;
         public int patrolMinutesAdded;
+        public int patrolCoinsPreview;
+        public int patrolExpPreview;
+        public int patrolBooksPreview;
+        public int fuelRegened;
+        public int baitRegened;
+        public bool doubleAdClaimed;
 
         public bool HasNotableProgress =>
             elapsedSec >= 60f &&

@@ -928,7 +928,8 @@ namespace Mori.ForestSlice
             bool isPyro = role == ZombieRoleKind.PyroFirefighter;
             bool isHazmat = role == ZombieRoleKind.HazmatElite;
 
-            float hpScale = (1f + zIdx * 0.62f) * (1f + (CurrentSegment - 1) * 0.36f) * Mathf.Pow(Mathf.Max(1f, _sim.MountedWeaponDamageMultiplier), 0.35f);
+            float threatHpMul = ForestSurvivalSim.CityThreatStatMuls[Mathf.Clamp(CurrentThreatTier, 0, 2)];
+            float hpScale = (1f + zIdx * 0.62f) * (1f + (CurrentSegment - 1) * 0.36f) * threatHpMul * Mathf.Pow(Mathf.Max(1f, _sim.MountedWeaponDamageMultiplier), 0.35f);
             float baseHp = isBoss ? 2450f
                          : (isArmored ? 225f
                          : (isCharger ? 240f
@@ -1816,15 +1817,20 @@ namespace Mori.ForestSlice
                 ForestAudioManager.Play(GameSfx.BarrelExplode, 1.0f, 0.02f, 0.08f);
                 UpdateBossLaneWarningVisual(false, 0f, 0f);
 
-                // 击毙区域尸王：爆发金库物资礼花（蓝图 + 战术芯片 + 英雄勋章 + 特产大箱）全部飞入货斗！
+                // 击毙区域尸王：爆发金库物资礼花（蓝图 + 战术芯片 + 英雄勋章 + 城区专属特产 bonusRes）全部飞入货斗！
                 int zIdx = CurrentSite != null ? CurrentSite.zoneIndex : 0;
-                SpawnFlyingLootParcel(worldPos + new Vector2(-0.4f, 0.2f), CurrentSite.mainRes, Mathf.RoundToInt(CurrentSite.mainMax * 0.85f), 20, 0.00f);
-                SpawnFlyingLootParcel(worldPos + new Vector2( 0.4f, 0.2f), CurrentSite.subRes, Mathf.RoundToInt(CurrentSite.subMax * 0.75f), 16, 0.05f);
-                SpawnFlyingLootParcel(worldPos + new Vector2(-0.2f, 0.4f), SurvRes.Blueprint, Mathf.Max(1, CurrentSite.blueprintDrop + 1), 8, 0.10f);
-                SpawnFlyingLootParcel(worldPos + new Vector2( 0.2f, 0.4f), SurvRes.MutantChip, Mathf.Max(1, CurrentSite.chipDrop + 1), 8, 0.14f);
-                SpawnFlyingLootParcel(worldPos + new Vector2( 0.0f, 0.5f), SurvRes.HeroMedal, 1 + zIdx / 2, 6, 0.18f);
+                float threatLoot = ForestSurvivalSim.CityThreatLootMuls[Mathf.Clamp(CurrentThreatTier, 0, 2)];
+                SpawnFlyingLootParcel(worldPos + new Vector2(-0.4f, 0.2f), CurrentSite.mainRes, Mathf.RoundToInt(CurrentSite.mainMax * 0.85f * threatLoot), 20, 0.00f);
+                SpawnFlyingLootParcel(worldPos + new Vector2( 0.4f, 0.2f), CurrentSite.subRes, Mathf.RoundToInt(CurrentSite.subMax * 0.75f * threatLoot), 16, 0.05f);
+                SpawnFlyingLootParcel(worldPos + new Vector2(-0.2f, 0.4f), SurvRes.Blueprint, Mathf.Max(1, Mathf.RoundToInt((CurrentSite.blueprintDrop + 1) * threatLoot)), 8, 0.10f);
+                SpawnFlyingLootParcel(worldPos + new Vector2( 0.2f, 0.4f), SurvRes.MutantChip, Mathf.Max(1, Mathf.RoundToInt((CurrentSite.chipDrop + 1) * threatLoot)), 8, 0.14f);
+                SpawnFlyingLootParcel(worldPos + new Vector2( 0.0f, 0.5f), SurvRes.HeroMedal, Mathf.Max(1, Mathf.RoundToInt((1 + zIdx / 2) * threatLoot)), 6, 0.18f);
+                // 修复旧版死字段：兑现城区专属 bonusRes（如 Z3 急救箱、Z4 招募卡）！
+                if (CurrentSite.bonusCount > 0 && _rng.Next(100) < CurrentSite.bonusChancePct)
+                    SpawnFlyingLootParcel(worldPos + new Vector2(0.0f, 0.7f), CurrentSite.bonusRes, CurrentSite.bonusCount, 4, 0.22f);
 
-                BeginVictoryExitRollout($"击毙【{CurrentSite.bossName}】！战略金库满载归营！", fullBossClear: true);
+                string tierTag = ForestSurvivalSim.CityThreatTierNames[Mathf.Clamp(CurrentThreatTier, 0, 2)];
+                BeginVictoryExitRollout($"击毙[{tierTag}]【{CurrentSite.bossName}】！战略金库满载归营！", fullBossClear: true);
             }
             else if (KillStreak == 15 || KillStreak == 30 || KillStreak == 50 || KillStreak == 80 || KillStreak == 120)
             {

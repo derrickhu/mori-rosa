@@ -1079,8 +1079,24 @@ namespace Mori.ForestSlice
 
         void DeliverLootToTruckBed(SurvRes res, int amount, int cargoWeight)
         {
-            RecordGain(res, amount);
-            CurrentCargo = Mathf.Min(MaxCargo, CurrentCargo + cargoWeight);
+            bool isStrategic = res == SurvRes.Blueprint || res == SurvRes.MutantChip || res == SurvRes.HeroMedal || res == SurvRes.RecruitTicket;
+            if (!isStrategic && CurrentCargo >= MaxCargo)
+            {
+                // 货斗真载重生效：超重常规大宗物资按 50% 拆解折算铜币，凸显升级【大货斗】的带货价值！
+                int salvageCoins = Mathf.Max(4, amount * 4);
+                SessionOverflowCoins += salvageCoins;
+                if (Time.unscaledTime - _cargoFullToastCd > 2.5f)
+                {
+                    _cargoFullToastCd = Time.unscaledTime;
+                    OnTruckUpgradeCallout?.Invoke(_truckPos + new Vector2(0f, 1.15f), $"货斗满载! 自动折算+{salvageCoins}币", new Color32(255, 214, 72, 255));
+                }
+            }
+            else
+            {
+                RecordGain(res, amount);
+                if (!isStrategic)
+                    CurrentCargo = Mathf.Min(MaxCargo, CurrentCargo + cargoWeight);
+            }
             // 物资砸进车斗瞬间：车尾弹簧真实下压 + 车体金光微闪！
             _toonTruckRig?.TriggerCargoSlamDip(0.26f);
             _toonTruckRig?.TriggerPowerUpPulse(new Color(1f, 0.84f, 0.28f, 1f), 0.10f, 0.22f);

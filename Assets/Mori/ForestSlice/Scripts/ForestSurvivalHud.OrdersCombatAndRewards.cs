@@ -173,6 +173,8 @@ namespace Mori.ForestSlice
         readonly TextMeshProUGUI[] _wwGachaFeatStates = new TextMeshProUGUI[5];
         Image _wwGachaPull1BtnImg, _wwGachaPull10BtnImg;
         TextMeshProUGUI _wwGachaPull1Lbl, _wwGachaPull10Lbl;
+        Image _wwGachaAdPullBtnImg;
+        TextMeshProUGUI _wwGachaAdPullLbl;
 
         // Tab 1: [山口行商] + 2 项特供补给兑换
         readonly Image[] _wwCvRarityFrames = new Image[3];
@@ -180,6 +182,16 @@ namespace Mori.ForestSlice
         Image _wwCvExTicketBtnImg, _wwCvExBookBtnImg;
         TextMeshProUGUI _wwCvExTicketNeedTxt, _wwCvExTicketBtnLbl;
         TextMeshProUGUI _wwCvExBookNeedTxt, _wwCvExBookBtnLbl;
+
+        // 战败破壁诊断卡（Top-2 瓶颈一键跳转 + 视频+20%破壁再战）
+        readonly GameObject[] _arDefeatTipRows = new GameObject[2];
+        readonly TextMeshProUGUI[] _arDefeatTipTitles = new TextMeshProUGUI[2];
+        readonly TextMeshProUGUI[] _arDefeatTipSubs = new TextMeshProUGUI[2];
+        readonly TextMeshProUGUI[] _arDefeatTipBtnLbls = new TextMeshProUGUI[2];
+        readonly ForestSurvivalSim.QuestActionKind[] _arDefeatTipActions = new ForestSurvivalSim.QuestActionKind[2];
+        Image _arDefeatAdBuffBtnImg;
+        TextMeshProUGUI _arDefeatAdBuffLbl;
+        GameObject _wwPatrolDoubleAdBtnGo;
 
         // ---------------- 战前海报巡逻挂机箱 & 奖励详情卡 & 战术粉笔黑板布阵引用 ----------------
         TextMeshProUGUI _wwLvBannerFallbackTxt;
@@ -1432,9 +1444,24 @@ namespace Mori.ForestSlice
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: true);
 
             MakeWwBackRedButton(_wwRadioGachaPage.transform, CloseAllModals, new Vector2(4f, 8f), new Vector2(96f, 70f));
+            Button adPullBtn = ForestUiWidgets.MakeJellyButton("BtnGachaAdFreePull", _wwRadioGachaPage.transform,
+                ForestComicUiSkin.BtnGreen, "视频免费+1抽", 18,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-40f, 12f), new Vector2(210f, 62f),
+                () =>
+                {
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.RadioFreePull, "短波电台-免费加抽",
+                        () =>
+                        {
+                            _sim.Add(SurvRes.RecruitTicket, 1, notifyToast: false);
+                            OnPerformRadioRecruitClicked(1);
+                        },
+                        err => SpawnScreenCenterBanner(err));
+                }, out _wwGachaAdPullLbl);
+            _wwGachaAdPullBtnImg = adPullBtn.GetComponent<Image>();
+
             ForestUiWidgets.MakeJellyButton("BtnGachaGoHeroes", _wwRadioGachaPage.transform,
-                ForestComicUiSkin.BtnBlue, "查看英雄名册 ▶", 19,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-8f, 12f), new Vector2(216f, 62f),
+                ForestComicUiSkin.BtnBlue, "英雄名册 ▶", 18,
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-8f, 12f), new Vector2(198f, 62f),
                 () => OpenHeroModal(1), out _);
 
             // -----------------------------------------------------------------
@@ -1664,6 +1691,13 @@ namespace Mori.ForestSlice
             _wwGachaPull1Lbl.text = $"呼叫 1 次\n消耗 1 卡 ({tickets}/1)";
             _wwGachaPull10BtnImg.sprite = tickets >= 10 ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnBlue;
             _wwGachaPull10Lbl.text = $"十连呼叫\n消耗 10 卡 ({tickets}/10)";
+            if (_wwGachaAdPullBtnImg != null && _wwGachaAdPullLbl != null)
+            {
+                bool canAdPull = _sim.CanWatchAd(MoriAdPlacement.RadioFreePull, out _);
+                int leftAd = Mathf.Max(0, ForestSurvivalSim.GetAdDailyLimit(MoriAdPlacement.RadioFreePull) - _sim.DailyAdUsedByPlacement[(int)MoriAdPlacement.RadioFreePull]);
+                _wwGachaAdPullBtnImg.sprite = canAdPull ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnGrey;
+                _wwGachaAdPullLbl.text = canAdPull ? $"视频免费+1抽({leftAd})" : "今日免费抽已用完";
+            }
 
             // --- 刷新 Tab 1: [山口行商] ---
             _cvSubTxt.text = $"下一班商队刷新: {Mathf.CeilToInt(_sim.CaravanRefreshTimer)}秒  ·  铜币 {_sim.Coins}  ·  口粮 {_sim.Get(SurvRes.Ration)}  ·  手稿 {_sim.Get(SurvRes.Blueprint)}";
@@ -1700,16 +1734,23 @@ namespace Mori.ForestSlice
                 }
             }
 
-            bool okCoins = _sim.Coins >= 180;
-            _wwCvExTicketNeedTxt.text = okCoins ? $"铜币 {_sim.Coins}/180" : $"铜币 <color=#E43A40>{_sim.Coins}</color>/180";
+            int ticketRem = Mathf.Max(0, ForestSurvivalSim.DailyCaravanTicketLimit - _sim.DailyCaravanTicketsBought);
+            int ticketPrice = _sim.GetDailyCaravanTicketPrice();
+            bool okCoins = ticketRem > 0 && _sim.Coins >= ticketPrice;
+            _wwCvExTicketNeedTxt.text = ticketRem <= 0
+                ? "今日限购已满 (0/2)"
+                : (okCoins ? $"铜币 {_sim.Coins}/{ticketPrice} (余{ticketRem})" : $"铜币 <color=#E43A40>{_sim.Coins}</color>/{ticketPrice} (余{ticketRem})");
             _wwCvExTicketBtnImg.sprite = okCoins ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
-            _wwCvExTicketBtnLbl.text = "180铜币兑换";
+            _wwCvExTicketBtnLbl.text = ticketRem <= 0 ? "明日再来" : $"{ticketPrice}币限购";
 
+            int bookRem = Mathf.Max(0, ForestSurvivalSim.DailyCaravanBookLimit - _sim.DailyCaravanBooksBought);
             int ratOwn = _sim.Get(SurvRes.Ration);
-            bool okRat = ratOwn >= 6;
-            _wwCvExBookNeedTxt.text = okRat ? $"熟食口粮 {ratOwn}/6" : $"熟食口粮 <color=#E43A40>{ratOwn}</color>/6";
+            bool okRat = bookRem > 0 && ratOwn >= 8;
+            _wwCvExBookNeedTxt.text = bookRem <= 0
+                ? "今日限购已满 (0/2)"
+                : (okRat ? $"口粮 {ratOwn}/8 (余{bookRem})" : $"口粮 <color=#E43A40>{ratOwn}</color>/8 (余{bookRem})");
             _wwCvExBookBtnImg.sprite = okRat ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
-            _wwCvExBookBtnLbl.text = "6份口粮兑换";
+            _wwCvExBookBtnLbl.text = bookRem <= 0 ? "明日再来" : "8口粮限购";
         }
 
         void OnPerformRadioRecruitClicked(int pullCount)
@@ -1776,15 +1817,15 @@ namespace Mori.ForestSlice
 
         void OnBuyCaravanRecruitTicketClicked()
         {
-            if (_sim.Coins < 180)
+            if (!_sim.TryBuyDailyCaravanTicket(out string msg))
             {
-                SpawnScreenCenterBanner("营地铜币不足 180！可先完成居民需求单或装车交割商队货物赚取铜币！");
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                SpawnScreenCenterBanner(msg);
                 return;
             }
-            _sim.Coins -= 180;
-            _sim.Add(SurvRes.RecruitTicket, 1, notifyToast: false);
+            ForestAudioManager.Play(GameSfx.CoinChime, 0.90f, 0.04f, 0.10f);
             RefreshCaravanModal();
-            ShowCongratsRewardModal("山口行商特供兑换", new[]
+            ShowCongratsRewardModal("山口行商每日限购兑换", new[]
             {
                 (SurvRes.RecruitTicket, 1, GetEconResIcon(SurvRes.RecruitTicket), "电台招募卡"),
             });
@@ -1792,15 +1833,15 @@ namespace Mori.ForestSlice
 
         void OnBuyCaravanSkillBooksClicked()
         {
-            if (_sim.Get(SurvRes.Ration) < 6)
+            if (!_sim.TryBuyDailyCaravanSkillBooks(out string msg))
             {
-                SpawnScreenCenterBanner("熟食口粮不足 6 份！可前往【野味炊事房】烹制料理补充口粮！");
+                ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                SpawnScreenCenterBanner(msg);
                 return;
             }
-            _sim.Add(SurvRes.Ration, -6);
-            _sim.Add(SurvRes.SkillBook, 5, notifyToast: false);
+            ForestAudioManager.Play(GameSfx.CoinChime, 0.90f, 0.04f, 0.10f);
             RefreshCaravanModal();
-            ShowCongratsRewardModal("山口行商特供兑换", new[]
+            ShowCongratsRewardModal("山口行商每日限购兑换", new[]
             {
                 (SurvRes.SkillBook, 5, GetEconResIcon(SurvRes.SkillBook), "战术技能书"),
             });
@@ -2082,6 +2123,17 @@ namespace Mori.ForestSlice
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 6f), new Vector2(-4f, 22f), outline: true);
             _wwPatrolClaimLbl.enableWordWrapping = false;
+
+            Button patDblBtn = ForestUiWidgets.MakeJellyButton("BtnPatrolDoubleAd", rootRt, ForestComicUiSkin.BtnOrange, "视频2×领", 14,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-20f, patrolTopY - 108f), new Vector2(96f, 34f),
+                () =>
+                {
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.OfflineOrPatrolDouble, "哨卡巡逻2倍",
+                        () => ClaimPatrolChestWithOptionalDouble(doubleReward: true),
+                        err => SpawnScreenCenterBanner(err));
+                }, out _);
+            _wwPatrolDoubleAdBtnGo = patDblBtn.gameObject;
+            _wwPatrolDoubleAdBtnGo.SetActive(false);
 
             // E. 中下方唯一一张深炭蓝半透浮卡（目标进度条 + 4 枚切角战利品卡，1:1 对标水世界图7！）
             Image floatCard = ForestUiWidgets.MakeSlicedImage("PosterFloatingRewardCard", rootRt,
@@ -3148,41 +3200,82 @@ namespace Mori.ForestSlice
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 0.5f),
                 new Vector2(-28f, 0f), new Vector2(138f, 38f), outline: true);
 
-            // --- 战败复盘主体（同样融入暗透战场，零青蓝大框！） ---
+            // --- 战败破壁诊断卡（Top-2 瓶颈一键直达 + 视频 +20% 破壁再战，零青蓝大框！） ---
             _arDefeatRoot = ForestUiWidgets.Stretch("DefeatBody", _arenaResultModal.transform).gameObject;
 
             Image advPanel = ForestUiWidgets.MakeSlicedImage("DefeatGlassCard", _arDefeatRoot.transform,
                 ForestComicUiSkin.BattleGlassPanel, Color.white,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -34f), new Vector2(616f, 326f), false);
+                new Vector2(0f, -20f), new Vector2(624f, 386f), false);
 
-            ForestUiWidgets.MakeText("AdvHdr", advPanel.transform, "战术复盘建议", 23,
-                new Color32(255, 164, 148, 255), TextAnchor.MiddleCenter,
+            ForestUiWidgets.MakeText("AdvHdr", advPanel.transform, "战力破壁诊断 · 推荐优先补强", 23,
+                new Color32(255, 198, 128, 255), TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -18f), new Vector2(-24f, 34f), outline: true);
+                new Vector2(0f, -16f), new Vector2(-24f, 32f), outline: true);
 
-            _arDefeatAdviceTxt = ForestUiWidgets.MakeText("AdvBody", advPanel.transform,
-                "1. 前排部署【大锤 / 雷猛】扛伤，远程主力置于后排。\n" +
-                "2. 上阵 2~3 名同阵营英雄激活【阵营光环】全队增益。\n" +
-                "3. 领取巡逻经验升级英雄或切换克制阵型即可破局！",
-                18, new Color32(232, 240, 255, 245), TextAnchor.UpperLeft,
+            _arDefeatAdviceTxt = ForestUiWidgets.MakeText("AdvBody", advPanel.transform, "", 14,
+                new Color32(210, 224, 245, 220), TextAnchor.MiddleCenter,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -66f), new Vector2(-56f, 168f), outline: false);
-            SetOutlineEnabled(_arDefeatAdviceTxt, false);
-            _arDefeatAdviceTxt.lineSpacing = 1.48f;
+                new Vector2(0f, -50f), new Vector2(-36f, 24f), outline: false);
 
-            ForestUiWidgets.MakeJellyButton("BtnDefeatGoHero", advPanel.transform,
-                ForestComicUiSkin.BtnBlue, "去强化英雄 ▶", 20,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(280f, 56f),
-                () => { ExitArenaAndCloseResult(); OpenHeroModal(1); }, out _);
+            for (int t = 0; t < 2; t++)
+            {
+                int tIdx = t;
+                Image tipRow = ForestUiWidgets.MakeSlicedImage("DefeatTip_" + t, advPanel.transform,
+                    ForestComicUiSkin.BattleDarkSquareBtn, Color.white,
+                    new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, -82f - t * 104f), new Vector2(580f, 92f), false);
+                _arDefeatTipRows[t] = tipRow.gameObject;
+
+                _arDefeatTipTitles[t] = ForestUiWidgets.MakeText("T", tipRow.transform, "强化建议", 19,
+                    Color.white, TextAnchor.UpperLeft,
+                    new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                    new Vector2(16f, -12f), new Vector2(-170f, 28f), outline: true);
+                _arDefeatTipSubs[t] = ForestUiWidgets.MakeText("S", tipRow.transform, "具体增益说明", 15,
+                    new Color32(204, 220, 248, 235), TextAnchor.LowerLeft,
+                    new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f),
+                    new Vector2(16f, 12f), new Vector2(-170f, 34f), outline: false);
+
+                ForestUiWidgets.MakeJellyButton("BtnTipGo_" + t, tipRow.transform,
+                    ForestComicUiSkin.BtnBlue, "前往 ▶", 17,
+                    new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 0f), new Vector2(138f, 52f),
+                    () =>
+                    {
+                        ForestSurvivalSim.QuestActionKind act = _arDefeatTipActions[tIdx];
+                        ExitArenaAndCloseResult();
+                        JumpByQuestAction(act);
+                    }, out _arDefeatTipBtnLbls[t]);
+            }
+
+            Button adBuffBtn = ForestUiWidgets.MakeJellyButton("BtnDefeatAdBreak", advPanel.transform,
+                ForestComicUiSkin.BtnOrange, "看视频 +20% 破壁增益并再战", 20,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(560f, 64f),
+                () =>
+                {
+                    if (_sim.DefeatBreakthroughBuffSec > 0f)
+                    {
+                        ExitArenaAndCloseResult();
+                        StartWaveDefenseBattle();
+                        return;
+                    }
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.DefeatBreakthrough, "迎击战败-破壁增益",
+                        () =>
+                        {
+                            SpawnScreenCenterBanner(_sim.ApplyAdDefeatBreakthrough());
+                            ExitArenaAndCloseResult();
+                            StartWaveDefenseBattle();
+                        },
+                        err => SpawnScreenCenterBanner(err));
+                }, out _arDefeatAdBuffLbl);
+            _arDefeatAdBuffBtnImg = adBuffBtn.GetComponent<Image>();
 
             ForestUiWidgets.MakeJellyButton("BtnDefeatBackCamp", _arDefeatRoot.transform,
                 ForestComicUiSkin.BtnGrey, "返 回", 23,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-128f, -252f), new Vector2(218f, 70f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-128f, -264f), new Vector2(218f, 70f),
                 ExitArenaAndCloseResult, out _);
             ForestUiWidgets.MakeJellyButton("BtnDefeatAdjustFmt", _arDefeatRoot.transform,
-                ForestComicUiSkin.BtnOrange, "重新布阵", 23,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(128f, -252f), new Vector2(218f, 70f),
+                ForestComicUiSkin.BtnBlue, "重新布阵", 23,
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(128f, -264f), new Vector2(218f, 70f),
                 () => { ExitArenaAndCloseResult(); OpenTacticalFormationModal(); }, out _);
 
             _arenaResultModal.SetActive(false);
@@ -3223,9 +3316,11 @@ namespace Mori.ForestSlice
             _wwPosterItemPopup.SetActive(true);
         }
 
-        void OnClaimPatrolChestClicked()
+        void OnClaimPatrolChestClicked() => ClaimPatrolChestWithOptionalDouble(doubleReward: false);
+
+        void ClaimPatrolChestWithOptionalDouble(bool doubleReward)
         {
-            if (_sim.TryClaimPatrolChest(out int heroExp, out int coins, out int books, out string sumMsg))
+            if (_sim.TryClaimPatrolChest(out int heroExp, out int coins, out int books, out string sumMsg, doubleReward: doubleReward))
             {
                 RefreshStagePosterModal();
                 var rw = new List<(SurvRes res, int count, Sprite customIcon, string customLabel)>(3)
@@ -3235,7 +3330,7 @@ namespace Mori.ForestSlice
                 };
                 if (books > 0)
                     rw.Add((SurvRes.SkillBook, books, GetEconResIcon(SurvRes.SkillBook), "战术技能书"));
-                ShowCongratsRewardModal("哨卡巡逻挂机收益领取", rw.ToArray());
+                ShowCongratsRewardModal(doubleReward ? "哨卡巡逻 2× 翻倍收益领取" : "哨卡巡逻挂机收益领取", rw.ToArray());
             }
             else if (!string.IsNullOrEmpty(sumMsg))
             {
@@ -3432,6 +3527,8 @@ namespace Mori.ForestSlice
             }
             if (_wwPatrolChestDotGo != null) _wwPatrolChestDotGo.SetActive(patReady);
             if (_wwPatrolChestAnim != null) _wwPatrolChestAnim.bobActive = patReady;
+            if (_wwPatrolDoubleAdBtnGo != null)
+                _wwPatrolDoubleAdBtnGo.SetActive(patReady && _sim.CanWatchAd(MoriAdPlacement.OfflineOrPatrolDouble, out _));
         }
 
         public void OpenTacticalFormationModal()
@@ -4072,6 +4169,38 @@ namespace Mori.ForestSlice
                 }
                 _arStageSubTxt.text = $"{stTitle}  ·  营地零损失撤回";
                 _arStageSubTxt.color = new Color32(255, 186, 174, 255);
+
+                BattleStageSpec failSpec = _sim.GetBattleStageSpec(Mathf.Clamp(res.stage, 1, MaxBattleStages));
+                int myPow = _sim.CalcDeployedSquadPower();
+                if (_arDefeatAdviceTxt != null)
+                    _arDefeatAdviceTxt.text = $"我方战力 {myPow}  vs  推荐战力 {failSpec.recommendedPower}（战车光环 +{Mathf.RoundToInt(_sim.GetTruckCampHaloPct() * 100f)}%）";
+
+                DefeatTipInfo[] tips = _sim.BuildDefeatBreakthroughTips();
+                for (int t = 0; t < 2; t++)
+                {
+                    bool hasTip = tips != null && t < tips.Length;
+                    if (_arDefeatTipRows[t] != null) _arDefeatTipRows[t].SetActive(hasTip);
+                    if (!hasTip) continue;
+                    _arDefeatTipTitles[t].text = tips[t].title;
+                    _arDefeatTipSubs[t].text = tips[t].sub;
+                    _arDefeatTipBtnLbls[t].text = tips[t].ctaLabel;
+                    _arDefeatTipActions[t] = tips[t].jumpAction;
+                }
+
+                if (_arDefeatAdBuffBtnImg != null && _arDefeatAdBuffLbl != null)
+                {
+                    if (_sim.DefeatBreakthroughBuffSec > 0f)
+                    {
+                        _arDefeatAdBuffBtnImg.sprite = ForestComicUiSkin.BtnGreen;
+                        _arDefeatAdBuffLbl.text = $"破壁+20%生效中({FormatShortDuration(_sim.DefeatBreakthroughBuffSec)}) · 立即再战";
+                    }
+                    else
+                    {
+                        bool canAd = _sim.CanWatchAd(MoriAdPlacement.DefeatBreakthrough, out _);
+                        _arDefeatAdBuffBtnImg.sprite = canAd ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                        _arDefeatAdBuffLbl.text = canAd ? "看视频 +20% 破壁增益并再战" : "今日破壁视频次数已用完";
+                    }
+                }
             }
         }
 

@@ -230,6 +230,48 @@ namespace Mori.ForestSlice
                 farmToolLevel = FarmToolLevel,
                 floraCodexClaimedMilestones = FloraCodexClaimedMilestones,
                 farmManualPityCounter = FarmManualPityCounter,
+
+                pacingSchemaVersion = CurrentPacingSchemaVersion,
+                lastDailyResetYmd = LastDailyResetYmd,
+                accountCreatedYmd = AccountCreatedYmd,
+                loginDayCount = LoginDayCount,
+                dieselFuel = DieselFuel,
+                dieselFuelRegenSec = DieselFuelRegenSec,
+                fishBait = FishBait,
+                fishBaitRegenSec = FishBaitRegenSec,
+                dailyCaravanTicketsBought = DailyCaravanTicketsBought,
+                dailyCaravanBooksBought = DailyCaravanBooksBought,
+                dailyOrderBagsWithTicket = DailyOrderBagsWithTicket,
+                dailyFreeSweepsUsed = DailyFreeSweepsUsed,
+                dailyFishMarketBuys = (int[])DailyFishMarketBuys.Clone(),
+                dailyOrdersDone = DailyOrdersDone,
+                dailyCraftsDone = DailyCraftsDone,
+                dailyCityRunsDone = DailyCityRunsDone,
+                dailyBattleDone = DailyBattleDone,
+                dailyUpgradesDone = DailyUpgradesDone,
+                dailyGatherActionsDone = DailyGatherActionsDone,
+                dailyPatrolClaimed = DailyPatrolClaimed,
+                dailyRadioOrTradeDone = DailyRadioOrTradeDone,
+                dailyAdsWatched = DailyAdsWatched,
+                dailyTaskClaimedMask = DailyTaskClaimedMask,
+                dailyChestClaimedMask = DailyChestClaimedMask,
+                dailyAdMilestoneMask = DailyAdMilestoneMask,
+                dailyAdUsedByPlacement = (int[])DailyAdUsedByPlacement.Clone(),
+                secondBuilderSec = SecondBuilderSec,
+                workshopOverclockSec = WorkshopOverclockSec,
+                defeatBreakthroughBuffSec = DefeatBreakthroughBuffSec,
+                sevenDayClaimedMask = SevenDayClaimedMask,
+                badgeEnhanceLvs = (int[])BadgeEnhanceLvs.Clone(),
+                cityZoneThreatCleared = (int[])CityZoneThreatCleared.Clone(),
+                selectedCityThreatTier = SelectedCityThreatTier,
+                heroMedalBreakthroughsTotal = HeroMedalBreakthroughsTotal,
+                badgeEnhancesTotal = BadgeEnhancesTotal,
+                truckModsTotal = TruckModsTotal,
+                leaderGearForgedTotal = LeaderGearForgedTotal,
+                farmToolUpgradesTotal = FarmToolUpgradesTotal,
+                fishRodUpgradesTotal = FishRodUpgradesTotal,
+                delegatesAssignedTotal = DelegatesAssignedTotal,
+                patrolClaimedTotal = PatrolClaimedTotal,
             };
 
             foreach (var kv in DiscoveredFloraRecords)
@@ -314,6 +356,7 @@ namespace Mori.ForestSlice
                     watered = f.watered,
                     fertilized = f.fertilized,
                     pollinated = f.pollinated,
+                    tendedThisCycle = f.tendedThisCycle,
                 });
             }
 
@@ -623,6 +666,7 @@ namespace Mori.ForestSlice
                     f.watered = fe.watered;
                     f.fertilized = fe.fertilized;
                     f.pollinated = fe.pollinated;
+                    f.tendedThisCycle = fe.tendedThisCycle;
                 }
             }
 
@@ -833,6 +877,54 @@ namespace Mori.ForestSlice
             }
             if (CaravanOffers.Count == 0) RefreshCaravanOffers();
 
+            // 恢复商业化节奏、轻体力、每日活跃、7 日目标、徽章精炼与都市难度阶
+            bool fromLegacySave = d.pacingSchemaVersion < CurrentPacingSchemaVersion;
+            PacingSchemaVersion = CurrentPacingSchemaVersion;
+            LastDailyResetYmd = d.lastDailyResetYmd;
+            AccountCreatedYmd = d.accountCreatedYmd;
+            LoginDayCount = Mathf.Max(1, d.loginDayCount);
+            DieselFuel = fromLegacySave ? MaxDieselFuel : Mathf.Clamp(d.dieselFuel, 0, MaxDieselFuel + 6);
+            DieselFuelRegenSec = Mathf.Max(0f, d.dieselFuelRegenSec);
+            FishBait = fromLegacySave ? 15 : Mathf.Clamp(d.fishBait, 0, MaxFishBait + 20);
+            FishBaitRegenSec = Mathf.Max(0f, d.fishBaitRegenSec);
+
+            DailyCaravanTicketsBought = Mathf.Max(0, d.dailyCaravanTicketsBought);
+            DailyCaravanBooksBought = Mathf.Max(0, d.dailyCaravanBooksBought);
+            DailyOrderBagsWithTicket = Mathf.Max(0, d.dailyOrderBagsWithTicket);
+            DailyFreeSweepsUsed = Mathf.Max(0, d.dailyFreeSweepsUsed);
+            CopyClamped(d.dailyFishMarketBuys, DailyFishMarketBuys, 0, 99);
+            DailyOrdersDone = Mathf.Max(0, d.dailyOrdersDone);
+            DailyCraftsDone = Mathf.Max(0, d.dailyCraftsDone);
+            DailyCityRunsDone = Mathf.Max(0, d.dailyCityRunsDone);
+            DailyBattleDone = Mathf.Max(0, d.dailyBattleDone);
+            DailyUpgradesDone = Mathf.Max(0, d.dailyUpgradesDone);
+            DailyGatherActionsDone = Mathf.Max(0, d.dailyGatherActionsDone);
+            DailyPatrolClaimed = Mathf.Max(0, d.dailyPatrolClaimed);
+            DailyRadioOrTradeDone = Mathf.Max(0, d.dailyRadioOrTradeDone);
+            DailyAdsWatched = Mathf.Max(0, d.dailyAdsWatched);
+            DailyTaskClaimedMask = d.dailyTaskClaimedMask;
+            DailyChestClaimedMask = d.dailyChestClaimedMask;
+            DailyAdMilestoneMask = d.dailyAdMilestoneMask;
+            CopyClamped(d.dailyAdUsedByPlacement, DailyAdUsedByPlacement, 0, 99);
+
+            SecondBuilderSec = Mathf.Max(0f, d.secondBuilderSec);
+            WorkshopOverclockSec = Mathf.Max(0f, d.workshopOverclockSec);
+            DefeatBreakthroughBuffSec = Mathf.Max(0f, d.defeatBreakthroughBuffSec);
+            SevenDayClaimedMask = d.sevenDayClaimedMask;
+            CopyClamped(d.badgeEnhanceLvs, BadgeEnhanceLvs, 0, MaxBadgeEnhanceLv);
+            CopyClamped(d.cityZoneThreatCleared, CityZoneThreatCleared, 0, 3);
+            SelectedCityThreatTier = Mathf.Clamp(d.selectedCityThreatTier, 0, 2);
+
+            HeroMedalBreakthroughsTotal = Mathf.Max(0, d.heroMedalBreakthroughsTotal);
+            BadgeEnhancesTotal = Mathf.Max(0, d.badgeEnhancesTotal);
+            TruckModsTotal = Mathf.Max(0, d.truckModsTotal);
+            LeaderGearForgedTotal = Mathf.Max(0, d.leaderGearForgedTotal);
+            FarmToolUpgradesTotal = Mathf.Max(0, d.farmToolUpgradesTotal);
+            FishRodUpgradesTotal = Mathf.Max(0, d.fishRodUpgradesTotal);
+            DelegatesAssignedTotal = Mathf.Max(0, d.delegatesAssignedTotal);
+            PatrolClaimedTotal = Mathf.Max(0, d.patrolClaimedTotal);
+            SyncLegacyProgression(fromLegacySave);
+
             // 离线挂机结算（上限 12 小时）
             if (settleOffline && d.savedAtUtcMs > 0L)
             {
@@ -841,6 +933,11 @@ namespace Mori.ForestSlice
                 {
                     float elapsed = Mathf.Clamp((float)(deltaMs / 1000.0), 0f, 43200f);
                     offline = AdvanceOfflineTime(elapsed);
+                    if (offline.HasNotableProgress)
+                    {
+                        PendingOfflineSummary = offline;
+                        HasPendingOfflineModal = true;
+                    }
                 }
             }
 
@@ -866,6 +963,9 @@ namespace Mori.ForestSlice
             float prevPatrol = PatrolAccumSec;
             PatrolAccumSec = Mathf.Min(43200f, PatrolAccumSec + elapsedSec);
             sum.patrolMinutesAdded = Mathf.Max(0, Mathf.FloorToInt((PatrolAccumSec - prevPatrol) / 60f));
+            GetPatrolPendingRewards(out sum.patrolExpPreview, out sum.patrolCoinsPreview, out sum.patrolBooksPreview, out _);
+
+            TickCommercialPacingTimers(elapsedSec, out sum.fuelRegened, out sum.baitRegened);
 
             OrderRefreshCooldown = Mathf.Max(0f, OrderRefreshCooldown - elapsedSec);
             SweepCooldownSec = Mathf.Max(0f, SweepCooldownSec - elapsedSec);
@@ -995,7 +1095,8 @@ namespace Mori.ForestSlice
                 MedsCraftedTotal += r.outAmt;
             if (r.outRes == SurvRes.FurCoat) FurCoatsCraftedTotal += r.outAmt;
             if (r.outRes == SurvRes.PlateArmor) PlateArmorsCraftedTotal += r.outAmt;
-            CampXp += 10 + r.unlockBuildingLv * 4;
+            DailyCraftsDone++;
+            AddXp(10 + r.unlockBuildingLv * 4, new Vector2(workshop.gx, workshop.gy));
         }
 
         /// <summary>零分配快速哈希，用于自动捕获所有游戏状态变化并触发防抖存档。</summary>

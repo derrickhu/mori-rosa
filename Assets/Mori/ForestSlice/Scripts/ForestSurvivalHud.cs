@@ -472,6 +472,7 @@ namespace Mori.ForestSlice
             (_lootSettleModal != null && _lootSettleModal.activeSelf) ||
             (_audioSettingsModal != null && _audioSettingsModal.activeSelf) ||
             (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf) ||
+            IsAnyRetentionModalOpen() ||
             _inFishingMode ||
             _inFarmGardenMode ||
             (_world != null && _world.InWaveDefense) ||
@@ -519,6 +520,7 @@ namespace Mori.ForestSlice
             BuildComicDialogOverlay();
             BuildItemAndSourcePopups(); // 置于顶层，可直接叠在建造确认卡之上！
             BuildAudioSettingsModal(); // 声音与触感独立设置小窗
+            BuildRetentionAndGoalsModals(); // 每日活跃、7日目标、观影福利、离线结算、鱼市与施工加速小窗
 
             _worldGlove = new ComicGlovePointer(_worldTrackLayer.transform, "WorldGlove");
             _uiGlove = new ComicGlovePointer(_canvasRt, "UiGlove");
@@ -664,7 +666,8 @@ namespace Mori.ForestSlice
                 || (_cityOverclockModal != null && _cityOverclockModal.activeSelf)
                 || (_lootSettleModal != null && _lootSettleModal.activeSelf)
                 || (_audioSettingsModal != null && _audioSettingsModal.activeSelf)
-                || (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf);
+                || (_comicDialogOverlay != null && _comicDialogOverlay.activeSelf)
+                || IsAnyRetentionModalOpen();
         }
 
         void ClearAllDamagePopups()
@@ -741,7 +744,15 @@ namespace Mori.ForestSlice
                 if (gm != null) gm.OpenPanel();
                 return;
             }
-            if (openWarGarageOnNormalTap) OpenWarGarageModal(1);
+            if (openWarGarageOnNormalTap)
+            {
+                if (_sim != null && !_sim.IsFeatureUnlocked(FeatureGateId.WarGarage))
+                {
+                    SpawnScreenCenterBanner("营地达到 Lv.3 修复【末日武装皮卡】后解锁车长装备与战车车库！");
+                    return;
+                }
+                OpenWarGarageModal(1);
+            }
         }
 
         void BuildMainCampHud()
@@ -893,9 +904,30 @@ namespace Mori.ForestSlice
             _caravanRedDot = ForestUiWidgets.MakeIcon("Dot", caravanRt, ForestComicUiSkin.HudBangDiamond, new Vector2(32f, 34f), new Vector2(26f, 26f)).gameObject;
             _caravanEntryRt.gameObject.SetActive(false);
 
+            // 右侧【目标 / 7日生存日志】悬浮入口（完成新手或 Lv.4 解锁）
+            float retentionTop = caravanTop - 94f;
+            RectTransform retRt = ForestUiWidgets.MakeRect("RetentionRightEntry", root,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, retentionTop), new Vector2(88f, 86f));
+            Image retHit = retRt.gameObject.AddComponent<Image>();
+            retHit.color = new Color(1f, 1f, 1f, 0.002f);
+            retHit.raycastTarget = true;
+            _retentionEntryRt = retRt;
+            var retBtn = retRt.gameObject.AddComponent<Button>();
+            retBtn.targetGraphic = retHit;
+            retBtn.onClick.AddListener(() => OpenRetentionGoalsModal(0));
+            ForestUiWidgets.AttachButtonFeedback(retBtn, GameSfx.UiClick, true);
+            ForestUiWidgets.MakeIcon("Halo", retRt, ForestComicUiSkin.HudFloatHalo, new Vector2(0f, 8f), new Vector2(72f, 72f));
+            ForestUiWidgets.MakeIcon("GoalIco", retRt, ForestComicUiSkin.GetUiArt("ww_quest_board", ForestComicUiSkin.GetArt("ico_blueprint")),
+                new Vector2(0f, 10f), new Vector2(62f, 62f));
+            _retentionSubTxt = ForestUiWidgets.MakeText("RetSub", retRt, "目标/7日", 17, Color.white, TextAnchor.LowerCenter,
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, -2f), new Vector2(12f, 0f), outline: true);
+            _retentionSubTxt.enableWordWrapping = false;
+            _retentionRedDot = ForestUiWidgets.MakeIcon("Dot", retRt, ForestComicUiSkin.HudBangDiamond, new Vector2(32f, 34f), new Vector2(26f, 26f)).gameObject;
+            _retentionEntryRt.gameObject.SetActive(false);
+
             // 右侧极简无框声音快捷入口
             AttachCompactAudioButton(root, new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-18f, caravanTop - 94f), new Vector2(78f, 76f), showSubLabel: true);
+                new Vector2(-18f, retentionTop - 92f), new Vector2(78f, 76f), showSubLabel: true);
 
             // --- 左侧：水世界同款极简无框淡透状态条 + 底部 2.5px 细彩状态提示线（满仓变珊瑚红，清爽一眼识读！） ---
             Image moraleBg = ForestUiWidgets.MakeSlicedImage("MoralePill", root, ForestComicUiSkin.HudGlassStrip, Color.white,
@@ -1257,6 +1289,7 @@ namespace Mori.ForestSlice
             CloseOrdersAndCombatSubPopups();
             CloseFishingSubModals();
             CloseFarmGardenSubModals();
+            CloseRetentionAndGoalsModals();
         }
 
         void HandleNodeClicked(CampNode n)
@@ -1272,8 +1305,7 @@ namespace Mori.ForestSlice
             }
             if (n.state == NodeState.Constructing)
             {
-                ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
-                _sim.SpeedUpNodeBuild(n);
+                HandleNodeBuildSpeedupClicked(n);
                 return;
             }
             if (n.kind == NodeKind.RelicLoot && n.state == NodeState.Discovered)
@@ -1403,7 +1435,7 @@ namespace Mori.ForestSlice
                 if (tn.state == NodeState.Constructing)
                 {
                     SmoothFocusGrid(new Vector2(tn.gx, tn.gy));
-                    _sim.SpeedUpNodeBuild(tn);
+                    HandleNodeBuildSpeedupClicked(tn);
                     return;
                 }
 
@@ -1498,6 +1530,26 @@ namespace Mori.ForestSlice
                 case ForestSurvivalSim.QuestActionKind.OpenCityRun:
                     OpenCityDistrictSelector();
                     break;
+
+                case ForestSurvivalSim.QuestActionKind.OpenBattle:
+                    if (_sim.IsFeatureUnlocked(FeatureGateId.Battle))
+                        OpenStagePosterModal();
+                    else
+                        SpawnScreenCenterBanner("完成首单居民需求后即可解锁荒野防线迎击！");
+                    break;
+
+                case ForestSurvivalSim.QuestActionKind.OpenWarGarage:
+                {
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.WarGarage))
+                    {
+                        JumpToNodeById("relic_truck");
+                        break;
+                    }
+                    bool isLeaderTask = !string.IsNullOrEmpty(q.text) &&
+                        (q.text.Contains("车长") || q.text.Contains("装备") || q.text.Contains("天赋") || q.text.Contains("战甲") || q.text.Contains("护目镜"));
+                    OpenWarGarageModal(isLeaderTask ? 1 : 0);
+                    break;
+                }
 
                 case ForestSurvivalSim.QuestActionKind.FocusWorld:
                 default:
@@ -1646,12 +1698,50 @@ namespace Mori.ForestSlice
         {
             switch (tabIdx)
             {
-                case 0: OpenStagePosterModal(); break;
-                case 1: OpenQuickBuildList(showWarehouse: false); break;
-                case 2: OpenHeroModal(1); break; // 英雄：角色养成与图鉴总览
-                case 3: OpenBagInventoryModal(); break; // 道具：全屏 4 列切角品质背包
-                case 4: OpenHeroModal(0); break; // 委任：水世界 6 大岗位多槽委任抽屉
-                case 5: OpenCityDistrictSelector(); break;
+                case 0:
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.Battle))
+                    {
+                        SpawnScreenCenterBanner("建好【野味炊事房】并完成 1 单居民需求后解锁【荒野防线迎击】！");
+                        return;
+                    }
+                    OpenStagePosterModal();
+                    break;
+                case 1:
+                    OpenQuickBuildList(showWarehouse: false);
+                    break;
+                case 2:
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.HeroGrowth))
+                    {
+                        SpawnScreenCenterBanner("完成 1 单居民需求后解锁【幸存者英雄】养成系统！");
+                        return;
+                    }
+                    OpenHeroModal(1); // 英雄：角色养成与图鉴总览
+                    break;
+                case 3:
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.Bag))
+                    {
+                        SpawnScreenCenterBanner("修复【短波电台】或营地达到 Lv.3 后解锁【战略背包】！");
+                        return;
+                    }
+                    OpenBagInventoryModal(); // 道具：全屏 4 列切角品质背包
+                    break;
+                case 4:
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.Delegation))
+                    {
+                        SpawnScreenCenterBanner("建好【1号民居】后解锁【岗位委任】系统！");
+                        return;
+                    }
+                    OpenHeroModal(0); // 委任：水世界 6 大岗位多槽委任抽屉
+                    break;
+                case 5:
+                    if (!_sim.IsFeatureUnlocked(FeatureGateId.CityScavenge))
+                    {
+                        SpawnScreenCenterBanner("营地达到 Lv.3 修复【末日武装皮卡】后解锁【丧尸城飞车搜打撤】！");
+                        JumpToNodeById("relic_truck");
+                        return;
+                    }
+                    OpenCityDistrictSelector();
+                    break;
             }
         }
 
@@ -2124,6 +2214,9 @@ namespace Mori.ForestSlice
                 }
             }
 
+            bool ordersOpen = _sim.IsFeatureUnlocked(FeatureGateId.Orders);
+            if (_rightOrderEntryRt != null && _rightOrderEntryRt.gameObject.activeSelf != ordersOpen)
+                _rightOrderEntryRt.gameObject.SetActive(ordersOpen);
             int readyOrders = 0;
             for (int i = 0; i < _sim.ActiveOrders.Count; i++)
                 if (_sim.CanSatisfyOrder(i)) readyOrders++;
@@ -2136,8 +2229,9 @@ namespace Mori.ForestSlice
                     ? $"宝箱 {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}"
                     : (readyOrders > 0 ? $"可交({readyOrders}) {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}" : $"需求 {_sim.SatisfiedToday}/{ForestSurvivalSim.SatisfiedGoal}");
                 _orderBadgeCntTxt.color = (chestReady || readyOrders > 0) ? (Color)new Color32(255, 236, 98, 255) : Color.white;
-                _orderRightDot.SetActive(readyOrders > 0 || chestReady);
             }
+            if (_orderRightDot != null)
+                _orderRightDot.SetActive(ordersOpen && (readyOrders > 0 || chestReady));
 
             int slot = 0;
             for (int i = 0; i < HudPinnedRes.Length; i++)
@@ -2171,7 +2265,8 @@ namespace Mori.ForestSlice
                 slot++;
             }
 
-            bool showHorde = _sim.HordeWarningTriggered && !_sim.HordeRepelled;
+            bool battleUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.Battle);
+            bool showHorde = battleUnlocked && _sim.HordeWarningTriggered && !_sim.HordeRepelled;
             if (_hordeBadgeGo.activeSelf != showHorde) _hordeBadgeGo.SetActive(showHorde);
             if (showHorde)
             {
@@ -2199,13 +2294,13 @@ namespace Mori.ForestSlice
                     _questFillImg.fillAmount = q.max > 0 ? Mathf.Clamp01(q.cur / (float)q.max) : 1f;
                 }
                 _questCheckImg.gameObject.SetActive(q.done);
-                if (_questBangBadge != null) _questBangBadge.gameObject.SetActive(_sim.QuestIndex < 22);
+                if (_questBangBadge != null) _questBangBadge.gameObject.SetActive(_sim.QuestIndex < ForestSurvivalSim.StoryQuestTotalSteps);
                 string qDisplay = q.done ? FormatDoneQuestText(q.text) : q.text;
                 _questTitleTxt.color = q.done ? (Color)new Color32(255, 232, 118, 255) : Color.white;
                 _questTitleTxt.text = qDisplay;
                 if (_questRewardTagGo != null)
                 {
-                    bool showRwTag = _sim.QuestIndex < 22;
+                    bool showRwTag = _sim.QuestIndex < ForestSurvivalSim.StoryQuestTotalSteps;
                     _questRewardTagGo.SetActive(showRwTag);
                     if (showRwTag && _questRewardTxt != null)
                         _questRewardTxt.text = $"+{GetQuestXpPreview(_sim.QuestIndex)}XP";
@@ -2234,13 +2329,11 @@ namespace Mori.ForestSlice
                 _questCardBg.rectTransform.localScale = Vector3.one;
             }
 
-            // 右侧【行商电台】快捷入口（CampLevel >= 3 或持有招募卡 或电台揭开/修复 或主线推进至行商时显示）
+            // 右侧【行商电台】快捷入口（严格按渐进解锁门控，t=0s 零未解锁红点！）
             if (_caravanEntryRt != null)
             {
-                CampNode radioNode = _sim.Find("radio_post");
-                bool radioRevealed = radioNode != null && radioNode.state != NodeState.HiddenInForest && !_world.IsGridCoveredByForest(radioNode.gx, radioNode.gy);
                 bool hasRecruitCard = _sim.Get(SurvRes.RecruitTicket) > 0;
-                bool showCaravan = _sim.CampLevel >= 3 || hasRecruitCard || _sim.RadioRepaired || radioRevealed || (!q.done && q.actionKind == ForestSurvivalSim.QuestActionKind.OpenCaravan);
+                bool showCaravan = _sim.IsFeatureUnlocked(FeatureGateId.RadioGacha);
                 _caravanEntryRt.gameObject.SetActive(showCaravan);
                 if (showCaravan)
                 {
@@ -2264,12 +2357,20 @@ namespace Mori.ForestSlice
                 }
             }
 
-            _dockLocks[0].gameObject.SetActive(false); // 迎击
-            _dockLocks[1].gameObject.SetActive(false); // 建造
-            _dockLocks[2].gameObject.SetActive(false); // 英雄养成图鉴
-            _dockLocks[3].gameObject.SetActive(false); // 道具背包
-            _dockLocks[4].gameObject.SetActive(false); // 委任抽屉
-            _dockLocks[5].gameObject.SetActive(!_sim.CanLaunchCityRun); // 丧尸城
+            RefreshRetentionEntryHud();
+
+            bool heroUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.HeroGrowth);
+            bool bagUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.Bag);
+            bool delUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.Delegation);
+            bool cityUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.CityScavenge);
+            bool garageUnlocked = _sim.IsFeatureUnlocked(FeatureGateId.WarGarage);
+
+            _dockLocks[0].gameObject.SetActive(!battleUnlocked); // 迎击
+            _dockLocks[1].gameObject.SetActive(false);           // 建造（t=0s唯一开放）
+            _dockLocks[2].gameObject.SetActive(!heroUnlocked);   // 英雄养成图鉴
+            _dockLocks[3].gameObject.SetActive(!bagUnlocked);    // 道具背包
+            _dockLocks[4].gameObject.SetActive(!delUnlocked);    // 委任抽屉
+            _dockLocks[5].gameObject.SetActive(!cityUnlocked);   // 丧尸城
 
             _hudRedDotScanTimer -= dt;
             if (_hudRedDotScanTimer <= 0f)
@@ -2300,7 +2401,7 @@ namespace Mori.ForestSlice
                 _cachedAnyHeroUnassigned = anyHeroUnassigned;
             }
             if (_leaderAlertDot != null)
-                _leaderAlertDot.SetActive(_cachedAnyHeroUnassigned || _cachedAnyHeroGrowth);
+                _leaderAlertDot.SetActive(garageUnlocked && (_cachedAnyHeroUnassigned || _cachedAnyHeroGrowth));
             RefreshLeaderBustIcon();
 
             BattleStageSpec curStageSpec = _sim.GetBattleStageSpec(_sim.CurrentBattleStage);
@@ -2308,12 +2409,12 @@ namespace Mori.ForestSlice
                 _hordeBadgeTitleTxt.text = ForestSurvivalSim.GetBattleActDef(_sim.CurrentBattleStage).alertLabel;
             _sim.GetPatrolPendingRewards(out int patExp, out _, out _, out int patMins);
             bool waveReady = _sim.CalcDeployedSquadPower() >= curStageSpec.recommendedPower || showHorde || (patMins >= 5 && patExp > 0);
-            _dockRedDots[0].SetActive(waveReady);
+            _dockRedDots[0].SetActive(battleUnlocked && waveReady);
             _dockRedDots[1].SetActive(_cachedAnyAffordableBuild);
-            _dockRedDots[2].SetActive(_cachedAnyHeroGrowth);
-            _dockRedDots[3].SetActive(_sim.CurrentMaxSingleStock >= _sim.StorageCap || _sim.Get(SurvRes.ChoiceResBox) > 0);
-            _dockRedDots[4].SetActive(_cachedAnyHeroUnassigned);
-            _dockRedDots[5].SetActive(_sim.CanLaunchCityRun);
+            _dockRedDots[2].SetActive(heroUnlocked && _cachedAnyHeroGrowth);
+            _dockRedDots[3].SetActive(bagUnlocked && (_sim.CurrentMaxSingleStock >= _sim.StorageCap || _sim.Get(SurvRes.ChoiceResBox) > 0));
+            _dockRedDots[4].SetActive(delUnlocked && _cachedAnyHeroUnassigned);
+            _dockRedDots[5].SetActive(cityUnlocked && _sim.DieselFuel > 0);
         }
 
         void RefreshWorldTrackBubbles()
@@ -2384,12 +2485,14 @@ namespace Mori.ForestSlice
                 else if (n.state == NodeState.Constructing)
                 {
                     CampNode cap = n;
-                    int rem = Mathf.CeilToInt(Mathf.Max(0.1f, n.buildDuration - n.buildTimer));
+                    float remF = Mathf.Max(0.1f, n.buildDuration - n.buildTimer);
+                    bool freeFin = _sim.CanFreeFinishBuild(n);
+                    string bText = freeFin ? $"免费收尾 {Mathf.CeilToInt(remF)}秒" : $"施工 {FormatShortDuration(remF)} · 加速";
+                    Color bCol = freeFin ? (Color)ForestComicUiSkin.AccentGreen : (Color)ForestComicUiSkin.InkDark;
                     TryBindBubble(ref used, ForestSliceView.Iso(n.gx, n.gy) + new Vector3(0f, 0.65f, 0f), Vector2.zero,
-                        new Vector2(188f, 50f), true, null, $"施工 {rem}秒 · 秒完", ForestComicUiSkin.AccentGreen, () =>
+                        new Vector2(204f, 50f), true, null, bText, bCol, () =>
                         {
-                            ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
-                            _sim.SpeedUpNodeBuild(cap);
+                            HandleNodeBuildSpeedupClicked(cap);
                         }, zoomScale);
                 }
                 else if (n.state == NodeState.Discovered && n.kind == NodeKind.RelicLoot)
@@ -2473,7 +2576,7 @@ namespace Mori.ForestSlice
             // 1:1《疯狂水世界》居民需求纯白气泡：挂载在避难居民头顶，清爽展示 1~2 个图标 + 真实 have/need（充足 InkDark，不足 AccentRed，零黑描边！）
             Vector2 ordVilPos0 = new Vector2(-999f, -999f);
             Vector2 ordVilPos1 = new Vector2(-999f, -999f);
-            if (_sim.ActiveOrders.Count > 0 && used < _worldBubbles.Count)
+            if (_sim.IsFeatureUnlocked(FeatureGateId.Orders) && _sim.ActiveOrders.Count > 0 && used < _worldBubbles.Count)
             {
                 if (_world.CivilianVillagers.Count > 0)
                 {
@@ -2814,7 +2917,8 @@ namespace Mori.ForestSlice
                 (_citySelectModal != null && _citySelectModal.activeSelf) ||
                 (_warGarageModal != null && _warGarageModal.activeSelf) ||
                 (_cityOverclockModal != null && _cityOverclockModal.activeSelf) ||
-                (_lootSettleModal != null && _lootSettleModal.activeSelf))
+                (_lootSettleModal != null && _lootSettleModal.activeSelf) ||
+                IsAnyRetentionModalOpen())
             {
                 _uiGlove.Hide();
                 _worldGlove.Hide();
@@ -2858,19 +2962,10 @@ namespace Mori.ForestSlice
             if (_workshopDrawer.activeSelf && _activeWorkshop != null)
             {
                 _worldGlove.Hide();
-                if (_sim.CampLevel <= 5)
-                {
-                    if (_activeWorkshop.queue.Count > 0 && _sim.CampLevel <= 2 && _wsSpeedUpPill != null && _wsSpeedUpPill.activeSelf)
-                        _uiGlove.ShowAt(GetUiGloveTarget(_wsSpeedUpPill.GetComponent<RectTransform>(), new Vector2(-192f, -120f)), dt);
-                    else if (_wsProduceBtn != null)
-                        _uiGlove.ShowAt(GetUiGloveTarget(_wsProduceBtn.GetComponent<RectTransform>(), new Vector2(20f, -565f)), dt);
-                    else
-                        _uiGlove.Hide();
-                }
+                if (_sim.CampLevel <= 4 && _activeWorkshop.queue.Count == 0 && _wsProduceBtn != null)
+                    _uiGlove.ShowAt(GetUiGloveTarget(_wsProduceBtn.GetComponent<RectTransform>(), new Vector2(20f, -565f)), dt);
                 else
-                {
                     _uiGlove.Hide();
-                }
                 return;
             }
 

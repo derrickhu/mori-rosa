@@ -225,11 +225,15 @@ namespace Mori.ForestSlice
             Coins -= cost;
             string oldTier = GetFarmToolTierTitle(FarmToolLevel);
             FarmToolLevel++;
+            FarmToolUpgradesTotal++;
+            DailyUpgradesDone++;
             string newTier = GetFarmToolTierTitle(FarmToolLevel);
             msg = oldTier != newTier
                 ? $"农具进阶至 Lv.{FarmToolLevel}【{newTier}】！"
                 : $"农具强化成功！Lv.{FarmToolLevel}";
+            EvaluateQuestProgress();
             OnFarmGardenStateChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -318,7 +322,7 @@ namespace Mori.ForestSlice
             return true;
         }
 
-        // ---------------- 田间互动浇水照料（每次轻点/滑扫浇水立推 +22% 进度，3~4 下即可亲眼催熟！） ----------------
+        // ---------------- 田间互动浇水照料（每茬限免费浇水提速 1 次 +20%，杜绝 0 耗水 4 连点秒熟！） ----------------
         public bool TryTendGrowingFarmPlot(int plotIdx, out float prog01, out bool ripened, out bool becameWet)
         {
             prog01 = 0f;
@@ -328,11 +332,17 @@ namespace Mori.ForestSlice
             if (plotIdx < 0 || plotIdx >= cap || plotIdx >= FarmPlots.Count) return false;
             FarmPlotSlot sl = FarmPlots[plotIdx];
             if (sl.phase != FarmPhase.Growing) return false;
+            float dur = Mathf.Max(4f, sl.duration);
+            if (sl.tendedThisCycle)
+            {
+                prog01 = Mathf.Clamp01(sl.timer / dur);
+                return false;
+            }
 
             becameWet = !sl.watered;
             sl.watered = true;
-            float dur = Mathf.Max(4f, sl.duration);
-            sl.timer = Mathf.Min(dur, sl.timer + dur * 0.22f);
+            sl.tendedThisCycle = true;
+            sl.timer = Mathf.Min(dur, sl.timer + dur * 0.20f);
             prog01 = Mathf.Clamp01(sl.timer / dur);
             if (sl.timer >= dur - 0.01f)
             {
@@ -540,6 +550,7 @@ namespace Mori.ForestSlice
 
             Coins += coinGain;
             FarmHarvestedTotal++;
+            DailyGatherActionsDone++;
             AddXp(outcome.xpGained, pos);
 
             sl.phase = FarmPhase.DryTilled;
@@ -547,6 +558,7 @@ namespace Mori.ForestSlice
             sl.watered = false;
             sl.fertilized = false;
             sl.pollinated = false;
+            sl.tendedThisCycle = false;
 
             if (AutoReplantFarm && Get(SeedResFor(sl.lastSeedKind)) > 0)
                 TryPlantFarmPlot(plotIdx, sl.lastSeedKind, allowCoinEmergencyBuy: false, out _);

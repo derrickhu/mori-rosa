@@ -193,5 +193,68 @@ namespace Mori
             if (p != null) return p.GetValue(obj) as string ?? "";
             return "";
         }
+
+        /// <summary>
+        /// 微信小游戏激励视频统一桥接（严格采用 multiton = true 避免复用实例报错，并防止双回调）。
+        /// </summary>
+        public static void ShowRewardedVideo(string adUnitId, Action<bool> onComplete, Action<string> onError)
+        {
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try
+            {
+                if (string.IsNullOrEmpty(adUnitId))
+                {
+                    onComplete?.Invoke(true);
+                    return;
+                }
+                bool settled = false;
+                var ad = WeChatWASM.WX.CreateRewardedVideoAd(new WeChatWASM.WXCreateRewardedVideoAdParam
+                {
+                    adUnitId = adUnitId,
+                    multiton = true,
+                });
+                ad.OnClose(res =>
+                {
+                    if (settled) return;
+                    settled = true;
+                    bool ended = res == null || res.isEnded;
+                    onComplete?.Invoke(ended);
+                });
+                ad.OnError(err =>
+                {
+                    if (settled) return;
+                    settled = true;
+                    onError?.Invoke(err != null ? err.errMsg : "rewarded video error");
+                });
+                ad.Show(
+                    success: _ => { },
+                    failed: err =>
+                    {
+                        if (settled) return;
+                        ad.Load(
+                            success: _ => ad.Show(
+                                success: _2 => { },
+                                failed: err2 =>
+                                {
+                                    if (settled) return;
+                                    settled = true;
+                                    onError?.Invoke(err2 != null ? err2.errMsg : "ad show failed");
+                                }),
+                            failed: errLoad =>
+                            {
+                                if (settled) return;
+                                settled = true;
+                                onError?.Invoke(errLoad != null ? errLoad.errMsg : "ad load failed");
+                            });
+                    });
+            }
+            catch (Exception e)
+            {
+                onError?.Invoke(e.Message);
+            }
+#else
+            onComplete?.Invoke(true);
+#endif
+        }
     }
 }

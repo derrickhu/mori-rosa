@@ -23,6 +23,8 @@ namespace Mori.ForestSlice
 
         Image _wsSpecialistFrame, _wsSpecialistBust;
         TextMeshProUGUI _wsSpecialistTagTxt, _wsLockNoticeTxt;
+        Image _wsSpeedUpBtnImg, _wsOverclockBtnImg;
+        TextMeshProUGUI _wsSpeedUpBtnLbl, _wsOverclockBtnLbl;
         Image _wsSelBigFrame;
         TextMeshProUGUI _wsSelAmtBadgeTxt;
         readonly GameObject[] _wsQueueProgBgs = new GameObject[5];
@@ -512,14 +514,27 @@ namespace Mori.ForestSlice
             BwMountAiryFooterTint(sheet.transform, 108f + _bottomSafePad);
             ForestUiWidgets.MountShapedTopCap(sheet.transform, widthExtra: 12f, capHeight: 132f, riseAboveTop: 51f, ribbonTag: "营地工坊");
 
-            // 抽屉顶缘右侧空档悬浮 [升 级] 蓝钮（完全避让左侧斜倾丝带标签与右侧蕨叶）
-            _wsUpgradeMiniBtn = ForestUiWidgets.MakeJellyButton("BtnWsFloatingUpgrade", sheet.transform, ForestComicUiSkin.BtnBlue, "升 级", 24,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(118f, 52f), new Vector2(158f, 54f), () =>
+            // 抽屉顶缘右侧空档并列悬浮 [升 级] + [2×超频]（避开左丝带与右蕨叶）
+            _wsUpgradeMiniBtn = ForestUiWidgets.MakeJellyButton("BtnWsFloatingUpgrade", sheet.transform, ForestComicUiSkin.BtnBlue, "升 级", 22,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(36f, 52f), new Vector2(138f, 52f), () =>
                 {
                     CampNode target = _activeWorkshop;
                     CloseAllModals();
                     if (target != null) OpenBuildConfirmCard(target);
                 }, out _);
+
+            Button ocBtn = ForestUiWidgets.MakeJellyButton("BtnWsOverclock", sheet.transform, ForestComicUiSkin.BtnOrange, "视频2×超频", 18,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(204f, 52f), new Vector2(178f, 52f), () =>
+                {
+                    MoriAdManager.ShowRewarded(_sim, MoriAdPlacement.WorkshopOverclock, "工坊-2倍超频",
+                        () =>
+                        {
+                            SpawnScreenCenterBanner(_sim.ApplyAdWorkshopOverclock());
+                            RefreshWorkshopDrawer();
+                        },
+                        err => SpawnScreenCenterBanner(err));
+                }, out _wsOverclockBtnLbl);
+            _wsOverclockBtnImg = ocBtn.GetComponent<Image>();
 
             // Header (height 64px，避开顶部 8px 斜边，保证标题与切换箭头严格垂直居中)
             RectTransform hdrRt = ForestUiWidgets.MakeRect("WsHeader", sheet.transform,
@@ -564,24 +579,28 @@ namespace Mori.ForestSlice
 
                 if (i == 0)
                 {
-                    qSlot.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+                    void TryWorkshopSlot0Speed()
                     {
-                        if (_activeWorkshop != null && _activeWorkshop.queue.Count > 0)
+                        if (_activeWorkshop == null || _activeWorkshop.queue.Count == 0) return;
+                        QueueItem q0 = _activeWorkshop.queue[0];
+                        float rem0 = Mathf.Max(0f, q0.duration - q0.timer);
+                        if (_sim.SpeedUpWorkshopFirstSlot(_activeWorkshop))
                         {
                             ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
-                            _sim.SpeedUpWorkshopFirstSlot(_activeWorkshop);
+                            RefreshWorkshopDrawer();
                         }
-                    });
-                    Button spBtn = ForestUiWidgets.MakeJellyButton("FreeSpeedUp", qSlot.transform, ForestComicUiSkin.BtnGreen, "秒完", 17,
-                        new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 9f), new Vector2(88f, 32f),
-                        () =>
+                        else if (rem0 > 5f)
                         {
-                            if (_activeWorkshop != null && _activeWorkshop.queue.Count > 0)
-                            {
-                                ForestAudioManager.Play(GameSfx.WorkshopSpeedup, 0.88f, 0.04f, 0.08f);
-                                _sim.SpeedUpWorkshopFirstSlot(_activeWorkshop);
-                            }
-                        }, out _);
+                            ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.10f);
+                            SpawnScreenCenterBanner("加速沙漏不足！可点击右上【视频2×超频】全工坊提速，或在每日活跃/鱼市领沙漏！");
+                        }
+                    }
+
+                    qSlot.gameObject.AddComponent<Button>().onClick.AddListener(TryWorkshopSlot0Speed);
+                    Button spBtn = ForestUiWidgets.MakeJellyButton("FreeSpeedUp", qSlot.transform, ForestComicUiSkin.BtnBlue, "沙漏(0)", 15,
+                        new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, 9f), new Vector2(102f, 32f),
+                        TryWorkshopSlot0Speed, out _wsSpeedUpBtnLbl);
+                    _wsSpeedUpBtnImg = spBtn.GetComponent<Image>();
                     _wsSpeedUpPill = spBtn.gameObject;
                 }
             }
@@ -1183,8 +1202,10 @@ namespace Mori.ForestSlice
             else
             {
                 bool canAll = _sim.CanAffordUpgradeAll(n);
-                int sec = Mathf.CeilToInt(n.buildDuration * _sim.BuildTimeMultiplier);
-                _bcTimeTxt.text = $"耗时 {sec}秒";
+                int targetLv = isUpgrade ? (n.level + 1) : 1;
+                float rawDur = ForestSurvivalSim.GetBaseBuildDurationSec(n.id, targetLv);
+                float estSec = Mathf.Max(6f, rawDur * _sim.BuildTimeMultiplier);
+                _bcTimeTxt.text = $"耗时 {FormatShortDuration(estSec)}";
                 _bcBtnLbl.text = isUpgrade ? "立即升级" : "立即建造";
                 _bcConfirmBtn.GetComponent<Image>().sprite = canAll ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnGrey;
                 _bcConfirmBtn.GetComponent<Image>().color = canAll ? Color.white : new Color(0.86f, 0.88f, 0.94f, 0.95f);
@@ -1540,7 +1561,7 @@ namespace Mori.ForestSlice
             if (n.state == NodeState.Constructing)
             {
                 SmoothFocusGrid(new Vector2(n.gx, n.gy));
-                _sim.SpeedUpNodeBuild(n);
+                HandleNodeBuildSpeedupClicked(n);
                 return;
             }
             if (n.state == NodeState.ReadyToHammer)
@@ -1649,6 +1670,17 @@ namespace Mori.ForestSlice
             {
                 ForestAudioManager.Play(GameSfx.UiError, 0.80f, 0.03f, 0.12f);
                 SpawnWorldRisingText(msg, new Vector2(target.gx, target.gy));
+                if (_sim.CountConstructingNodes() >= _sim.MaxSimultaneousBuilders)
+                {
+                    CampNode busyNode = null;
+                    for (int i = 0; i < _sim.Nodes.Count; i++)
+                        if (_sim.Nodes[i].state == NodeState.Constructing) { busyNode = _sim.Nodes[i]; break; }
+                    if (busyNode != null)
+                    {
+                        CloseAllModals();
+                        OpenNodeSpeedupModal(busyNode);
+                    }
+                }
             }
         }
 
@@ -2337,8 +2369,22 @@ namespace Mori.ForestSlice
         {
             if (_activeWorkshop == null) return;
             int slotCap = ForestSurvivalSim.GetWorkshopSlotCap(_activeWorkshop);
-            _wsTitleTxt.text = $"{_activeWorkshop.activeTitle} {_activeWorkshop.level}级";
+            _wsTitleTxt.text = $"{_activeWorkshop.activeTitle} {_activeWorkshop.level}级 ({_activeWorkshop.queue.Count}/{slotCap})";
             _wsUpgradeMiniBtn.gameObject.SetActive(_activeWorkshop.level < _activeWorkshop.maxLevel);
+            if (_wsOverclockBtnImg != null && _wsOverclockBtnLbl != null)
+            {
+                if (_sim.WorkshopOverclockSec > 0f)
+                {
+                    _wsOverclockBtnImg.sprite = ForestComicUiSkin.BtnGreen;
+                    _wsOverclockBtnLbl.text = $"2×中 {FormatShortDuration(_sim.WorkshopOverclockSec)}";
+                }
+                else
+                {
+                    bool canOc = _sim.CanWatchAd(MoriAdPlacement.WorkshopOverclock, out _);
+                    _wsOverclockBtnImg.sprite = canOc ? ForestComicUiSkin.BtnOrange : ForestComicUiSkin.BtnGrey;
+                    _wsOverclockBtnLbl.text = canOc ? "视频2×超频" : "今日超频已用完";
+                }
+            }
 
             // 刷新右上专家委任槽头像与提速加成
             if (_wsSpecialistBust != null)
@@ -2380,11 +2426,13 @@ namespace Mori.ForestSlice
                     float prog = i == 0 ? Mathf.Clamp01(q.timer / Mathf.Max(0.1f, q.duration)) : 0f;
                     _wsQueueProgFills[i].fillAmount = prog;
 
-                    int rem = Mathf.CeilToInt(Mathf.Max(0.1f, q.duration - q.timer));
+                    float remF = Mathf.Max(0.1f, q.duration - q.timer);
                     _wsQueueTimers[i].gameObject.SetActive(true);
                     ForestUiWidgets.SetComicOutline(_wsQueueTimers[i], true);
                     _wsQueueTimers[i].color = Color.white;
-                    _wsQueueTimers[i].text = i == 0 ? $"{rem}秒" : "排队";
+                    if (i == 0) _wsQueueTimers[i].text = FormatShortDuration(remF);
+                    else if (i == 4 && _activeWorkshop.queue.Count > 5) _wsQueueTimers[i].text = $"+{_activeWorkshop.queue.Count - 4}";
+                    else _wsQueueTimers[i].text = "排队";
                 }
                 else
                 {
@@ -2400,7 +2448,26 @@ namespace Mori.ForestSlice
                 }
             }
             if (_wsSpeedUpPill != null)
-                _wsSpeedUpPill.SetActive(_activeWorkshop.queue.Count > 0);
+            {
+                bool hasQ = _activeWorkshop.queue.Count > 0;
+                _wsSpeedUpPill.SetActive(hasQ);
+                if (hasQ && _wsSpeedUpBtnImg != null && _wsSpeedUpBtnLbl != null)
+                {
+                    QueueItem q0 = _activeWorkshop.queue[0];
+                    float rem0 = Mathf.Max(0f, q0.duration - q0.timer);
+                    if (rem0 <= 5f)
+                    {
+                        _wsSpeedUpBtnImg.sprite = ForestComicUiSkin.BtnGreen;
+                        _wsSpeedUpBtnLbl.text = "免费收尾";
+                    }
+                    else
+                    {
+                        int hg = _sim.Get(SurvRes.SpeedHourglass);
+                        _wsSpeedUpBtnImg.sprite = hg > 0 ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
+                        _wsSpeedUpBtnLbl.text = $"沙漏({hg})";
+                    }
+                }
+            }
 
             // Row 2：5列 × 1~2行 切角配方网格
             WorkshopRecipe[] recipes = _sim.GetWorkshopRecipes(_activeWorkshop);
@@ -2526,8 +2593,8 @@ namespace Mori.ForestSlice
                     _wsTimeTxt.rectTransform.sizeDelta = new Vector2(220f, 24f);
                     _wsTimeTxt.color = ForestComicUiSkin.InkDark;
 
-                    float dur = Mathf.Max(1.4f, sel.duration / _sim.ProdSpeedMultiplier);
-                    _wsTimeTxt.text = $"耗时 {Mathf.CeilToInt(dur)}秒";
+                    float dur = Mathf.Max(ForestSurvivalSim.GetRecipeMinDurationFloor(sel), sel.duration / _sim.ProdSpeedMultiplier);
+                    _wsTimeTxt.text = $"耗时 {FormatShortDuration(dur)}";
                     bool canProd = canAff && _activeWorkshop.queue.Count < slotCap;
                     _wsProduceBtn.GetComponent<Image>().sprite = canProd ? ForestComicUiSkin.BtnBlue : ForestComicUiSkin.BtnGrey;
                     _wsBtnLbl.fontSize = 25;
