@@ -1,8 +1,9 @@
 using System;
 using System.Collections;
-using System.Text;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Gp.PublishSdk;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Mori
 {
@@ -18,6 +19,7 @@ namespace Mori
     {
         public int schemaVersion;
         public long updatedAt;
+        public int wipeEpoch;
         public CloudPayload payload;
     }
 
@@ -26,12 +28,16 @@ namespace Mori
     {
         public string token;
         public string userId;
+        public string openId;
+        public string unionId;
         public string platform;
         public string gameKey;
         public long expiresAt;
         public bool exists;
+        public bool wiped;
         public int schemaVersion;
         public long updatedAt;
+        public int wipeEpoch;
         public long savedAt;
         public string mode;
         public int sizeBytes;
@@ -54,16 +60,27 @@ namespace Mori
         public int schemaVersion;
         public long updatedAt;
         public long baseRemoteUpdatedAt;
+        public int wipeEpoch;
         public string clientFingerprint;
         public bool force;
         public CloudPayload payload;
     }
 
+    [Serializable]
+    public sealed class WipeBody
+    {
+        public int schemaVersion;
+        public long updatedAt;
+        public string clientFingerprint;
+        public CloudPayload payload;
+    }
+
     /// <summary>
     /// 《末日囤货狂》云端鉴权与 HTTPS 传输层：
-    /// - 微信小游戏真机：wx.login 取 code -> 服务端 jscode2session -> wx:&lt;openid&gt; + 7 天 JWT
-    /// - 编辑器/桌面：本机持久 anonId -> anon:&lt;uuid&gt; + 7 天 JWT（与 wx 身份完全隔离）
-    /// - 宿主切换自动清旧 Token；401 自动静默重登一次
+    /// - 微信小游戏真机：wx.login 取 code -> mori-api jscode2session -> wx:&lt;openid&gt; + unionId + 7 天 JWT；
+    /// - 编辑器/桌面：本机持久 anonId -> anon:&lt;uuid&gt; + 7 天 JWT（与 wx 身份完全隔离）；
+    /// - 网络传输复用 com.gp.publish-sdk 的 CloudBaseHttpClient（主域 *.service.tcloudbase.com 优先，status==0 自动双域兜底）；
+    /// - 每次登录就绪/命中本地缓存必同步 PublishAuthClient.SyncSession 并输出标准 [Identity] 诊断日志，联动旁路 GameManage 刷新远程 GM。
     /// </summary>
     public static class MoriBackend
     {
@@ -80,13 +97,18 @@ namespace Mori
         {
             public string token;
             public string userId;
+            public string openId;
+            public string unionId;
             public string platform;
             public long expiresAt;
         }
 
         static StoredToken _tok;
+        static bool _loggedIdentityThisRun;
 
         public static string UserId => _tok != null ? (_tok.userId ?? "") : "";
+        public static string OpenId => _tok != null && !string.IsNullOrEmpty(_tok.openId) ? _tok.openId : StripPlatformPrefix(UserId);
+        public static string UnionId => _tok != null ? (_tok.unionId ?? "") : "";
         public static string PlatformCode => UseWx ? "wx" : "anon";
 
         public static string ShortUserId
@@ -104,22 +126,46 @@ namespace Mori
 
         public static long NowMs() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        /// <summary>确保拿到有效 JWT；done(null) 表示成功，否则返回失败原因。</summary>
-        public static IEnumerator EnsureToken(Action<string> done)
+        /// <summary>供 PublishSdk.Manage（如 5 连点申请 6 位认领码缺 UnionID）主动触发身份补刷。</summary>
+        public static Task EnsureIdentityTaskAsync(bool forceRefresh = false)
         {
+            var tcs = new TaskCompletionSource<bool>();
+            PublishCoroutineRunner.Run(EnsureTokenRoutine(forceRefresh, _ => tcs.TrySetResult(true)));
+            return tcs.Task;
+        }
+
+        /// <summary>确保拿到有效 JWT；done(null) 表示成功，否则返回失败原因。</summary>
+        public static IEnumerator EnsureToken(Action<string> done, bool forceRefresh = false)
+        {
+            return EnsureTokenRoutine(forceRefresh, done);
+        }
+
+        static IEnumerator EnsureTokenRoutine(bool forceRefresh, Action<string> done)
+        {
+            MoriPublishBridge.EnsureInitialized();
             long now = NowMs();
-            if (_tok != null && _tok.platform == PlatformCode && _tok.expiresAt - now > 60000L)
+            if (!forceRefresh && _tok != null && _tok.platform == PlatformCode && _tok.expiresAt - now > 60000L)
             {
+                if (!_loggedIdentityThisRun)
+                {
+                    _loggedIdentityThisRun = true;
+                    SyncPublishIdentity(_tok, "cache");
+                }
                 done?.Invoke(null);
                 yield break;
             }
 
-            StoredToken cached = LoadToken();
-            if (cached != null && cached.expiresAt - now > 60000L)
+            if (!forceRefresh)
             {
-                _tok = cached;
-                done?.Invoke(null);
-                yield break;
+                StoredToken cached = LoadToken();
+                if (cached != null && cached.expiresAt - now > 60000L)
+                {
+                    _tok = cached;
+                    _loggedIdentityThisRun = true;
+                    SyncPublishIdentity(_tok, "cache");
+                    done?.Invoke(null);
+                    yield break;
+                }
             }
 
             var body = new LoginBody { platform = PlatformCode };
@@ -151,16 +197,22 @@ namespace Mori
                 yield break;
             }
 
+            string resolvedUid = reply.data.userId ?? "";
+            string resolvedOpenId = !string.IsNullOrEmpty(reply.data.openId) ? reply.data.openId : StripPlatformPrefix(resolvedUid);
+            string resolvedUnionId = reply.data.unionId ?? "";
             _tok = new StoredToken
             {
                 token = reply.data.token,
-                userId = reply.data.userId ?? "",
+                userId = resolvedUid,
+                openId = resolvedOpenId,
+                unionId = resolvedUnionId,
                 platform = string.IsNullOrEmpty(reply.data.platform) ? body.platform : reply.data.platform,
                 expiresAt = reply.data.expiresAt,
             };
             PlayerPrefs.SetString(CloudConfig.TokenKey, JsonUtility.ToJson(_tok));
             PlayerPrefs.Save();
-            Debug.Log("[MoriBackend] login ok userId=" + _tok.userId);
+            _loggedIdentityThisRun = true;
+            SyncPublishIdentity(_tok, forceRefresh ? "union_refresh" : "login");
             done?.Invoke(null);
         }
 
@@ -181,7 +233,7 @@ namespace Mori
             if (status == 401)
             {
                 ClearToken();
-                yield return EnsureToken(e => err = e);
+                yield return EnsureToken(e => err = e, forceRefresh: true);
                 if (err != null)
                 {
                     done?.Invoke(401, reply, err);
@@ -197,7 +249,31 @@ namespace Mori
         public static void ClearToken()
         {
             _tok = null;
+            _loggedIdentityThisRun = false;
             PlayerPrefs.DeleteKey(CloudConfig.TokenKey);
+        }
+
+        static void SyncPublishIdentity(StoredToken tok, string source)
+        {
+            if (tok == null || string.IsNullOrEmpty(tok.userId)) return;
+            string openId = !string.IsNullOrEmpty(tok.openId) ? tok.openId : StripPlatformPrefix(tok.userId);
+            string unionId = tok.unionId ?? "";
+            string plt = string.IsNullOrEmpty(tok.platform) ? PlatformCode : tok.platform;
+
+            var session = new PublishSession
+            {
+                gameKey = CloudConfig.GameKey,
+                platform = plt,
+                userId = tok.userId,
+                openId = openId,
+                unionId = unionId,
+                unionReady = !string.IsNullOrEmpty(unionId),
+                token = tok.token ?? "",
+                expiresAt = tok.expiresAt,
+            };
+            PublishAuthClient.SyncSession(session, persist: false);
+            PublishAuthClient.LogIdentity(source, plt, openId, tok.userId, unionId);
+            MoriPublishBridge.OnAccountResolved(tok.userId);
         }
 
         static IEnumerator Post(string path, string json, string token, Action<long, CloudReply> done)
@@ -206,25 +282,31 @@ namespace Mori
             done?.Invoke(0, null);
             yield break;
 #endif
-            using (var req = new UnityWebRequest(CloudConfig.BaseUrl + path, "POST"))
+            MoriPublishBridge.EnsureInitialized();
+            var headers = new Dictionary<string, string>
             {
-                req.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(json ?? "{}"));
-                req.downloadHandler = new DownloadHandlerBuffer();
-                req.SetRequestHeader("Content-Type", "application/json");
-                if (!string.IsNullOrEmpty(token))
-                    req.SetRequestHeader("Authorization", "Bearer " + token);
-                req.timeout = CloudConfig.RequestTimeoutSec;
-                yield return req.SendWebRequest();
+                ["Content-Type"] = "application/json",
+            };
+            if (!string.IsNullOrEmpty(token))
+                headers["Authorization"] = "Bearer " + token;
 
-                CloudReply reply = null;
-                string text = req.downloadHandler != null ? req.downloadHandler.text : null;
-                if (!string.IsNullOrEmpty(text))
-                {
-                    try { reply = JsonUtility.FromJson<CloudReply>(text); }
-                    catch (Exception) { reply = null; }
-                }
-                done?.Invoke(req.responseCode, reply);
+            Task<PublishHttpResponse> task = PublishSdk.Http.PostPathAsync(
+                path,
+                json ?? "{}",
+                headers,
+                CloudConfig.RequestTimeoutSec * 1000);
+            while (!task.IsCompleted) yield return null;
+
+            PublishHttpResponse resp = task.IsFaulted ? null : task.Result;
+            long status = resp != null ? resp.StatusCode : 0;
+            CloudReply reply = null;
+            string text = resp != null ? resp.RawText : null;
+            if (!string.IsNullOrEmpty(text))
+            {
+                try { reply = JsonUtility.FromJson<CloudReply>(text); }
+                catch (Exception) { reply = null; }
             }
+            done?.Invoke(status, reply);
         }
 
         static StoredToken LoadToken()
@@ -240,6 +322,8 @@ namespace Mori
                 Debug.Log("[MoriBackend] platform switched, discard cached token");
                 return null;
             }
+            if (string.IsNullOrEmpty(t.openId))
+                t.openId = StripPlatformPrefix(t.userId);
             return t;
         }
 
@@ -251,6 +335,13 @@ namespace Mori
             PlayerPrefs.SetString(CloudConfig.AnonKey, id);
             PlayerPrefs.Save();
             return id;
+        }
+
+        static string StripPlatformPrefix(string userId)
+        {
+            if (string.IsNullOrEmpty(userId)) return "";
+            int idx = userId.IndexOf(':');
+            return idx >= 0 && idx + 1 < userId.Length ? userId.Substring(idx + 1) : userId;
         }
 
         static string Describe(long status, CloudReply r)

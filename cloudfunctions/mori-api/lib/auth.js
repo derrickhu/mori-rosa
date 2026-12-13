@@ -40,12 +40,16 @@ async function handleLogin(req) {
 
   let platformUid = '';
   let sessionKey = '';
+  let unionId = '';
   if (platform === 'wx') {
     const wx = await wxCode2Openid(body.code);
     platformUid = wx.openid;
     sessionKey = wx.sessionKey;
+    unionId = wx.unionid || '';
   } else if (platform === 'dy') {
-    platformUid = await ttCode2Openid(body.code);
+    const tt = await ttCode2Openid(body.code);
+    platformUid = tt.openid;
+    unionId = tt.unionid || '';
   } else if (platform === 'tap') {
     const id = String(body.taptapUserId || '').trim();
     if (!id) throw httpError(400, 'NO_TAP_ID', 'taptapUserId 缺失');
@@ -81,6 +85,8 @@ async function handleLogin(req) {
   return {
     token,
     userId,
+    openId: platformUid,
+    unionId,
     platform,
     gameKey,
     expiresAt: (now + ttlSec) * 1000,
@@ -125,7 +131,11 @@ async function wxCode2Openid(code) {
   if (!data || !data.openid) {
     throw httpError(401, 'WX_LOGIN_FAIL', `wx code2session 失败: ${JSON.stringify(data || {})}`);
   }
-  return { openid: data.openid, sessionKey: data.session_key || '' };
+  return {
+    openid: data.openid,
+    sessionKey: data.session_key || '',
+    unionid: data.unionid || '',
+  };
 }
 
 async function ttCode2Openid(code) {
@@ -139,7 +149,10 @@ async function ttCode2Openid(code) {
   if (!data || data.err_no !== 0 || !data.data || !data.data.openid) {
     throw httpError(401, 'TT_LOGIN_FAIL', `dy code2session 失败: ${JSON.stringify(data || {})}`);
   }
-  return data.data.openid;
+  return {
+    openid: data.data.openid,
+    unionid: data.data.unionid || '',
+  };
 }
 
 function httpGetJson(url) {

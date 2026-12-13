@@ -13,6 +13,7 @@ namespace Mori
         static Font _cachedFont;
         static float _cachedSafeTop = -1f;
         static bool _sdkInited;
+        static int _devtoolsCached = -1; // -1=unknown, 0=false, 1=true
         static readonly Dictionary<string, object> AdInstances = new Dictionary<string, object>();
 
         public static bool IsMiniGame
@@ -27,14 +28,35 @@ namespace Mori
             }
         }
 
+        /// <summary>
+        /// 仅在 Unity Editor 或微信/抖音开发者工具（platform == "devtools"）返回 true，真机严格 fail-closed 为 false。
+        /// 微信端直接强类型调用 WeChatWASM.WX.GetSystemInfoSync()，严禁反射以防 IL2CPP AOT 裁剪。
+        /// </summary>
         public static bool IsDevtools
         {
             get
             {
                 if (Application.isEditor) return true;
-                object info = GetSystemInfo();
-                string platform = ReadString(info, "platform");
-                return string.Equals(platform, "devtools", StringComparison.OrdinalIgnoreCase);
+                if (_devtoolsCached >= 0) return _devtoolsCached == 1;
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+                try
+                {
+                    var info = WeChatWASM.WX.GetSystemInfoSync();
+                    string platform = info != null ? (info.platform ?? "") : "";
+                    if (!string.IsNullOrEmpty(platform))
+                    {
+                        _devtoolsCached = string.Equals(platform, "devtools", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                        return _devtoolsCached == 1;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[WxBridge] GetSystemInfoSync failed: " + e.Message);
+                }
+                return false;
+#else
+                return false;
+#endif
             }
         }
 
@@ -71,10 +93,7 @@ namespace Mori
 
         public static void HideLoadingCover()
         {
-#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
-            try { WeChatWASM.WX.HideLoadingPage(); }
-            catch (Exception e) { Debug.LogWarning("[WxBridge] HideLoadingPage: " + e.Message); }
-#endif
+            Gp.PublishSdk.WxLoadingPage.Hide();
         }
 
         /// <summary>微信原生 wx.login 获取一次性 code，交由服务端换取 openid。</summary>
@@ -95,6 +114,25 @@ namespace Mori
             }
 #else
             fail?.Invoke("not minigame");
+#endif
+        }
+
+        /// <summary>注册微信切前台回调（用于切回游戏时刷新旁路远程 GM 白名单）。</summary>
+        public static bool OnShow(Action show)
+        {
+#if !UNITY_EDITOR && (UNITY_WEBGL || PLATFORM_WEIXINMINIGAME || UNITY_MINIGAME || WEIXINMINIGAME || UNITY_WEIXINMINIGAME || MINIGAME_SUBPLATFORM_WEIXIN)
+            try
+            {
+                WeChatWASM.WX.OnShow(_ => show?.Invoke());
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[WxBridge] OnShow register failed: " + e.Message);
+                return false;
+            }
+#else
+            return false;
 #endif
         }
 
@@ -120,7 +158,7 @@ namespace Mori
         public static Font GetUiFont()
         {
             if (_cachedFont != null) return _cachedFont;
-            var res = Resources.Load<Font>("Fonts/UiFont");
+            var res = Resources.Load<Font>("Fonts/MoriBold") ?? Resources.Load<Font>("Fonts/UiFont");
             if (res != null)
             {
                 _cachedFont = res;

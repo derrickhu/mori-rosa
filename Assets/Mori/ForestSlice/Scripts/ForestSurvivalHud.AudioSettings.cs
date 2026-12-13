@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Gp.PublishSdk;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,11 +9,14 @@ namespace Mori.ForestSlice
     public sealed partial class ForestSurvivalHud
     {
         GameObject _audioSettingsModal;
-        Button _asBgmToggleBtn, _asSfxToggleBtn, _asHapticToggleBtn, _asCloudSyncBtn;
-        TextMeshProUGUI _asBgmToggleLbl, _asSfxToggleLbl, _asHapticToggleLbl, _asCloudSyncLbl;
-        TextMeshProUGUI _asCloudStatusTxt, _asCloudUidTxt;
+        Button _asBgmToggleBtn, _asSfxToggleBtn, _asHapticToggleBtn, _asCopyIdBtn, _asVersionBtn;
+        TextMeshProUGUI _asBgmToggleLbl, _asSfxToggleLbl, _asHapticToggleLbl;
+        TextMeshProUGUI _asPlayerIdTxt, _asVersionFooterTxt;
         Image _asBgmFill, _asSfxFill;
         TextMeshProUGUI _asBgmPctTxt, _asSfxPctTxt;
+
+        readonly FiveTapTrigger _versionFiveTap = new FiveTapTrigger(5, 3f);
+        PublishDiagnosticDialog _activeDiagnosticDialog;
 
         readonly List<Image> _audioSpeakerBadges = new List<Image>(6);
         readonly List<TextMeshProUGUI> _audioSpeakerSubTxts = new List<TextMeshProUGUI>(6);
@@ -48,7 +52,6 @@ namespace Mori.ForestSlice
                     float fy = y + 0.5f;
                     float dy = Mathf.Abs(fy - 32f);
 
-                    // 喇叭底座 + 梯形扩音筒
                     bool inBox = fx >= 10f && fx <= 20f && dy <= 8.5f;
                     bool inCone = fx >= 19f && fx <= 33f && dy <= (8.5f + (fx - 19f) * 0.78f);
                     bool inBoxOut = fx >= 7.5f && fx <= 21.5f && dy <= 11f;
@@ -72,7 +75,6 @@ namespace Mori.ForestSlice
                     }
                     else
                     {
-                        // 静音红色叉号
                         float cx = fx - 46f;
                         float cy = fy - 32f;
                         if (Mathf.Abs(cx) <= 10.5f && Mathf.Abs(cy) <= 10.5f)
@@ -96,7 +98,6 @@ namespace Mori.ForestSlice
         {
             if (showSubLabel)
             {
-                // 主营地右侧水世界级无框悬浮声音按钮（去厚重灰方盒，柔和圆底托 + 爽利白字黑边）
                 RectTransform rt = ForestUiWidgets.MakeRect("AudioEntryBtn", parent, anchor, anchor, pivot, pos, size);
                 Image hitImg = rt.gameObject.AddComponent<Image>();
                 hitImg.color = new Color(1f, 1f, 1f, 0.002f);
@@ -111,7 +112,7 @@ namespace Mori.ForestSlice
                     new Vector2(0f, 10f), new Vector2(44f, 44f));
                 _audioSpeakerBadges.Add(spkF);
 
-                TextMeshProUGUI subF = ForestUiWidgets.MakeText("SpkSub", rt, ForestAudioManager.IsMuted ? "已静音" : "声音",
+                TextMeshProUGUI subF = ForestUiWidgets.MakeText("SpkSub", rt, ForestAudioManager.IsMuted ? "已静音" : "设置",
                     16, Color.white, TextAnchor.LowerCenter,
                     Vector2.zero, Vector2.one, new Vector2(0.5f, 0f), new Vector2(0f, 0f), new Vector2(-4f, 0f), outline: true);
                 subF.enableWordWrapping = false;
@@ -141,18 +142,24 @@ namespace Mori.ForestSlice
             return tile.rectTransform;
         }
 
+        /// <summary>
+        /// 工作室纯净合规设置弹窗：
+        /// - 音乐/音效音量与开关、按键触感震动；
+        /// - 中性「玩家 ID」展示 + 统一包 WxClipboard.Copy 一键复制（云存档后台默认自动静默同步，绝不暴露手动云同步按钮）；
+        /// - 底部整行纯净动态版本号（AppVersionInfo.FormatFooter，绝不放任何 GM/Debug 按钮），静默绑定 FiveTapTrigger 3 秒 5 连点唤起统一包 PublishDiagnosticDialog（6 位一次性认领码）。
+        /// </summary>
         void BuildAudioSettingsModal()
         {
             _audioSettingsModal = MakeModalMask("AudioSettingsModal", 0.34f, CloseAudioSettingsModal);
 
             Image shell = ForestUiWidgets.MakeSlicedImage("AsShell", _audioSettingsModal.transform, ForestComicUiSkin.AquaAirySheet, Color.white,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(586f, 592f), true);
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(586f, 640f), true);
             ForestUiWidgets.MountShapedTopCap(shell.transform, widthExtra: 18f, capHeight: 128f, riseAboveTop: 49f, ribbonTag: "系统设置");
 
             // 居中顶栏
             RectTransform hdr = ForestUiWidgets.MakeRect("AsHeader", shell.transform,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(-28f, 56f));
-            TextMeshProUGUI asTitle = ForestUiWidgets.MakeText("Title", hdr, "系统与存档设置", 28, Color.white, TextAnchor.MiddleCenter,
+            TextMeshProUGUI asTitle = ForestUiWidgets.MakeText("Title", hdr, "系统设置", 28, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-110f, 0f), outline: false);
             ForestUiWidgets.SetCrispButtonStyle(asTitle);
 
@@ -166,13 +173,13 @@ namespace Mori.ForestSlice
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), new Vector2(0f, -26f), new Vector2(-26f, -94f), false);
 
             // Row 1: 背景音乐
-            BuildAudioVolumeRow(body.transform, "BgmRow", -22f, "背景音乐",
+            BuildAudioVolumeRow(body.transform, "BgmRow", -20f, "背景音乐",
                 out _asBgmToggleBtn, out _asBgmToggleLbl, out _asBgmFill, out _asBgmPctTxt,
                 onToggle: () => { ForestAudioManager.BgmMuted = !ForestAudioManager.BgmMuted; },
                 onStep: delta => { ForestAudioManager.BgmVolume = Mathf.Clamp01(Mathf.Round((ForestAudioManager.BgmVolume + delta) * 4f) / 4f); });
 
             // Row 2: 游戏音效
-            BuildAudioVolumeRow(body.transform, "SfxRow", -112f, "游戏音效",
+            BuildAudioVolumeRow(body.transform, "SfxRow", -108f, "游戏音效",
                 out _asSfxToggleBtn, out _asSfxToggleLbl, out _asSfxFill, out _asSfxPctTxt,
                 onToggle: () =>
                 {
@@ -185,12 +192,12 @@ namespace Mori.ForestSlice
                     ForestAudioManager.Play(GameSfx.CoinChime, 0.85f);
                 });
 
-            // Row 3: 触感震动
+            // Row 3: 按键震动
             Image hapRow = ForestUiWidgets.MakeSlicedImage("HapticRow", body.transform, ForestComicUiSkin.WwSubPanel, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -202f), new Vector2(516f, 76f), false);
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -196f), new Vector2(516f, 76f), false);
             ForestUiWidgets.MakeText("Lbl", hapRow.transform, "按键震动", 22, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(114f, 40f), outline: false);
-            ForestUiWidgets.MakeText("Sub", hapRow.transform, "微信端轻触觉震动反馈", 16, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
+            ForestUiWidgets.MakeText("Sub", hapRow.transform, "轻触觉震动反馈", 16, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
                 new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(134f, 0f), new Vector2(246f, 36f), outline: false);
             _asHapticToggleBtn = ForestUiWidgets.MakeJellyButton("BtnHapToggle", hapRow.transform, ForestComicUiSkin.BtnGreen, "已开启", 18,
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(104f, 46f),
@@ -200,43 +207,106 @@ namespace Mori.ForestSlice
                     if (!ForestAudioManager.HapticMuted) ComicButtonFeedback.TryWxLightHaptic();
                 }, out _asHapticToggleLbl);
 
-            // Row 4: 云端存档状态与手动同步
-            Image cloudRow = ForestUiWidgets.MakeSlicedImage("CloudSaveRow", body.transform, ForestComicUiSkin.WwSubPanel, Color.white,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(516f, 84f), false);
-            ForestUiWidgets.MakeText("Lbl", cloudRow.transform, "云端存档", 22, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(114f, 40f), outline: false);
-            _asCloudStatusTxt = ForestUiWidgets.MakeText("Status", cloudRow.transform, "连接云端中...", 17, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(134f, -12f), new Vector2(246f, 30f), outline: false);
-            _asCloudStatusTxt.enableWordWrapping = false;
-            _asCloudUidTxt = ForestUiWidgets.MakeText("Uid", cloudRow.transform, "ID: --", 14, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(134f, 10f), new Vector2(246f, 26f), outline: false);
-            _asCloudUidTxt.enableWordWrapping = false;
-            _asCloudSyncBtn = ForestUiWidgets.MakeJellyButton("BtnCloudSync", cloudRow.transform, ForestComicUiSkin.BtnBlue, "立即同步", 17,
+            // Row 4: 纯净玩家 ID 与一键复制（零云同步噪音，零研发术语）
+            Image idRow = ForestUiWidgets.MakeSlicedImage("PlayerIdRow", body.transform, ForestComicUiSkin.WwSubPanel, Color.white,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -284f), new Vector2(516f, 82f), false);
+            ForestUiWidgets.MakeText("Lbl", idRow.transform, "玩家 ID", 22, ForestComicUiSkin.InkDark, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), new Vector2(110f, 40f), outline: false);
+            _asPlayerIdTxt = ForestUiWidgets.MakeText("IdVal", idRow.transform, "本地营地号", 18, ForestComicUiSkin.InkMuted, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(132f, 0f), new Vector2(246f, 38f), outline: false);
+            _asPlayerIdTxt.enableWordWrapping = false;
+            _asCopyIdBtn = ForestUiWidgets.MakeJellyButton("BtnCopyId", idRow.transform, ForestComicUiSkin.BtnBlue, "复制 ID", 18,
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(112f, 48f),
-                () =>
-                {
-                    if (_asCloudSyncBtn != null) _asCloudSyncBtn.interactable = false;
-                    if (_asCloudSyncLbl != null) _asCloudSyncLbl.text = "同步中";
-                    MoriCloudSync.RequestManualSync((ok, msg) =>
-                    {
-                        if (_asCloudSyncBtn != null) _asCloudSyncBtn.interactable = true;
-                        RefreshAudioSettingsUi();
-                        if (!string.IsNullOrEmpty(msg)) SpawnScreenCenterBanner(msg);
-                    });
-                }, out _asCloudSyncLbl);
+                OnTapCopyPlayerId, out _);
 
             // 底部确认按钮
             ForestUiWidgets.MakeJellyButton("BtnDone", body.transform, ForestComicUiSkin.BtnBlue, "完 成", 24,
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(240f, 60f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(240f, 58f),
                 CloseAudioSettingsModal, out _);
+
+            // 底部整行纯净动态版本号（静默绑定 3 秒 5 连点唤起中性「账号诊断信息 + 6 位一次性认领码」弹窗）
+            RectTransform verRt = ForestUiWidgets.MakeRect("BtnVersionFooter", body.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(516f, 44f));
+            Image verHit = verRt.gameObject.AddComponent<Image>();
+            verHit.color = new Color(1f, 1f, 1f, 0.002f);
+            verHit.raycastTarget = true;
+            _asVersionBtn = verRt.gameObject.AddComponent<Button>();
+            _asVersionBtn.targetGraphic = verHit;
+            _asVersionBtn.transition = Selectable.Transition.None;
+            _asVersionBtn.onClick.AddListener(OnTapVersionFooter);
+
+            _asVersionFooterTxt = ForestUiWidgets.MakeText("VerTxt", verRt,
+                AppVersionInfo.FormatFooter("末日囤货狂", MoriPublishBridge.PlayerCode), 16, ForestComicUiSkin.InkMuted,
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, outline: false);
+            _asVersionFooterTxt.enableWordWrapping = false;
 
             ForestAudioManager.OnSettingsChanged -= RefreshAudioSettingsUi;
             ForestAudioManager.OnSettingsChanged += RefreshAudioSettingsUi;
             MoriCloudSync.OnStatusChanged -= RefreshAudioSettingsUi;
             MoriCloudSync.OnStatusChanged += RefreshAudioSettingsUi;
+            MoriPublishBridge.IdentityChanged -= RefreshAudioSettingsUi;
+            MoriPublishBridge.IdentityChanged += RefreshAudioSettingsUi;
 
             _audioSettingsModal.SetActive(false);
             RefreshAudioSettingsUi();
+        }
+
+        void OnTapCopyPlayerId()
+        {
+            string id = MoriPublishBridge.NeutralPlayerId;
+            if (string.IsNullOrEmpty(id))
+            {
+                SpawnScreenCenterBanner("账号初始化中，请稍后再试");
+                return;
+            }
+            WxClipboard.Copy(
+                id,
+                onDone: () => SpawnScreenCenterBanner("已复制玩家 ID：" + id),
+                onFail: () => SpawnScreenCenterBanner("复制失败，请稍后重试"));
+        }
+
+        public void OnTapVersionFooter()
+        {
+            if (_versionFiveTap.RecordTap())
+            {
+                OpenAccountDiagnosticDialog();
+            }
+        }
+
+        public void OpenAccountDiagnosticDialog()
+        {
+            MoriPublishBridge.EnsureInitialized();
+            if (_activeDiagnosticDialog != null)
+            {
+                _activeDiagnosticDialog.Close();
+                _activeDiagnosticDialog = null;
+            }
+
+            string oid = MoriBackend.OpenId;
+            string oidMask = string.IsNullOrEmpty(oid)
+                ? "未就绪"
+                : (oid.Length <= 10 ? oid : oid.Substring(0, 4) + "…" + oid.Substring(oid.Length - 4));
+            string unionState = !string.IsNullOrEmpty(MoriBackend.UnionId) ? "已就绪" : "待刷新";
+            string extra = $"OpenID：{oidMask}   |   UnionID：{unionState}\n通道状态：{MoriPublishBridge.GmSourceSummary}";
+
+            _activeDiagnosticDialog = PublishDiagnosticDialog.Show(new PublishDiagnosticOptions
+            {
+                GameName = "末日囤货狂",
+                PlayerId = MoriPublishBridge.NeutralPlayerId,
+                CloudSyncStatus = MoriCloudSync.GetStatusSummary(),
+                ExtraInfo = extra,
+                Font = WxBridge.GetUiFont(),
+                ParentRoot = null,
+                FallbackCanvasSortingOrder = 9995,
+                OnToast = msg => SpawnScreenCenterBanner(msg),
+                RequestClaimCodeAsync = () => PublishSdk.Manage.RequestClaimCodeAsync(),
+                OnClosed = () =>
+                {
+                    _activeDiagnosticDialog = null;
+                    _ = MoriPublishBridge.RefreshRemoteGmAsync(force: true);
+                    RefreshAudioSettingsUi();
+                },
+            });
         }
 
         void BuildAudioVolumeRow(
@@ -274,6 +344,7 @@ namespace Mori.ForestSlice
         public void OpenAudioSettingsModal()
         {
             if (_audioSettingsModal == null) return;
+            _versionFiveTap.Reset();
             RefreshAudioSettingsUi();
             _audioSettingsModal.transform.SetAsLastSibling();
             _audioSettingsModal.SetActive(true);
@@ -282,6 +353,12 @@ namespace Mori.ForestSlice
 
         void CloseAudioSettingsModal()
         {
+            _versionFiveTap.Reset();
+            if (_activeDiagnosticDialog != null)
+            {
+                _activeDiagnosticDialog.Close();
+                _activeDiagnosticDialog = null;
+            }
             if (_audioSettingsModal != null)
                 _audioSettingsModal.SetActive(false);
         }
@@ -314,30 +391,25 @@ namespace Mori.ForestSlice
             if (_asHapticToggleBtn != null) _asHapticToggleBtn.image.sprite = hapOn ? ForestComicUiSkin.BtnGreen : ForestComicUiSkin.BtnGrey;
             if (_asHapticToggleLbl != null) _asHapticToggleLbl.text = hapOn ? "已开启" : "已关闭";
 
-            if (_asCloudStatusTxt != null)
-            {
-                _asCloudStatusTxt.text = MoriCloudSync.GetStatusSummary();
-                _asCloudStatusTxt.color = MoriCloudSync.IsCacheOnly
-                    ? new Color32(198, 92, 34, 255)
-                    : ForestComicUiSkin.InkDark;
-            }
-            if (_asCloudUidTxt != null)
-                _asCloudUidTxt.text = "ID: " + MoriBackend.ShortUserId;
-            if (_asCloudSyncLbl != null && (_asCloudSyncBtn == null || _asCloudSyncBtn.interactable))
-                _asCloudSyncLbl.text = MoriCloudSync.IsSyncing ? "同步中" : "立即同步";
+            if (_asPlayerIdTxt != null)
+                _asPlayerIdTxt.text = MoriPublishBridge.NeutralPlayerId;
+            if (_asVersionFooterTxt != null)
+                _asVersionFooterTxt.text = AppVersionInfo.FormatFooter("末日囤货狂", MoriPublishBridge.PlayerCode);
 
             Sprite badgeSp = GetSpeakerSprite(allMuted);
             for (int i = 0; i < _audioSpeakerBadges.Count; i++)
             {
                 if (_audioSpeakerBadges[i] != null) _audioSpeakerBadges[i].sprite = badgeSp;
                 if (i < _audioSpeakerSubTxts.Count && _audioSpeakerSubTxts[i] != null)
-                    _audioSpeakerSubTxts[i].text = allMuted ? "已静音" : "声音";
+                    _audioSpeakerSubTxts[i].text = allMuted ? "已静音" : "设置";
             }
         }
+
         void OnDestroy()
         {
             ForestAudioManager.OnSettingsChanged -= RefreshAudioSettingsUi;
             MoriCloudSync.OnStatusChanged -= RefreshAudioSettingsUi;
+            MoriPublishBridge.IdentityChanged -= RefreshAudioSettingsUi;
             DisposeGarage3DTruckRig();
         }
     }

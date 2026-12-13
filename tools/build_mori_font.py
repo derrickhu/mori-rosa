@@ -13,11 +13,12 @@ from fontTools.varLib import instancer
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
 SCRIPTS = REPO / "Assets" / "Mori"
+PUBLISH_SDK_RUNTIME = REPO.parent / "publish_sdk" / "packages" / "sdk-unity" / "Runtime"
 OUT_FONT = REPO / "Assets" / "Mori" / "ForestSlice" / "Resources" / "Fonts" / "MoriBold.ttf"
 SRC_FONT = pathlib.Path("/Users/rosa/rosa_games/game_assets/black-rosa/字体/NotoSansSC[wght].ttf")
 
 EXTRAS = (
-    "，。！？：；、…—·「」『』（）《》【】％×÷≤≥°＋－＝／★☆✓√▶▷◀◁▲▼◆◇●○←→↑↓"
+    "，。！？：；、…—·•「」『』（）《》【】％×÷≤≥°＋－＝／★☆✓✔✘√▶▷◀◁▲▼◆◇●○←→↑↓"
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
     " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
 )
@@ -82,6 +83,8 @@ def main():
 
     chars = set(EXTRAS)
     cs_files = sorted(SCRIPTS.rglob("*.cs"))
+    if PUBLISH_SDK_RUNTIME.is_dir():
+        cs_files.extend(sorted(PUBLISH_SDK_RUNTIME.rglob("*.cs")))
     for p in cs_files:
         text = scan_cs_strings(p.read_text(encoding="utf-8", errors="replace"))
         for ch in text:

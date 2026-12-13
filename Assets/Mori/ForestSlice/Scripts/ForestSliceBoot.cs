@@ -272,6 +272,7 @@ namespace Mori.ForestSlice
             try { WeChatWASM.WX.SetPreferredFramesPerSecond(60); } catch { }
 #endif
             ForestAudioManager.Prewarm();
+            MoriPublishBridge.EnsureInitialized();
 
             _autoTest = Application.isEditor && System.IO.File.Exists(AutoTestFlag);
             bool enablePersistence = !_autoTest && startStage == 0;
@@ -284,6 +285,7 @@ namespace Mori.ForestSlice
         void OnDestroy()
         {
             MoriCloudSync.Imported -= OnCloudSaveImported;
+            MoriCloudSync.WipedRemotely -= OnCloudSaveWipedRemotely;
             _saveMgr?.Detach();
         }
 
@@ -379,6 +381,8 @@ namespace Mori.ForestSlice
             _saveMgr.Attach(_view.Map, _sim, stage, enabled: true);
             MoriCloudSync.Imported -= OnCloudSaveImported;
             MoriCloudSync.Imported += OnCloudSaveImported;
+            MoriCloudSync.WipedRemotely -= OnCloudSaveWipedRemotely;
+            MoriCloudSync.WipedRemotely += OnCloudSaveWipedRemotely;
 
             // 若有离线结算变化，立刻回写本地并推云，保证计时锚点更新
             if (loadedSave && _pendingOfflineSummary.elapsedSec >= 60f)
@@ -432,13 +436,32 @@ namespace Mori.ForestSlice
             _hud?.ShowCenterToast("检测到跨端新进度，已从云端同步最新存档！");
         }
 
+        void OnCloudSaveWipedRemotely()
+        {
+            if (this == null || _sim == null || _view == null || _world == null) return;
+            _hud?.CloseAllModals();
+            if (ForestSaveManager.TryLoadLocal(out MoriSaveData save))
+            {
+                _sim.ApplySaveData(save, _view.Map, settleOffline: false, out _);
+            }
+            else
+            {
+                _saveMgr?.ResetMemoryAndMapToFresh();
+            }
+            _world.RebuildFromCurrentSim(spawnStarterPiles: true);
+            _view.FrameCamera(new Vector2(16.2f, 18.6f), 5.1f);
+            _saveMgr?.SyncBaselineHash();
+            _hud?.Tick(0.02f);
+            _hud?.ShowCenterToast($"检测到其他终端已清档（代际#{MoriCloudSync.CurrentWipeEpoch}），已同步重置为全新新手号！");
+        }
+
         void HandleGmResetFullSave()
         {
             if (this == null || _sim == null || _view == null || _world == null) return;
             _hud?.CloseAllModals();
-            _saveMgr?.ResetFreshSaveAndSyncCloud();
             _world.RebuildFromCurrentSim(spawnStarterPiles: true);
             _view.FrameCamera(new Vector2(16.2f, 18.6f), 5.1f);
+            _saveMgr?.SyncBaselineHash();
             _hud?.Tick(0.02f);
         }
 

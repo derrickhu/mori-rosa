@@ -1,13 +1,16 @@
 using System;
+using System.Threading.Tasks;
+using Gp.PublishSdk;
 using UnityEngine;
 
 namespace Mori.ForestSlice
 {
     /// <summary>
-    /// 《末日囤货狂》本地双备份 + 云同步协调器：
-    /// - 本地使用 mori_save_v1 + mori_save_v1_bak 双槽轮转防损坏；
+    /// 《末日囤货狂》本地双槽（经统一包 LocalDualSlotStore）+ 云同步协调器：
+    /// - 本地通过 Gp.PublishSdk.LocalDualSlotStore 实现 mori_save_v1 + mori_save_v1_bak 双槽轮转与坏档自动回退；
     /// - 关键里程碑（建/升建筑完工、升级、解锁英雄、战斗胜利、进城撤离、切后台）立即落盘并推云；
-    /// - 常规高频变更通过 0.5s 零分配状态哈希检测 + 0.8s 本地防抖 + 1.5s 云端防抖无感持久化。
+    /// - 常规高频变更通过 0.5s 零分配状态哈希检测 + 1.0s 本地防抖 + 5.0s 云端防抖无感持久化；
+    /// - GM 一键清档严格走 PublishSdk.Manage.ExecuteStandardWipeAsync + MoriCloudSync.WipeRemoteAsync（wipeEpoch 墓碑防多端复活）。
     /// </summary>
     public sealed class ForestSaveManager
     {
@@ -28,18 +31,18 @@ namespace Mori.ForestSlice
         public bool IsEnabled => _enabled;
 
         public static bool HasLocal =>
-            !string.IsNullOrEmpty(PlayerPrefs.GetString(CloudConfig.SaveKey, "")) ||
-            !string.IsNullOrEmpty(PlayerPrefs.GetString(CloudConfig.SaveBackupKey, ""));
+            !string.IsNullOrEmpty(LocalDualSlotStore.ReadWithBackupFallback(
+                PlayerPrefsPublishStorage.Default,
+                CloudConfig.SaveKey,
+                CloudConfig.SaveBackupKey,
+                IsValidSaveJson));
 
-        public static string RawLocal
-        {
-            get
-            {
-                string raw = PlayerPrefs.GetString(CloudConfig.SaveKey, "");
-                if (!string.IsNullOrEmpty(raw)) return raw;
-                return PlayerPrefs.GetString(CloudConfig.SaveBackupKey, "");
-            }
-        }
+        public static string RawLocal =>
+            LocalDualSlotStore.ReadWithBackupFallback(
+                PlayerPrefsPublishStorage.Default,
+                CloudConfig.SaveKey,
+                CloudConfig.SaveBackupKey,
+                IsValidSaveJson) ?? "";
 
         public static void EnsureCloudStoreBound()
         {
@@ -51,50 +54,45 @@ namespace Mori.ForestSlice
                 writeRaw: WriteRawLocal);
         }
 
-        /// <summary>原子轮转写入本地主槽与备份槽（不触发 CloudSync.Touch，由调用方按需触发）。</summary>
+        /// <summary>经统一包 LocalDualSlotStore 原子轮转写入本地主备双槽（不触发 CloudSync.Touch，由调用方按需触发）。</summary>
         public static void WriteRawLocal(string json)
         {
             if (string.IsNullOrEmpty(json)) return;
-            string prev = PlayerPrefs.GetString(CloudConfig.SaveKey, "");
-            if (!string.IsNullOrEmpty(prev) && prev != json && IsValidSaveJson(prev))
-                PlayerPrefs.SetString(CloudConfig.SaveBackupKey, prev);
-            PlayerPrefs.SetString(CloudConfig.SaveKey, json);
+            LocalDualSlotStore.WriteWithBackupRotation(
+                PlayerPrefsPublishStorage.Default,
+                CloudConfig.SaveKey,
+                CloudConfig.SaveBackupKey,
+                json,
+                IsValidSaveJson);
             PlayerPrefs.Save();
         }
 
         public static bool TryLoadLocal(out MoriSaveData data)
         {
-            data = TryParseKey(CloudConfig.SaveKey);
-            if (data != null)
-            {
-                MigrateIfNeeded(data);
-                return true;
-            }
+            data = null;
+            string raw = LocalDualSlotStore.ReadWithBackupFallback(
+                PlayerPrefsPublishStorage.Default,
+                CloudConfig.SaveKey,
+                CloudConfig.SaveBackupKey,
+                IsValidSaveJson);
+            if (string.IsNullOrEmpty(raw)) return false;
 
-            data = TryParseKey(CloudConfig.SaveBackupKey);
-            if (data != null)
-            {
-                Debug.LogWarning("[ForestSaveManager] primary save corrupted/missing, recovered from backup slot");
-                MigrateIfNeeded(data);
-                return true;
-            }
-            return false;
-        }
-
-        static MoriSaveData TryParseKey(string key)
-        {
-            string raw = PlayerPrefs.GetString(key, "");
-            if (string.IsNullOrEmpty(raw)) return null;
             try
             {
-                var d = JsonUtility.FromJson<MoriSaveData>(raw);
-                if (d == null || d.schemaVersion <= 0 || d.campLevel <= 0) return null;
-                return d;
+                data = JsonUtility.FromJson<MoriSaveData>(raw);
+                if (data == null || data.schemaVersion <= 0 || data.campLevel <= 0)
+                {
+                    data = null;
+                    return false;
+                }
+                MigrateIfNeeded(data);
+                return true;
             }
             catch (Exception e)
             {
-                Debug.LogWarning($"[ForestSaveManager] failed to parse {key}: {e.Message}");
-                return null;
+                Debug.LogWarning($"[ForestSaveManager] failed to parse local save: {e.Message}");
+                data = null;
+                return false;
             }
         }
 
@@ -115,7 +113,6 @@ namespace Mori.ForestSlice
         static void MigrateIfNeeded(MoriSaveData data)
         {
             if (data == null) return;
-            // 未来版本 v1 -> v2 在此渐进迁移
             if (data.schemaVersion < CloudConfig.SchemaVersion)
                 data.schemaVersion = CloudConfig.SchemaVersion;
         }
@@ -157,7 +154,7 @@ namespace Mori.ForestSlice
 
         public void Tick(float dt)
         {
-            if (!_enabled || _sim == null || _map == null) return;
+            if (!_enabled || _sim == null || _map == null || MoriCloudSync.IsWiping) return;
 
             _pollAccum += dt;
             if (_pollAccum >= 0.5f)
@@ -193,7 +190,7 @@ namespace Mori.ForestSlice
 
         public void SaveNow(bool immediateCloudFlush, string reason = "manual", bool forceCloudOverwrite = false)
         {
-            if (!_enabled || _sim == null || _map == null) return;
+            if (!_enabled || _sim == null || _map == null || MoriCloudSync.IsWiping) return;
             _localSaveAt = -1f;
             MoriSaveData snap = _sim.CaptureSaveData(_map, _startStage);
             string json = JsonUtility.ToJson(snap);
@@ -208,44 +205,115 @@ namespace Mori.ForestSlice
                 MoriCloudSync.FlushNow(reason, forceOverwrite: forceCloudOverwrite);
         }
 
-        /// <summary>GM 调试专用：仅清空本地缓存（不推云，并暂停本局自动回写），下次重启即验证从云端自动拉回。</summary>
+        /// <summary>GM 调试专用：仅清空本地双槽缓存（不推云，并暂停本局自动回写），下次重启即验证从云端自动拉回。</summary>
         public void ClearLocalCacheOnlyForPullTest()
         {
+            if (!MoriPublishBridge.IsGmAllowed) return;
             Detach();
-            PlayerPrefs.DeleteKey(CloudConfig.SaveKey);
-            PlayerPrefs.DeleteKey(CloudConfig.SaveBackupKey);
+            LocalDualSlotStore.RemoveBoth(PlayerPrefsPublishStorage.Default, CloudConfig.SaveKey, CloudConfig.SaveBackupKey);
             MoriCloudSync.ResetLocalMetaOnly();
             PlayerPrefs.Save();
             Debug.Log("[ForestSaveManager] local cache cleared & auto-save paused (cloud preserved for pull verification)");
         }
 
-        /// <summary>GM 调试专用：重置为 Lv.1 全新开局并立即同步覆盖云端。</summary>
+        /// <summary>
+        /// 全工作室标准化 GM 一键清档闭环（通过统一包 GameManageClient.ExecuteStandardWipeAsync 驱动）：
+        /// 1. 校验 GmAllowed 与 wipe 权限；
+        /// 2. 立刻置 MoriCloudSync._wiping 竞态熔断锁；
+        /// 3. 经 LocalDualSlotStore.RemoveBoth 清除本地主备双槽及同步元数据；
+        /// 4. 内存与地图重置为全新 Lv.1 新手态并立即落盘全新初始档；
+        /// 5. 立即调用云端 POST /mori-api/save/wipe 递增 wipeEpoch 墓碑（离线保留 pendingForceOverwrite）；
+        /// 6. 触发业务回调重载世界与 HUD 回到第 1 关新手初始态。
+        /// </summary>
+        public Task<GmWipeResult> ExecuteStandardGmWipeAsync(Action reloadToFreshEntry)
+        {
+            MoriPublishBridge.EnsureInitialized();
+            if (!MoriPublishBridge.IsGmAllowed)
+            {
+                return Task.FromResult(new GmWipeResult
+                {
+                    Ok = false,
+                    PermissionDenied = true,
+                    Error = "GM_NOT_ALLOWED",
+                    Message = "当前账号无 GM 权限",
+                });
+            }
+
+            string freshJson = "";
+            MoriCloudSync.BeginWipeLock();
+            _localSaveAt = -1f;
+
+            var req = new GmWipeRequest
+            {
+                SavePrimaryKey = CloudConfig.SaveKey,
+                SaveBackupKey = CloudConfig.SaveBackupKey,
+                ExtraLocalKeys = new[] { CloudConfig.SyncMetaKey },
+                Storage = PlayerPrefsPublishStorage.Default,
+                ResetMemoryAndInitFresh = () =>
+                {
+                    ResetMemoryAndMapToFresh();
+                    if (_sim != null && _map != null)
+                    {
+                        MoriSaveData fresh = _sim.CaptureSaveData(_map, _startStage);
+                        freshJson = JsonUtility.ToJson(fresh);
+                        if (_enabled)
+                        {
+                            PlayerPrefs.SetString(CloudConfig.SaveKey, freshJson);
+                            PlayerPrefs.Save();
+                        }
+                        SyncBaselineHash();
+                    }
+                },
+                WipeRemoteAsync = async () =>
+                {
+                    if (!_enabled)
+                    {
+                        return new GmRemoteWipeOutcome { Available = false, Success = true, Error = "" };
+                    }
+                    return await MoriCloudSync.WipeRemoteAsync(freshJson);
+                },
+                ReloadToFreshEntry = () =>
+                {
+                    SyncBaselineHash();
+                    reloadToFreshEntry?.Invoke();
+                },
+            };
+
+            return PublishSdk.Manage.ExecuteStandardWipeAsync(req);
+        }
+
+        /// <summary>仅本地/内存同步重置（用于跨端 409 WIPED_BY_OTHER_CLIENT 自清或兼容旧调用）。</summary>
         public void ResetFreshSaveAndSyncCloud()
         {
             if (_sim == null || _map == null) return;
             _localSaveAt = -1f;
-            _sim.ResetToFreshDefaults();
-            _map.ApplyClearedGridInstant(null);
-            _map.ClearRectInstant(12, 15, 20, 23);
-            _map.RebuildMask();
+            ResetMemoryAndMapToFresh();
 
             if (_enabled)
             {
                 MoriSaveData fresh = _sim.CaptureSaveData(_map, _startStage);
                 string json = JsonUtility.ToJson(fresh);
-                PlayerPrefs.DeleteKey(CloudConfig.SaveBackupKey);
+                LocalDualSlotStore.RemoveBoth(PlayerPrefsPublishStorage.Default, CloudConfig.SaveKey, CloudConfig.SaveBackupKey);
                 PlayerPrefs.SetString(CloudConfig.SaveKey, json);
                 PlayerPrefs.Save();
                 SyncBaselineHash();
-                MoriCloudSync.Touch();
-                MoriCloudSync.FlushNow("gm-reset", forceOverwrite: true);
+                _ = MoriCloudSync.WipeRemoteAsync(json);
             }
-            Debug.Log("[ForestSaveManager] reset to fresh save and flushed to cloud");
+            Debug.Log("[ForestSaveManager] reset to fresh save and triggered cloud wipe tombstone");
+        }
+
+        public void ResetMemoryAndMapToFresh()
+        {
+            if (_sim == null || _map == null) return;
+            _sim.ResetToFreshDefaults();
+            _map.ApplyClearedGridInstant(null);
+            _map.ClearRectInstant(12, 15, 20, 23);
+            _map.RebuildMask();
         }
 
         void OnBeforeHideFlush()
         {
-            if (!_enabled || _sim == null || _map == null) return;
+            if (!_enabled || _sim == null || _map == null || MoriCloudSync.IsWiping) return;
             int curHash = _sim.ComputeSaveDirtyHash(_map);
             float elapsed = Time.realtimeSinceStartup - _lastSaveRealtime;
             if (curHash != _lastSavedHash || elapsed >= 3f || !HasLocal)
@@ -312,7 +380,7 @@ namespace Mori.ForestSlice
 
         void OnDebouncedChange()
         {
-            if (_localSaveAt < 0f)
+            if (_localSaveAt < 0f && !MoriCloudSync.IsWiping)
                 _localSaveAt = Time.realtimeSinceStartup + CloudConfig.LocalDebounceSec;
         }
     }

@@ -54,11 +54,18 @@ namespace Mori.ForestSlice
                 onRewarded?.Invoke();
             }
 
-            // 若尚未填写正式微信 adUnitId 或运行在 Editor / DevTools，使用平滑体验模拟（体验版测试可直接验闭环）
-            if (string.IsNullOrEmpty(DefaultRewardedAdUnitId) || Application.isEditor || WxBridge.IsDevtools || !WxBridge.IsMiniGame)
+            // 严格权限隔离铁律：开发期广告模拟仅认 IsDevEnv（Editor / 开发者工具），绝不因真机远程 GM 白名单跳过真实广告！
+            if (MoriPublishBridge.IsDevEnv || !WxBridge.IsMiniGame)
             {
-                Debug.Log($"[MoriAdManager] Simulated RV rewarded: {placement} ({sceneLabel})");
+                Debug.Log($"[MoriAdManager] DevEnv simulated RV rewarded: {placement} ({sceneLabel})");
                 GrantSuccess();
+                return;
+            }
+
+            if (string.IsNullOrEmpty(DefaultRewardedAdUnitId))
+            {
+                Debug.LogWarning($"[MoriAdManager] Missing adUnitId on real device ({placement})");
+                onFailed?.Invoke("当前广告位暂未开放，请稍后再试");
                 return;
             }
 

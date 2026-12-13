@@ -84,8 +84,7 @@ namespace Mori.ForestSlice
         GameObject _resDrawerContainerGo;
         TextMeshProUGUI _resDrawerToggleTxt;
         RectTransform _resDrawerToggleRt;
-        int _avatarTapCount;
-        float _avatarLastTapTime;
+        // 顶部领主头像与星级栏引用
 
         // RefreshMainHud 脏标记缓存（避免每帧重复字符串分配 GC）
         int _cacheLv = -1, _cacheXp = -1, _cacheXpNeed = -1, _cachePop = -1, _cachePopCap = -1;
@@ -730,29 +729,14 @@ namespace Mori.ForestSlice
         // =====================================================================
         // 2. 主营地 HUD（1:1《疯狂水世界》紧凑领主顶栏 + 左下浮动任务卡 + 底部 6 格石板漫画 Dock）
         // =====================================================================
-        void HandleAvatarOrStarSevenTapGmEgg(bool openWarGarageOnNormalTap)
+        void HandleTopLeftAvatarTap()
         {
-            float now = Time.unscaledTime;
-            if (now - _avatarLastTapTime > 2.2f) _avatarTapCount = 0;
-            _avatarLastTapTime = now;
-            _avatarTapCount++;
-            if (_avatarTapCount >= 7)
+            if (_sim != null && !_sim.IsFeatureUnlocked(FeatureGateId.WarGarage))
             {
-                _avatarTapCount = 0;
-                CloseAllModals();
-                var gm = FindObjectOfType<ForestGmConsole>();
-                if (gm != null) gm.OpenPanel();
+                SpawnScreenCenterBanner("营地达到 Lv.3 修复【末日武装皮卡】后解锁车长装备与战车车库！");
                 return;
             }
-            if (openWarGarageOnNormalTap)
-            {
-                if (_sim != null && !_sim.IsFeatureUnlocked(FeatureGateId.WarGarage))
-                {
-                    SpawnScreenCenterBanner("营地达到 Lv.3 修复【末日武装皮卡】后解锁车长装备与战车车库！");
-                    return;
-                }
-                OpenWarGarageModal(1);
-            }
+            OpenWarGarageModal(1);
         }
 
         void BuildMainCampHud()
@@ -775,7 +759,7 @@ namespace Mori.ForestSlice
             avatarHit.raycastTarget = true;
             var avBtn = avatarRt.gameObject.AddComponent<Button>();
             avBtn.targetGraphic = avatarHit;
-            avBtn.onClick.AddListener(() => HandleAvatarOrStarSevenTapGmEgg(openWarGarageOnNormalTap: true));
+            avBtn.onClick.AddListener(HandleTopLeftAvatarTap);
             ForestUiWidgets.AttachButtonFeedback(avBtn, GameSfx.UiClick, true);
 
             Image avatarInner = ForestUiWidgets.MakeSlicedImage("AvatarBg", avatarRt, ForestComicUiSkin.RoundedMask, new Color32(174, 222, 252, 255),
@@ -808,10 +792,7 @@ namespace Mori.ForestSlice
             xpBg.sprite = ForestComicUiSkin.HudXpTrackFlat;
             xpBg.type = Image.Type.Simple;
             xpBg.preserveAspect = false;
-            xpBg.raycastTarget = true;
-            var lvTapBtn = xpBg.gameObject.AddComponent<Button>();
-            lvTapBtn.targetGraphic = xpBg;
-            lvTapBtn.onClick.AddListener(() => HandleAvatarOrStarSevenTapGmEgg(openWarGarageOnNormalTap: false));
+            xpBg.raycastTarget = false;
             RectTransform xpFillMask = ForestUiWidgets.MakeRect("XpFillArea", xpBg.transform, Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(-12f, -11f));
             _xpFillImg = xpFillMask.gameObject.AddComponent<Image>();
             _xpFillImg.sprite = ForestComicUiSkin.HudXpFillFlat;

@@ -1,22 +1,25 @@
+using Gp.PublishSdk;
+
 namespace Mori
 {
     /// <summary>
-    /// 云函数与经分配置，对齐 rosa-env 共用环境规范。
+    /// 云函数与经分配置，统一引用 com.gp.publish-sdk 的主备域名常量。
     /// GameKey、云函数名、数据库集合前缀三处统一为 mori。
     /// </summary>
     public static class CloudConfig
     {
         public const string GameKey = "mori";
-        public const string BaseUrl = "https://rosa-env-d7grf78r5dbd37323.service.tcloudbase.com";
+        public const string BaseUrl = PublishSdkConfig.DefaultCloudBaseOrigin;
         const string Prefix = "/" + GameKey + "-api";
 
         public const string HealthPath = Prefix + "/health";
         public const string LoginPath = Prefix + "/login";
         public const string PullPath = Prefix + "/save/pull";
         public const string PushPath = Prefix + "/save/push";
+        public const string WipePath = Prefix + "/save/wipe";
         public const string RankSubmitPath = Prefix + "/rank/submit";
         public const string RankListPath = Prefix + "/rank/list";
-        public const string AnalyticsPath = BaseUrl + "/analytics-ingest/track";
+        public const string AnalyticsPath = PublishSdkConfig.DefaultCloudBaseOrigin + PublishSdkConfig.AnalyticsIngestPath;
 
         public const int SchemaVersion = 1;
         public const float StartupTimeout = 6f;

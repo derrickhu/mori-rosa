@@ -373,6 +373,47 @@ async function smokeTest() {
   }
   console.log('      [OK] 过期 baseRemoteUpdatedAt -> 409 STALE_UPDATE 且正确回传 remote');
 
+  // GM 远端清档墓碑验证：POST /save/wipe 原子递增 wipeEpoch，随后旧端 wipeEpoch=0 推送必须被 409 WIPED_BY_OTHER_CLIENT 拦截
+  const freshSave = JSON.stringify({ schemaVersion: 1, campLevel: 1, coins: 120, questIndex: 0 });
+  const wipeRes = await httpsReq({
+    hostname: GATEWAY_HOST,
+    path: `/${FN_NAME}/save/wipe`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      schemaVersion: 1,
+      updatedAt: t1 + 500,
+      clientFingerprint: 'smoke-wipe',
+      payload: { save: freshSave },
+    }),
+  });
+  const wipeJson = JSON.parse(wipeRes.body);
+  if (wipeRes.statusCode !== 200 || !wipeJson.ok || !wipeJson.data?.wiped || Number(wipeJson.data?.wipeEpoch) < 1) {
+    throw new Error(`/save/wipe 失败: status=${wipeRes.statusCode} body=${wipeRes.body}`);
+  }
+  const newEpoch = Number(wipeJson.data.wipeEpoch);
+  console.log(`      [OK] /save/wipe -> mode=${wipeJson.data.mode} wipeEpoch=${newEpoch}`);
+
+  const ghostPush = await httpsReq({
+    hostname: GATEWAY_HOST,
+    path: `/${FN_NAME}/save/push`,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      schemaVersion: 1,
+      updatedAt: t1 + 99999,
+      baseRemoteUpdatedAt: t1 + 500,
+      wipeEpoch: 0,
+      clientFingerprint: 'smoke-ghost-old-client',
+      payload: { save: saveV1 },
+    }),
+  });
+  const ghostJson = JSON.parse(ghostPush.body);
+  if (ghostPush.statusCode !== 409 || ghostJson.code !== 'WIPED_BY_OTHER_CLIENT' || Number(ghostJson.data?.wipeEpoch) !== newEpoch) {
+    throw new Error(`wipeEpoch 防复活拦截失败: status=${ghostPush.statusCode} body=${ghostPush.body}`);
+  }
+  console.log(`      [OK] 旧端 wipeEpoch=0 推档 -> 409 WIPED_BY_OTHER_CLIENT (server wipeEpoch=${newEpoch})，彻底封死多端复活`);
+
   // 微信登录配置探针（用假 code 验证 MORI_WX_APPID/MORI_WX_SECRET 已生效且请求可达 api.weixin.qq.com）
   const wxProbe = await httpsReq({
     hostname: GATEWAY_HOST,

@@ -135,6 +135,59 @@ namespace Mori.ForestSlice
             for (int i = 0; i < LeaderGearTiers.Length; i++) LeaderGearTiers[i] = 0;
             for (int i = 0; i < LeaderTalentLvs.Length; i++) LeaderTalentLvs[i] = 0;
 
+            // v1.0.23+ 商业化节奏、轻体力、每日活跃、真 7 日目标、徽章精炼、都市 5 区 × 3 难度全量归零
+            PacingSchemaVersion = CurrentPacingSchemaVersion;
+            int todayYmd = GetUtc8TodayYmd();
+            LastDailyResetYmd = todayYmd;
+            AccountCreatedYmd = todayYmd;
+            LoginDayCount = 1;
+
+            DieselFuel = MaxDieselFuel;
+            DieselFuelRegenSec = 0f;
+            FishBait = 15;
+            FishBaitRegenSec = 0f;
+
+            DailyCaravanTicketsBought = 0;
+            DailyCaravanBooksBought = 0;
+            DailyOrderBagsWithTicket = 0;
+            DailyFreeSweepsUsed = 0;
+            for (int i = 0; i < DailyFishMarketBuys.Length; i++) DailyFishMarketBuys[i] = 0;
+
+            DailyOrdersDone = 0;
+            DailyCraftsDone = 0;
+            DailyCityRunsDone = 0;
+            DailyBattleDone = 0;
+            DailyUpgradesDone = 0;
+            DailyGatherActionsDone = 0;
+            DailyPatrolClaimed = 0;
+            DailyRadioOrTradeDone = 0;
+            DailyAdsWatched = 0;
+            DailyTaskClaimedMask = 0;
+            DailyChestClaimedMask = 0;
+            DailyAdMilestoneMask = 0;
+            for (int i = 0; i < DailyAdUsedByPlacement.Length; i++) DailyAdUsedByPlacement[i] = 0;
+
+            SecondBuilderSec = 0f;
+            WorkshopOverclockSec = 0f;
+            DefeatBreakthroughBuffSec = 0f;
+
+            SevenDayClaimedMask = 0;
+            for (int i = 0; i < BadgeEnhanceLvs.Length; i++) BadgeEnhanceLvs[i] = 0;
+            for (int i = 0; i < CityZoneThreatCleared.Length; i++) CityZoneThreatCleared[i] = 0;
+            SelectedCityThreatTier = 0;
+            MaxClearedCityZone = -1;
+
+            HeroMedalBreakthroughsTotal = 0;
+            BadgeEnhancesTotal = 0;
+            TruckModsTotal = 0;
+            LeaderGearForgedTotal = 0;
+            FarmToolUpgradesTotal = 0;
+            FishRodUpgradesTotal = 0;
+            DelegatesAssignedTotal = 0;
+            PatrolClaimedTotal = 0;
+            PendingOfflineSummary = default;
+            HasPendingOfflineModal = false;
+
             Nodes.Clear();
             InitNodes();
             FarmPlots.Clear();
@@ -149,6 +202,7 @@ namespace Mori.ForestSlice
             EnsureActiveOrders();
             RefreshCaravanOffers();
             SyncFarmVisualPhase();
+            OnRetentionOrGoalsChanged?.Invoke();
         }
 
         /// <summary>采集当前完整游戏状态为 MoriSaveData 快照。</summary>

@@ -88,7 +88,7 @@ namespace Mori.ForestSlice.EditorTools
             }
 
             // 预烘焙全脚本扫描出的常用汉字、数字与标点，首屏零动态字模卡顿
-            string prebakeChars = CollectScriptGlyphs(2400);
+            string prebakeChars = CollectScriptGlyphs(4096);
             fontAsset.TryAddCharacters(prebakeChars, out _);
 
             AssetDatabase.CreateAsset(fontAsset, OutAssetPath);
@@ -242,9 +242,15 @@ namespace Mori.ForestSlice.EditorTools
             string ascii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×÷★☆✓✔✘×◀▶▲▼←→↑↓…—（）【】《》「」、，。！？：；";
             for (int i = 0; i < ascii.Length; i++) set.Add(ascii[i]);
 
-            string scriptsDir = Path.GetFullPath("Assets/Mori/ForestSlice/Scripts");
-            if (Directory.Exists(scriptsDir))
+            string[] scanDirs =
             {
+                Path.GetFullPath("Assets/Mori"),
+                Path.GetFullPath("Packages/com.gp.publish-sdk/Runtime"),
+            };
+            for (int d = 0; d < scanDirs.Length; d++)
+            {
+                string scriptsDir = scanDirs[d];
+                if (!Directory.Exists(scriptsDir)) continue;
                 foreach (string file in Directory.GetFiles(scriptsDir, "*.cs", SearchOption.AllDirectories))
                 {
                     string content = File.ReadAllText(file, Encoding.UTF8);
@@ -259,6 +265,7 @@ namespace Mori.ForestSlice.EditorTools
                     }
                     if (set.Count >= maxCount) break;
                 }
+                if (set.Count >= maxCount) break;
             }
 
             var sb = new StringBuilder(set.Count);
