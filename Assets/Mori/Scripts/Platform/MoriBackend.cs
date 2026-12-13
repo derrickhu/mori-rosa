@@ -105,10 +105,12 @@ namespace Mori
 
         static StoredToken _tok;
         static bool _loggedIdentityThisRun;
+        static bool _unionRefreshedThisRun;
 
         public static string UserId => _tok != null ? (_tok.userId ?? "") : "";
         public static string OpenId => _tok != null && !string.IsNullOrEmpty(_tok.openId) ? _tok.openId : StripPlatformPrefix(UserId);
         public static string UnionId => _tok != null ? (_tok.unionId ?? "") : "";
+        public static bool LiveLoginAttempted => _unionRefreshedThisRun;
         public static string PlatformCode => UseWx ? "wx" : "anon";
 
         public static string ShortUserId
@@ -144,33 +146,58 @@ namespace Mori
         {
             MoriPublishBridge.EnsureInitialized();
             long now = NowMs();
+            StoredToken fallbackCached = null;
+            bool isUnionRefresh = forceRefresh;
+
             if (!forceRefresh && _tok != null && _tok.platform == PlatformCode && _tok.expiresAt - now > 60000L)
             {
-                if (!_loggedIdentityThisRun)
+                if (UseWx && string.IsNullOrEmpty(_tok.unionId) && !_unionRefreshedThisRun)
                 {
-                    _loggedIdentityThisRun = true;
-                    SyncPublishIdentity(_tok, "cache");
+                    _unionRefreshedThisRun = true;
+                    fallbackCached = _tok;
+                    isUnionRefresh = true;
                 }
-                done?.Invoke(null);
-                yield break;
+                else
+                {
+                    if (!_loggedIdentityThisRun)
+                    {
+                        _loggedIdentityThisRun = true;
+                        SyncPublishIdentity(_tok, "cache");
+                    }
+                    done?.Invoke(null);
+                    yield break;
+                }
             }
 
-            if (!forceRefresh)
+            if (!forceRefresh && fallbackCached == null)
             {
                 StoredToken cached = LoadToken();
                 if (cached != null && cached.expiresAt - now > 60000L)
                 {
-                    _tok = cached;
-                    _loggedIdentityThisRun = true;
-                    SyncPublishIdentity(_tok, "cache");
-                    done?.Invoke(null);
-                    yield break;
+                    if (UseWx && string.IsNullOrEmpty(cached.unionId) && !_unionRefreshedThisRun)
+                    {
+                        // 兼容老版本 7 天旧缓存（缺 unionId）及开放平台刚绑定场景：
+                        // 立即走一次 wx.login -> mori-api/login 补齐 unionId 再触发 /game-config，
+                        // 确保首帧即携带真实 union_id 命中全局白名单；若离线/失败则无缝回退旧缓存不阻断进游。
+                        _unionRefreshedThisRun = true;
+                        fallbackCached = cached;
+                        isUnionRefresh = true;
+                    }
+                    else
+                    {
+                        _tok = cached;
+                        _loggedIdentityThisRun = true;
+                        SyncPublishIdentity(_tok, "cache");
+                        done?.Invoke(null);
+                        yield break;
+                    }
                 }
             }
 
             var body = new LoginBody { platform = PlatformCode };
             if (UseWx)
             {
+                _unionRefreshedThisRun = true;
                 string code = null, fail = null;
                 bool back = false;
                 WxBridge.Login(c => { code = c; back = true; }, e => { fail = e; back = true; });
@@ -178,6 +205,14 @@ namespace Mori
                 while (!back && Time.realtimeSinceStartup < until) yield return null;
                 if (string.IsNullOrEmpty(code))
                 {
+                    if (fallbackCached != null)
+                    {
+                        _tok = fallbackCached;
+                        _loggedIdentityThisRun = true;
+                        SyncPublishIdentity(_tok, "cache");
+                        done?.Invoke(null);
+                        yield break;
+                    }
                     done?.Invoke("wx.login gave no code: " + (fail ?? "timeout"));
                     yield break;
                 }
@@ -193,6 +228,14 @@ namespace Mori
             yield return Post(CloudConfig.LoginPath, JsonUtility.ToJson(body), null, (s, r) => { status = s; reply = r; });
             if (status != 200 || reply == null || !reply.ok || reply.data == null || string.IsNullOrEmpty(reply.data.token))
             {
+                if (fallbackCached != null)
+                {
+                    _tok = fallbackCached;
+                    _loggedIdentityThisRun = true;
+                    SyncPublishIdentity(_tok, "cache");
+                    done?.Invoke(null);
+                    yield break;
+                }
                 done?.Invoke(Describe(status, reply));
                 yield break;
             }
@@ -212,7 +255,7 @@ namespace Mori
             PlayerPrefs.SetString(CloudConfig.TokenKey, JsonUtility.ToJson(_tok));
             PlayerPrefs.Save();
             _loggedIdentityThisRun = true;
-            SyncPublishIdentity(_tok, forceRefresh ? "union_refresh" : "login");
+            SyncPublishIdentity(_tok, isUnionRefresh ? "union_refresh" : "login");
             done?.Invoke(null);
         }
 
@@ -250,7 +293,17 @@ namespace Mori
         {
             _tok = null;
             _loggedIdentityThisRun = false;
+            _unionRefreshedThisRun = false;
             PlayerPrefs.DeleteKey(CloudConfig.TokenKey);
+        }
+
+        static string NormalizePublishPlatform(string raw)
+        {
+            string low = (raw ?? "").Trim().ToLowerInvariant();
+            if (low == "wx" || low == "wechat") return "wechat";
+            if (low == "dy" || low == "tt" || low == "douyin") return "douyin";
+            if (low == "ks" || low == "kuaishou") return "kuaishou";
+            return "anon";
         }
 
         static void SyncPublishIdentity(StoredToken tok, string source)
@@ -258,7 +311,7 @@ namespace Mori
             if (tok == null || string.IsNullOrEmpty(tok.userId)) return;
             string openId = !string.IsNullOrEmpty(tok.openId) ? tok.openId : StripPlatformPrefix(tok.userId);
             string unionId = tok.unionId ?? "";
-            string plt = string.IsNullOrEmpty(tok.platform) ? PlatformCode : tok.platform;
+            string plt = NormalizePublishPlatform(string.IsNullOrEmpty(tok.platform) ? PlatformCode : tok.platform);
 
             var session = new PublishSession
             {
@@ -271,7 +324,7 @@ namespace Mori
                 token = tok.token ?? "",
                 expiresAt = tok.expiresAt,
             };
-            PublishAuthClient.SyncSession(session, persist: false);
+            PublishAuthClient.SyncSession(session, persist: true);
             PublishAuthClient.LogIdentity(source, plt, openId, tok.userId, unionId);
             MoriPublishBridge.OnAccountResolved(tok.userId);
         }

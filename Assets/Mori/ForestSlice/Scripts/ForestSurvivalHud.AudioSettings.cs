@@ -286,7 +286,10 @@ namespace Mori.ForestSlice
             string oidMask = string.IsNullOrEmpty(oid)
                 ? "未就绪"
                 : (oid.Length <= 10 ? oid : oid.Substring(0, 4) + "…" + oid.Substring(oid.Length - 4));
-            string unionState = !string.IsNullOrEmpty(MoriBackend.UnionId) ? "已就绪" : "待刷新";
+            string unid = !string.IsNullOrEmpty(MoriBackend.UnionId) ? MoriBackend.UnionId : (PublishSdk.Manage?.UnionId ?? "");
+            string unionState = !string.IsNullOrEmpty(unid)
+                ? (unid.Length <= 10 ? unid : unid.Substring(0, 4) + "…" + unid.Substring(unid.Length - 4))
+                : (WxBridge.IsMiniGame && MoriBackend.LiveLoginAttempted ? "未返回（核对开放平台）" : "待刷新");
             string extra = $"OpenID：{oidMask}   |   UnionID：{unionState}\n通道状态：{MoriPublishBridge.GmSourceSummary}";
 
             _activeDiagnosticDialog = PublishDiagnosticDialog.Show(new PublishDiagnosticOptions

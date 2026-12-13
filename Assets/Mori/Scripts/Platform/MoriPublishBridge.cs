@@ -107,8 +107,9 @@ namespace Mori
         {
             if (_initialized && PublishSdk.Initialized) return;
 
-#if WECHAT_WASM_SDK
+#if !DOUYIN_MINIGAME
             // 显式强引用防止 UnityLinker 在 WeChat IL2CPP 构建中静默裁剪 Gp.PublishSdk.WeChat 程序集
+            // 直接在非抖音构建编译，避免依赖仅在 Gp.PublishSdk.WeChat.asmdef 内部生效的条件宏
             Gp.PublishSdk.WeChat.WxRuntimeDriver.EnsureRegistered();
 #endif
 
@@ -150,19 +151,54 @@ namespace Mori
         public static void OnAccountResolved(string userId)
         {
             EnsureInitialized();
-            PublishSdk.Manage?.OnAccountResolved(userId);
+            _ = OnAccountResolvedAsync(userId);
+        }
+
+        static async Task OnAccountResolvedAsync(string userId)
+        {
+            if (PublishSdk.Manage == null) return;
+            if (string.IsNullOrEmpty(userId))
+            {
+                PublishSdk.Manage.OnAccountResolved("");
+                return;
+            }
+            // 若前一次（缺 unionId 的）game-config 仍在 inflight，等其结束后再带最新 unionId 强制补拉一次，彻底消除竞态
+            bool hadUnion = !string.IsNullOrEmpty(MoriBackend.UnionId);
+            bool ok = await PublishSdk.Manage.RefreshAsync(force: true);
+            if (hadUnion && !PublishSdk.Manage.RemoteGmEnabled && string.IsNullOrEmpty(PublishSdk.Manage.UnionId))
+            {
+                await PublishSdk.Manage.RefreshAsync(force: true);
+            }
+            _ = ok;
         }
 
         public static void OnForeground()
         {
             if (!_initialized) return;
+            if (WxBridge.IsMiniGame && !RemoteGmEnabled && string.IsNullOrEmpty(MoriBackend.UnionId))
+            {
+                _ = RefreshRemoteGmAsync(force: true);
+                return;
+            }
             PublishSdk.Manage?.OnForeground();
         }
 
-        public static Task<bool> RefreshRemoteGmAsync(bool force = true)
+        public static async Task<bool> RefreshRemoteGmAsync(bool force = true)
         {
             EnsureInitialized();
-            return PublishSdk.Manage != null ? PublishSdk.Manage.RefreshAsync(force) : Task.FromResult(false);
+            if (PublishSdk.Manage == null) return false;
+            if (force && WxBridge.IsMiniGame && string.IsNullOrEmpty(MoriBackend.UnionId))
+            {
+                try
+                {
+                    await MoriBackend.EnsureIdentityTaskAsync(forceRefresh: true);
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[MoriPublishBridge] refresh identity before game-config warn: " + ex.Message);
+                }
+            }
+            return await PublishSdk.Manage.RefreshAsync(force);
         }
 
         public static void ResetForTest()

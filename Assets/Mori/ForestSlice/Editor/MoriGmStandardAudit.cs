@@ -308,6 +308,17 @@ namespace Mori.ForestSlice.EditorTools
             Assert(!settingsSrc.Contains("立即同步") && !settingsSrc.Contains("BtnCloudSync"), "Player settings modal must NOT expose manual cloud sync button");
             Assert(settingsSrc.Contains("FiveTapTrigger") && settingsSrc.Contains("PublishDiagnosticDialog") && settingsSrc.Contains("AppVersionInfo"),
                 "Settings modal must wire FiveTapTrigger + PublishDiagnosticDialog + AppVersionInfo");
+
+            string bridgeSrc = File.ReadAllText(Path.Combine(projRoot, "Assets/Mori/Scripts/Platform/MoriPublishBridge.cs"));
+            Assert(bridgeSrc.Contains("WxRuntimeDriver.EnsureRegistered()"), "MoriPublishBridge must explicitly register WxRuntimeDriver");
+            Assert(!bridgeSrc.Contains("#if WECHAT_WASM_SDK"), "MoriPublishBridge must NOT guard WxRuntimeDriver behind #if WECHAT_WASM_SDK (undefined in Assembly-CSharp)");
+
+            string backendSrc = File.ReadAllText(Path.Combine(projRoot, "Assets/Mori/Scripts/Platform/MoriBackend.cs"));
+            Assert(backendSrc.Contains("_unionRefreshedThisRun") && backendSrc.Contains("NormalizePublishPlatform"),
+                "MoriBackend must auto-refresh unionId-less WeChat caches and normalize platform=wechat");
+
+            string analyticsSrc = File.ReadAllText(Path.Combine(projRoot, "Assets/Mori/Scripts/Platform/Analytics.cs"));
+            Assert(analyticsSrc.Contains("PublishSdk.Analytics"), "Mori.Analytics must delegate to PublishSdk.Analytics");
         }
     }
 }
