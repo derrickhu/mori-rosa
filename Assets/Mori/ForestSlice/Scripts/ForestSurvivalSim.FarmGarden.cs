@@ -106,13 +106,16 @@ namespace Mori.ForestSlice
     /// </summary>
     public sealed partial class ForestSurvivalSim
     {
-        public const int MaxFarmPlots = 9;
+        public const int MaxFarmPlots = 12;
         public const int MaxFarmToolLevel = 30;
-        public const int FarmManualPityLimit = 6;
+        public const int FarmManualPityLimit = 5;
+        public const int FarmBasketCap = 12;
 
         public int FarmToolLevel { get; set; } = 1;
         public int FloraCodexClaimedMilestones { get; set; }
         public int FarmManualPityCounter { get; set; }
+        public int FarmBasketCount { get; set; }
+        public int FarmBasketClaimedTotal { get; set; }
         public readonly Dictionary<string, FloraRecord> DiscoveredFloraRecords = new Dictionary<string, FloraRecord>(32);
         public event Action OnFarmGardenStateChanged;
 
@@ -310,12 +313,19 @@ namespace Mori.ForestSlice
             sl.pollinated = true;
             if (sl.phase == FarmPhase.Growing)
             {
-                sl.timer += sl.duration * 0.32f;
+                sl.timer += sl.duration * 0.38f;
                 if (sl.timer >= sl.duration)
                 {
                     sl.phase = FarmPhase.Ripe;
+                    RollMutantOnRipen(sl, allowHighRarity: true);
                     SyncFarmVisualPhase();
                 }
+            }
+            else if (sl.phase == FarmPhase.Ripe && string.IsNullOrEmpty(sl.mutantFloraId))
+            {
+                // 对已熟普通作物授粉也有机会当场蜕变为可见巨型变异奇花！
+                sl.mutantRolled = false;
+                RollMutantOnRipen(sl, allowHighRarity: true);
             }
             msg = $"金蜂授粉成功！第 {plotIdx + 1} 块田变异率暴涨且丰收 +60%！";
             OnFarmGardenStateChanged?.Invoke();
@@ -342,16 +352,197 @@ namespace Mori.ForestSlice
             becameWet = !sl.watered;
             sl.watered = true;
             sl.tendedThisCycle = true;
-            sl.timer = Mathf.Min(dur, sl.timer + dur * 0.20f);
+            sl.timer = Mathf.Min(dur, sl.timer + dur * 0.25f);
             prog01 = Mathf.Clamp01(sl.timer / dur);
             if (sl.timer >= dur - 0.01f)
             {
                 sl.phase = FarmPhase.Ripe;
                 prog01 = 1f;
                 ripened = true;
+                RollMutantOnRipen(sl, allowHighRarity: true);
                 SyncFarmVisualPhase();
             }
             OnFarmGardenStateChanged?.Invoke();
+            return true;
+        }
+
+        public static FloraSpeciesDef FindFloraById(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < FloraCatalog.Length; i++)
+                if (FloraCatalog[i].id == id) return FloraCatalog[i];
+            return null;
+        }
+
+        /// <summary>所见即所得：作物成熟瞬间直接在田块内判定是否长出「发光巨型变异奇花」，肉眼可见后再由玩家亲手割下！</summary>
+        public void RollMutantOnRipen(FarmPlotSlot sl, bool allowHighRarity = true)
+        {
+            if (sl == null || sl.phase != FarmPhase.Ripe || sl.mutantRolled) return;
+            sl.mutantRolled = true;
+            sl.mutantFloraId = null;
+            sl.mutantSizeVal = 0f;
+
+            float baseMut = GetFarmMutantChancePct(FarmToolLevel) / 100f;
+            float effMut = baseMut * 1.85f
+                * (sl.fertilized ? 1.65f : 1.0f)
+                * (sl.pollinated ? 2.0f : 1.0f)
+                * (sl.seedKind == CropSeedKind.Golden ? 2.2f : 1.0f);
+            effMut = Mathf.Clamp(effMut, 0.16f, 0.86f);
+
+            bool hitPity = allowHighRarity && FarmManualPityCounter >= (FarmManualPityLimit - 1);
+            bool gotMutant = hitPity || UnityEngine.Random.value < effMut;
+            if (!gotMutant)
+            {
+                if (allowHighRarity) FarmManualPityCounter++;
+                return;
+            }
+
+            FloraRarity rarity;
+            if (!allowHighRarity)
+            {
+                rarity = FloraRarity.Rare;
+            }
+            else
+            {
+                float toolProg = Mathf.Clamp01((FarmToolLevel - 1) / 24f);
+                float legChance = Mathf.Lerp(0.10f, 0.25f, toolProg) * (sl.pollinated || sl.seedKind == CropSeedKind.Golden ? 1.55f : 1f);
+                float epicChance = Mathf.Lerp(0.26f, 0.38f, toolProg) * (sl.fertilized ? 1.28f : 1f);
+                float rRoll = UnityEngine.Random.value;
+                if (rRoll < legChance) rarity = FloraRarity.Legendary;
+                else if (rRoll < legChance + epicChance) rarity = FloraRarity.Epic;
+                else rarity = FloraRarity.Rare;
+            }
+
+            FloraSpeciesDef fl = PickFloraByRarity(rarity);
+            FarmManualPityCounter = 0;
+            float sz = Mathf.Lerp(fl.minSizeVal, fl.maxSizeVal, Mathf.Pow(UnityEngine.Random.value, (sl.fertilized || sl.pollinated) ? 0.68f : 1.0f));
+            sl.mutantFloraId = fl.id;
+            sl.mutantSizeVal = Mathf.Round(sz * 10f) / 10f;
+        }
+
+        public void EnsureRipePlotsRolledForDisplay()
+        {
+            int cap = GetFarmPlotCap();
+            for (int i = 0; i < cap && i < FarmPlots.Count; i++)
+            {
+                if (FarmPlots[i].phase == FarmPhase.Ripe && !FarmPlots[i].mutantRolled)
+                    RollMutantOnRipen(FarmPlots[i], allowHighRarity: true);
+            }
+        }
+
+        /// <summary>一键撒肥全田催熟：把堆在仓库里的有机堆肥化作满田金光熟果与巨型变异惊喜！</summary>
+        public bool TryCompostBoostAllFarmPlots(out int boostedCount, out int ripenedCount, out int usedCompost, out string msg)
+        {
+            boostedCount = 0;
+            ripenedCount = 0;
+            usedCompost = 0;
+            int cap = GetFarmPlotCap();
+            if (Get(SurvRes.Compost) <= 0)
+            {
+                msg = "暂无有机堆肥（畜牧栏或鱼市均可稳定产肥）";
+                return false;
+            }
+
+            for (int i = 0; i < cap && i < FarmPlots.Count; i++)
+            {
+                if (Get(SurvRes.Compost) <= 0) break;
+                FarmPlotSlot sl = FarmPlots[i];
+                if (sl.phase != FarmPhase.Growing) continue;
+
+                Add(SurvRes.Compost, -1);
+                CompostUsedTotal++;
+                usedCompost++;
+                boostedCount++;
+                sl.watered = true;
+                if (!sl.fertilized)
+                {
+                    sl.fertilized = true;
+                    sl.timer += sl.duration * 0.68f;
+                }
+                else
+                {
+                    sl.timer = sl.duration;
+                }
+                if (sl.timer >= sl.duration)
+                {
+                    sl.timer = sl.duration;
+                    sl.phase = FarmPhase.Ripe;
+                    RollMutantOnRipen(sl, allowHighRarity: true);
+                    ripenedCount++;
+                }
+            }
+
+            if (boostedCount <= 0)
+            {
+                msg = "当前没有生长中的田块";
+                return false;
+            }
+
+            SyncFarmVisualPhase();
+            EvaluateQuestProgress();
+            OnFarmGardenStateChanged?.Invoke();
+            msg = ripenedCount > 0
+                ? $"撒肥催熟！{ripenedCount} 块田瞬间成熟，快划过连割！"
+                : $"已向 {boostedCount} 块田撒施堆肥，丰产翻倍加速中！";
+            return true;
+        }
+
+        /// <summary>一键播满所有空地。</summary>
+        public bool TryPlantAllEmptyFarmPlots(CropSeedKind seed, out int plantedCount, out string msg)
+        {
+            plantedCount = 0;
+            string lastErr = null;
+            int cap = GetFarmPlotCap();
+            for (int i = 0; i < cap && i < FarmPlots.Count; i++)
+            {
+                if (FarmPlots[i].phase != FarmPhase.DryTilled) continue;
+                if (TryPlantFarmPlot(i, seed, allowCoinEmergencyBuy: true, out string err))
+                    plantedCount++;
+                else
+                    lastErr = err;
+            }
+            if (plantedCount > 0)
+            {
+                msg = $"已播满 {plantedCount} 块良田！";
+                OnFarmGardenStateChanged?.Invoke();
+                return true;
+            }
+            msg = !string.IsNullOrEmpty(lastErr) ? lastErr : "所有田块已有作物";
+            return false;
+        }
+
+        public bool CanClaimFarmBasket() => FarmBasketCount >= FarmBasketCap;
+
+        /// <summary>丰收筐装满 12 格后一键装车变现：直接发放铜币 + 黄金种子 + 加速沙漏，永不受普通仓库上限阻挡！</summary>
+        public bool TryClaimFarmBasketReward(out int coinsOut, out int goldenSeedsOut, out int hourglassOut, out string msg)
+        {
+            coinsOut = 0;
+            goldenSeedsOut = 0;
+            hourglassOut = 0;
+            if (FarmBasketCount < FarmBasketCap)
+            {
+                msg = $"再收割 {FarmBasketCap - FarmBasketCount} 格即可装车领丰收大奖！";
+                return false;
+            }
+
+            FarmBasketCount -= FarmBasketCap;
+            FarmBasketClaimedTotal++;
+
+            coinsOut = 180 + FarmToolLevel * 14 + CampLevel * 12;
+            goldenSeedsOut = FarmToolLevel >= 15 ? 2 : 1;
+            hourglassOut = (FarmBasketClaimedTotal % 2 == 0) ? 1 : 0;
+
+            Coins += coinsOut;
+            Add(SurvRes.SeedGolden, goldenSeedsOut, notifyToast: false);
+            if (hourglassOut > 0) Add(SurvRes.SpeedHourglass, hourglassOut, notifyToast: false);
+            AddXp(35, new Vector2(12.6f, 13.8f));
+
+            msg = hourglassOut > 0
+                ? $"丰收满载结算：铜币+{coinsOut} · 金种×{goldenSeedsOut} · 沙漏×{hourglassOut}！"
+                : $"丰收满载结算：铜币+{coinsOut} · 变异金种×{goldenSeedsOut}！";
+            EvaluateQuestProgress();
+            OnFarmGardenStateChanged?.Invoke();
+            OnRetentionOrGoalsChanged?.Invoke();
             return true;
         }
 
@@ -395,7 +586,7 @@ namespace Mori.ForestSlice
             return last ?? FloraCatalog[0];
         }
 
-        public bool TryHarvestFarmPlotRich(int plotIdx, bool isManual, int swipeComboCount, out FarmHarvestOutcome outcome)
+        public bool TryHarvestFarmPlotRich(int plotIdx, bool isManual, int swipeComboCount, out FarmHarvestOutcome outcome, bool allowAutoReplant = false)
         {
             outcome = default;
             int cap = GetFarmPlotCap();
@@ -403,26 +594,32 @@ namespace Mori.ForestSlice
             FarmPlotSlot sl = FarmPlots[plotIdx];
             if (sl.phase != FarmPhase.Ripe) return false;
 
+            // 若成熟前尚未执行变异判定，补判一次，保证田间可见与收割结果 100% 一致
+            if (!sl.mutantRolled)
+                RollMutantOnRipen(sl, allowHighRarity: isManual);
+
             CampNode fn = Find("farm_a");
             int lv = Mathf.Max(1, fn != null ? fn.level : 1);
             bool wasFert = sl.fertilized;
             bool wasPoll = sl.pollinated;
             CropSeedKind seed = sl.seedKind;
+            FloraSpeciesDef visibleMutant = FindFloraById(sl.mutantFloraId);
+            float visibleMutantSize = sl.mutantSizeVal;
             Vector2 pos = fn != null ? new Vector2(fn.gx, fn.gy) : new Vector2(12.6f, 13.8f);
 
-            int critChancePct = GetFarmCritChancePct(FarmToolLevel) + (swipeComboCount >= 3 ? 12 : 0) + (wasPoll ? 15 : 0);
+            int critChancePct = GetFarmCritChancePct(FarmToolLevel) + (swipeComboCount >= 3 ? 14 : 0) + (wasPoll ? 15 : 0);
             bool isCrit = UnityEngine.Random.value * 100f < critChancePct;
             int critMultPct = GetFarmCritMultiplierPct(FarmToolLevel);
 
             float mul = (1f + (lv - 1) * 0.22f)
                 * (wasFert ? 1.5f : 1.0f)
                 * (wasPoll ? 1.6f : 1.0f)
-                * (swipeComboCount >= 3 ? 1.2f : 1.0f)
+                * (swipeComboCount >= 4 ? 1.25f : (swipeComboCount >= 2 ? 1.1f : 1.0f))
                 * (isCrit ? (critMultPct / 100f) : 1.0f);
 
             SurvRes mainRes;
             int mainAmt;
-            int coinGain = isCrit ? 14 : 5;
+            int coinGain = isCrit ? 16 : 6;
             switch (seed)
             {
                 case CropSeedKind.Flax:
@@ -443,7 +640,7 @@ namespace Mori.ForestSlice
                     AddFarmYieldSafe(SurvRes.Veggie, mainAmt, ref coinGain);
                     AddFarmYieldSafe(SurvRes.Herb, Mathf.RoundToInt(5 * mul), ref coinGain);
                     AddFarmYieldSafe(SurvRes.Cloth, Mathf.RoundToInt(4 * mul), ref coinGain);
-                    coinGain += 80;
+                    coinGain += 85;
                     break;
                 default:
                     mainRes = SurvRes.Veggie;
@@ -458,25 +655,17 @@ namespace Mori.ForestSlice
             if (seed != CropSeedKind.Golden)
             {
                 SurvRes seedRes = SeedResFor(seed);
-                float bonusChance = 0.30f + GetPostScoreSum(DelegationPostKind.FarmYield) * 0.008f + (wasFert ? 0.55f : 0f);
+                float bonusChance = 0.35f + GetPostScoreSum(DelegationPostKind.FarmYield) * 0.008f + (wasFert ? 0.55f : 0f);
                 returnedSeeds = _ecoRng.NextDouble() < bonusChance ? 2 : 1;
                 Add(seedRes, returnedSeeds, false);
-                if (_ecoRng.NextDouble() < (wasFert ? 0.28 : 0.10))
+                if (_ecoRng.NextDouble() < (wasFert ? 0.28 : 0.12))
                 {
                     Add(SurvRes.SeedGolden, 1, false);
                     gotGoldenSeed = true;
                 }
             }
 
-            // 奇花异果变异检定（手动高回报 + 6 次软保底 + 施肥/授粉/黄金种大幅增幅）
-            float baseMut = GetFarmMutantChancePct(FarmToolLevel) / 100f;
-            float effMut = isManual
-                ? baseMut * 1.85f * (wasFert ? 1.55f : 1.0f) * (wasPoll ? 1.95f : 1.0f) * (seed == CropSeedKind.Golden ? 1.80f : 1.0f) + (swipeComboCount >= 3 ? 0.08f : 0f)
-                : baseMut * 0.20f;
-            effMut = Mathf.Clamp(effMut, isManual ? 0.14f : 0.02f, isManual ? 0.88f : 0.12f);
-
-            bool hitPity = isManual && FarmManualPityCounter >= (FarmManualPityLimit - 1);
-            bool gotRareFlora = hitPity || UnityEngine.Random.value < effMut;
+            bool gotRareFlora = visibleMutant != null;
 
             outcome = new FarmHarvestOutcome
             {
@@ -499,27 +688,10 @@ namespace Mori.ForestSlice
 
             if (gotRareFlora)
             {
-                FloraRarity rarity;
-                if (!isManual)
-                {
-                    rarity = FloraRarity.Rare; // 自动托管仅偶遇稀有；史诗/传说奇花为手操专属！
-                }
-                else
-                {
-                    float toolProg = Mathf.Clamp01((FarmToolLevel - 1) / 24f);
-                    float legChance = Mathf.Lerp(0.08f, 0.22f, toolProg) * (wasPoll || seed == CropSeedKind.Golden ? 1.5f : 1f);
-                    float epicChance = Mathf.Lerp(0.24f, 0.36f, toolProg) * (wasFert ? 1.25f : 1f);
-                    float rRoll = UnityEngine.Random.value;
-                    if (rRoll < legChance) rarity = FloraRarity.Legendary;
-                    else if (rRoll < legChance + epicChance) rarity = FloraRarity.Epic;
-                    else rarity = FloraRarity.Rare;
-                }
-
-                FloraSpeciesDef fl = PickFloraByRarity(rarity);
-                if (isManual) FarmManualPityCounter = 0;
-
-                float sz = Mathf.Lerp(fl.minSizeVal, fl.maxSizeVal, Mathf.Pow(UnityEngine.Random.value, (wasFert || wasPoll) ? 0.72f : 1.0f));
-                sz = Mathf.Round(sz * 10f) / 10f;
+                FloraSpeciesDef fl = visibleMutant;
+                float sz = visibleMutantSize > 0.01f
+                    ? visibleMutantSize
+                    : Mathf.Round(Mathf.Lerp(fl.minSizeVal, fl.maxSizeVal, UnityEngine.Random.value) * 10f) / 10f;
 
                 if (!DiscoveredFloraRecords.TryGetValue(fl.id, out FloraRecord rec) || rec == null)
                 {
@@ -543,14 +715,12 @@ namespace Mori.ForestSlice
                 outcome.bonusCoins = coinGain;
                 outcome.xpGained += fl.rarity == FloraRarity.Legendary ? 55 : (fl.rarity == FloraRarity.Epic ? 36 : 22);
             }
-            else if (isManual)
-            {
-                FarmManualPityCounter++;
-            }
 
             Coins += coinGain;
             FarmHarvestedTotal++;
             DailyGatherActionsDone++;
+            if (isManual)
+                FarmBasketCount = Mathf.Min(FarmBasketCap * 3, FarmBasketCount + (gotRareFlora ? 2 : 1));
             AddXp(outcome.xpGained, pos);
 
             sl.phase = FarmPhase.DryTilled;
@@ -559,15 +729,18 @@ namespace Mori.ForestSlice
             sl.fertilized = false;
             sl.pollinated = false;
             sl.tendedThisCycle = false;
+            sl.mutantFloraId = null;
+            sl.mutantSizeVal = 0f;
+            sl.mutantRolled = false;
 
-            if (AutoReplantFarm && Get(SeedResFor(sl.lastSeedKind)) > 0)
+            if (allowAutoReplant && AutoReplantFarm && Get(SeedResFor(sl.lastSeedKind)) > 0)
                 TryPlantFarmPlot(plotIdx, sl.lastSeedKind, allowCoinEmergencyBuy: false, out _);
             else
                 SyncFarmVisualPhase();
 
             outcome.summaryMsg = outcome.isRareFlora
-                ? $"变异收获【{outcome.flora.name}】！{ResName(mainRes)}+{mainAmt} · 铜币+{coinGain}"
-                : (isCrit ? $"丰收暴击 ×{critMultPct}%！{ResName(mainRes)}+{mainAmt}" : $"{ResName(mainRes)}+{mainAmt} · 返种×{Mathf.Max(1, returnedSeeds)}");
+                ? $"变异收获【{outcome.flora.name}】！铜币+{coinGain}"
+                : (isCrit ? $"丰收暴击！{ResName(mainRes)}+{mainAmt}" : $"{ResName(mainRes)}+{mainAmt}");
 
             OnFarmGardenStateChanged?.Invoke();
             return true;

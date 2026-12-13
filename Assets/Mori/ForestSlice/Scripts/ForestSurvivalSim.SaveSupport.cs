@@ -119,6 +119,8 @@ namespace Mori.ForestSlice
             FarmToolLevel = 1;
             FloraCodexClaimedMilestones = 0;
             FarmManualPityCounter = 0;
+            FarmBasketCount = 0;
+            FarmBasketClaimedTotal = 0;
             DiscoveredFloraRecords.Clear();
             RanchCollectedTotal = 0;
             CompostUsedTotal = 0;
@@ -284,6 +286,8 @@ namespace Mori.ForestSlice
                 farmToolLevel = FarmToolLevel,
                 floraCodexClaimedMilestones = FloraCodexClaimedMilestones,
                 farmManualPityCounter = FarmManualPityCounter,
+                farmBasketCount = FarmBasketCount,
+                farmBasketClaimedTotal = FarmBasketClaimedTotal,
 
                 pacingSchemaVersion = CurrentPacingSchemaVersion,
                 lastDailyResetYmd = LastDailyResetYmd,
@@ -417,6 +421,9 @@ namespace Mori.ForestSlice
                     fertilized = f.fertilized,
                     pollinated = f.pollinated,
                     tendedThisCycle = f.tendedThisCycle,
+                    mutantFloraId = f.mutantFloraId ?? "",
+                    mutantSizeVal = f.mutantSizeVal,
+                    mutantRolled = f.mutantRolled,
                 });
             }
 
@@ -597,6 +604,8 @@ namespace Mori.ForestSlice
             FarmToolLevel = Mathf.Clamp(d.farmToolLevel <= 0 ? 1 : d.farmToolLevel, 1, MaxFarmToolLevel);
             FloraCodexClaimedMilestones = Mathf.Clamp(d.floraCodexClaimedMilestones, 0, FloraMilestones.Length);
             FarmManualPityCounter = Mathf.Clamp(d.farmManualPityCounter, 0, FarmManualPityLimit);
+            FarmBasketCount = Mathf.Clamp(d.farmBasketCount, 0, FarmBasketCap * 3);
+            FarmBasketClaimedTotal = Mathf.Max(0, d.farmBasketClaimedTotal);
             DiscoveredFloraRecords.Clear();
             if (d.discoveredFloraEntries != null)
             {
@@ -738,6 +747,9 @@ namespace Mori.ForestSlice
                     f.fertilized = fe.fertilized;
                     f.pollinated = fe.pollinated;
                     f.tendedThisCycle = fe.tendedThisCycle;
+                    f.mutantFloraId = string.IsNullOrEmpty(fe.mutantFloraId) ? null : fe.mutantFloraId;
+                    f.mutantSizeVal = Mathf.Max(0f, fe.mutantSizeVal);
+                    f.mutantRolled = fe.mutantRolled;
                 }
             }
 
@@ -1101,6 +1113,7 @@ namespace Mori.ForestSlice
                         {
                             sl.timer = sl.duration;
                             sl.phase = FarmPhase.Ripe;
+                            RollMutantOnRipen(sl, allowHighRarity: true);
                             sum.farmPlotsRipened++;
                         }
                     }
@@ -1224,8 +1237,9 @@ namespace Mori.ForestSlice
                 for (int i = 0; i < FarmPlots.Count; i++)
                 {
                     FarmPlotSlot f = FarmPlots[i];
-                    h = h * 31 + ((int)f.phase * 11 + (int)f.seedKind * 3 + (f.watered ? 1 : 0) + (f.fertilized ? 2 : 0) + (f.pollinated ? 4 : 0));
+                    h = h * 31 + ((int)f.phase * 11 + (int)f.seedKind * 3 + (f.watered ? 1 : 0) + (f.fertilized ? 2 : 0) + (f.pollinated ? 4 : 0) + (string.IsNullOrEmpty(f.mutantFloraId) ? 0 : 17));
                 }
+                h = h * 31 + FarmBasketCount * 13 + FarmBasketClaimedTotal * 7;
 
                 for (int i = 0; i < RanchPens.Count; i++)
                 {

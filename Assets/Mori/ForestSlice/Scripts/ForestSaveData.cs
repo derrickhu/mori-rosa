@@ -124,6 +124,8 @@ namespace Mori.ForestSlice
         public int farmToolLevel = 1;
         public int floraCodexClaimedMilestones;
         public int farmManualPityCounter;
+        public int farmBasketCount;
+        public int farmBasketClaimedTotal;
         public List<FloraCodexSaveEntry> discoveredFloraEntries = new List<FloraCodexSaveEntry>();
 
         // --- 15. 商业化节奏、轻体力、每日活跃、7 日目标、勋章精炼与都市难度阶 (v1.0.23+) ---
@@ -268,6 +270,9 @@ namespace Mori.ForestSlice
         public bool fertilized;
         public bool pollinated;
         public bool tendedThisCycle;
+        public string mutantFloraId = "";
+        public float mutantSizeVal;
+        public bool mutantRolled;
     }
 
     [Serializable]

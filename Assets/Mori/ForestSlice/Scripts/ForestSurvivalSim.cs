@@ -352,6 +352,9 @@ namespace Mori.ForestSlice
         public bool fertilized;
         public bool pollinated;
         public bool tendedThisCycle;
+        public string mutantFloraId;
+        public float mutantSizeVal;
+        public bool mutantRolled;
     }
 
     public enum RanchAnimalKind
@@ -6255,9 +6258,9 @@ namespace Mori.ForestSlice
         {
             int lv = GetNodeLevel("farm_a", 0);
             if (lv <= 0) return 0;
-            if (lv == 1) return 4;
-            if (lv == 2) return 6;
-            return MaxFarmPlots; // Lv.3+ 全开 3×3 = 9 块良田！
+            if (lv == 1) return 6;
+            if (lv == 2) return 9;
+            return MaxFarmPlots; // Lv.3+ 全开 3×4 = 12 块连片良田！
         }
 
         public int GetRanchPenCap()
@@ -6342,10 +6345,10 @@ namespace Mori.ForestSlice
         {
             switch (k)
             {
-                case CropSeedKind.Flax: return 75f;
-                case CropSeedKind.Herb: return 120f;
-                case CropSeedKind.Golden: return 300f;
-                default: return 45f;
+                case CropSeedKind.Flax: return 45f;
+                case CropSeedKind.Herb: return 75f;
+                case CropSeedKind.Golden: return 150f;
+                default: return 25f;
             }
         }
 
@@ -6427,6 +6430,9 @@ namespace Mori.ForestSlice
             sl.fertilized = false;
             sl.pollinated = false;
             sl.tendedThisCycle = false;
+            sl.mutantFloraId = null;
+            sl.mutantSizeVal = 0f;
+            sl.mutantRolled = false;
             sl.watered = HasAutoIrrigation;
             if (!sl.watered && Get(SurvRes.Water) >= 1)
             {
@@ -6486,6 +6492,7 @@ namespace Mori.ForestSlice
             if (sl.timer >= sl.duration)
             {
                 sl.phase = FarmPhase.Ripe;
+                RollMutantOnRipen(sl, allowHighRarity: true);
                 SyncFarmVisualPhase();
             }
             EvaluateQuestProgress();
@@ -6513,7 +6520,7 @@ namespace Mori.ForestSlice
             var burst = new List<HarvestBurstEntry>(4);
             for (int i = 0; i < cap && i < FarmPlots.Count; i++)
             {
-                if (FarmPlots[i].phase == FarmPhase.Ripe && TryHarvestFarmPlotRich(i, isManual: true, swipeComboCount: 2, out FarmHarvestOutcome o))
+                if (FarmPlots[i].phase == FarmPhase.Ripe && TryHarvestFarmPlotRich(i, isManual: true, swipeComboCount: 2, out FarmHarvestOutcome o, allowAutoReplant: true))
                 {
                     count++;
                     lastMsg = o.summaryMsg;
@@ -7058,6 +7065,7 @@ namespace Mori.ForestSlice
                             if (sl.timer >= sl.duration)
                             {
                                 sl.phase = FarmPhase.Ripe;
+                                RollMutantOnRipen(sl, allowHighRarity: true);
                                 SyncFarmVisualPhase();
                             }
                         }

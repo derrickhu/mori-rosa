@@ -167,6 +167,7 @@ SpriteAtlas:
     - {fileID: 21300000, guid: ef043eeecb9646487f576fa0f9537925, type: 3}
     - {fileID: 21300000, guid: aa69890dd11ecbdbfebd7d968354c56d, type: 3}
     - {fileID: 21300000, guid: c4387c307257b84d845da570c25c5078, type: 3}
+    - {fileID: 21300000, guid: a841c31d2d203466f8f2fb6fb689959c, type: 3}
     - {fileID: 21300000, guid: 342bd2fc15b454351874e3fc27fb5d40, type: 3}
     - {fileID: 21300000, guid: fb2d9d613f8ce4b7c843a954eba1463d, type: 3}
     - {fileID: 21300000, guid: d587a7d30268a4b07886da65913c1f20, type: 3}
@@ -503,6 +504,7 @@ SpriteAtlas:
     - 065361fcac9964e67a94dff3b251fa5e: 21300000
     - 342bd2fc15b454351874e3fc27fb5d40: 21300000
     - aa69890dd11ecbdbfebd7d968354c56d: 21300000
+    - a841c31d2d203466f8f2fb6fb689959c: 21300000
     - 3752351d375a7e767e958f2a03470690: 21300000
     - 72413f1def1d3409db08012d3ccac889: 21300000
     - 7789c12d73a614b93be839846af12b26: 21300000
@@ -745,6 +747,7 @@ SpriteAtlas:
   - {fileID: 21300000, guid: 065361fcac9964e67a94dff3b251fa5e, type: 3}
   - {fileID: 21300000, guid: 342bd2fc15b454351874e3fc27fb5d40, type: 3}
   - {fileID: 21300000, guid: aa69890dd11ecbdbfebd7d968354c56d, type: 3}
+  - {fileID: 21300000, guid: a841c31d2d203466f8f2fb6fb689959c, type: 3}
   - {fileID: 21300000, guid: 3752351d375a7e767e958f2a03470690, type: 3}
   - {fileID: 21300000, guid: 72413f1def1d3409db08012d3ccac889, type: 3}
   - {fileID: 21300000, guid: 7789c12d73a614b93be839846af12b26, type: 3}
@@ -986,6 +989,7 @@ SpriteAtlas:
   - ico_ldr_gloves
   - ico_farm_bee
   - ico_faction_iron
+  - ico_farm_basket
   - ico_badge_thorn
   - ico_boots
   - ico_dust
